@@ -86,10 +86,9 @@ class TestStudentPortalAccess(unittest.TestCase):
         # a fresh request-local settings cache on every request.
         g._sultaan_settings = None
 
-        challenge = self.client.get("/result?student_id=TIS-ACCESS-01")
-        self.assertEqual(challenge.status_code, 200)
-        self.assertIn("Geli lambarka sireedka ardayga", challenge.get_data(as_text=True))
-        self.assertIn('name="csrf_token"', challenge.get_data(as_text=True))
+        before_code = self.client.get("/result?student_id=TIS-ACCESS-01")
+        self.assertEqual(before_code.status_code, 200)
+        self.assertNotIn("Tallaabada-labaad ee Xaqiijinta", before_code.get_data(as_text=True))
 
         generated = self.client.post(
             "/admin/advanced-results/settings/student-portal-access/generate",
@@ -106,7 +105,9 @@ class TestStudentPortalAccess(unittest.TestCase):
             data={"access_code_form": "1", "student_id": self.student.student_code, "access_code": record.code_value},
         )
         self.assertEqual(denied.status_code, 200)
-        self.assertIn("lambarka sireedku waa khaldan yahay", denied.get_data(as_text=True).lower())
+        self.assertIn("Tallaabada-labaad ee Xaqiijinta", denied.get_data(as_text=True))
+        self.assertIn('name="csrf_token"', denied.get_data(as_text=True))
+        self.assertIn("mid sax ah ee fadlan isku day mar kale", denied.get_data(as_text=True).lower())
 
         approved = self.client.post(
             "/admin/advanced-results/settings/student-portal-access/approve",
@@ -125,7 +126,7 @@ class TestStudentPortalAccess(unittest.TestCase):
         self.assertEqual(unlocked.status_code, 302)
         follow = self.client.get(unlocked.headers["Location"])
         self.assertEqual(follow.status_code, 200)
-        self.assertNotIn("Geli lambarka sireedka ardayga", follow.get_data(as_text=True))
+        self.assertNotIn("Tallaabada-labaad ee Xaqiijinta", follow.get_data(as_text=True))
 
         # Changing or revoking a code must invalidate an already verified
         # browser session instead of allowing the old verification to linger.
@@ -136,7 +137,7 @@ class TestStudentPortalAccess(unittest.TestCase):
         g._sultaan_settings = None
         relocked = self.client.get(f"/result?student_id={self.student.student_code}")
         self.assertEqual(relocked.status_code, 200)
-        self.assertIn("Geli lambarka sireedka ardayga", relocked.get_data(as_text=True))
+        self.assertIn("Tallaabada-labaad ee Xaqiijinta", relocked.get_data(as_text=True))
 
 
 if __name__ == "__main__":
