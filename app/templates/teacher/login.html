@@ -2,7 +2,7 @@
 {% set school_name = ui_settings.school_name or 'Taysiir International Schools' %}
 {% set school_name_so = ui_settings.school_name_so or 'Dugsiyada Caalamiga ah ee Taysiir' %}
 {% set school_logo_path = ui_settings.logo_path or ui_settings.admin_logo_path %}
-{% set campus_src = asset_url(ui_settings.login_background_path) if ui_settings.login_background_path else url_for('static', filename='images/taysiir-campus-banner-preview.png', v='login-background-campus-preview-20261001') %}
+{% set campus_src = asset_url(ui_settings.login_background_path) if ui_settings.login_background_path else url_for('static', filename='images/taysiir-campus-banner-preview.png', v='login-background-campus-20261129') %}
 {% block title %}Gelitaanka Macallinka | {{ school_name }}{% endblock %}
 {% block body_class %}teacher-login-body{% endblock %}
 {% block extra_head %}

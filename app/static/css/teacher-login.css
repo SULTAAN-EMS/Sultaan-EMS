@@ -73,7 +73,7 @@
 .tl-brand-copy strong { overflow-wrap: anywhere; font: 800 17px/1.2 Manrope, sans-serif; }
 .tl-brand-copy small { color: rgba(255, 255, 255, .76); font-size: 12px; line-height: 1.3; }
 
-.tl-showcase-copy { max-width: 610px; margin: auto 0; padding: 54px 0 70px; animation: tl-copy-enter .72s .08s ease both; }
+.tl-showcase-copy { max-width: 610px; margin: clamp(24px, 7vh, 84px) 0 auto; padding: 0; animation: tl-copy-enter .72s .08s ease both; }
 .tl-showcase-copy h1 { margin: 0; font: 800 52px/1.08 Manrope, sans-serif; }
 .tl-showcase-copy h1 span { color: #f3c76f; }
 .tl-showcase-foot { display: flex; align-items: center; gap: 10px; color: rgba(255, 255, 255, .8); font-size: 11px; font-weight: 650; }
@@ -190,11 +190,11 @@
 
 @media (max-width: 720px) {
   .tl-shell { display: block; min-height: 100dvh; padding: 0; }
-  .tl-showcase { min-height: 280px; height: 34dvh; max-height: 350px; padding: 20px 22px; border-radius: 0; }
+  .tl-showcase { min-height: 280px; height: 34dvh; max-height: 350px; justify-content: flex-start; padding: 20px 22px; border-radius: 0; }
   .tl-brand-mark { width: 46px; height: 46px; flex-basis: 46px; }
   .tl-brand-copy strong { font-size: 14px; }
   .tl-brand-copy small { font-size: 10px; }
-  .tl-showcase-copy { margin-top: auto; padding: 18px 0 3px; }
+  .tl-showcase-copy { margin: 0; padding: 24px 0 3px; }
   .tl-showcase-copy h1 { font-size: 31px; }
   .tl-showcase-foot { display: none; }
   .tl-access { display: block; min-height: 0; padding: 32px 22px 25px; border: 0; border-radius: 0; }
