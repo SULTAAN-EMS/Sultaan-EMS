@@ -5351,6 +5351,246 @@ def attendance():
     )
 
 
+@behavior_bp.route("/attendance/monthly", methods=["GET"])
+def monthly_attendance():
+    """Render the year-aware monthly attendance sheet for the current scope."""
+    context = _behavior_context(
+        request.args.get("year_id"),
+        request.args.get("level_id"),
+        request.args.get("config_id"),
+        request.args.get("class_id"),
+        request.args.get("session_id"),
+        latest_active_session=True,
+    )
+    config = context["config"]
+    selected_session = context["selected_session"]
+    selected_level = context["selected_level"]
+    report_error = None
+    if context["scope_invalid"] or not config or not selected_session or not selected_level:
+        report_error = "Dooro sannad, heer, habayn iyo fadhi sax ah ka hor intaadan furin warqadda xaadirka bilaha."
+
+    raw_month = (request.args.get("month") or "").strip()
+    if raw_month:
+        try:
+            month_year, month_number = (int(item) for item in raw_month.split("-", 1))
+            month_start = date(month_year, month_number, 1)
+        except (TypeError, ValueError):
+            month_start = None
+    else:
+        month_start = None
+    if month_start is None:
+        month_start = (
+            selected_session.period_start_date
+            if selected_session and selected_session.period_start_date
+            else datetime.now(SCHOOL_TIMEZONE).date().replace(day=1)
+        )
+    month_end = month_start.replace(day=monthrange(month_start.year, month_start.month)[1])
+
+    month_names = (
+        "Jannaayo", "Febraayo", "Maarso", "Abriil", "Maajo", "Juun",
+        "Luulyo", "Agoosto", "Sebtembar", "Oktoobar", "Nofeembar", "Diseembar",
+    )
+    month_names_en = (
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December",
+    )
+    weekday_names = {
+        0: "Isniin", 1: "Talaado", 2: "Arbaco", 3: "Khamiis",
+        4: "Jimco", 5: "Sabti", 6: "Axad",
+    }
+    weekday_short = {
+        0: "Isn", 1: "Tal", 2: "Arb", 3: "Kha",
+        4: "Jim", 5: "Sab", 6: "Axd",
+    }
+    # Match the report prefixes to the admin attendance statuses. Scheduled
+    # non-school days remain a separate yellow table treatment.
+    status_meta = {
+        "present": ("J", "Joogid", "J", "sJ"),
+        "late": ("D", "Daahid", "D", "sD"),
+        "absent": ("M", "Maqnaansho", "M", "sM"),
+        "excused": ("C", "Cudur-daar", "C", "sC"),
+        "official_leave": ("F", "Fasax Rasmi ah", "F", "sF"),
+        "school_closure": ("X", "Maalin Dugsi Xiran", "X", "sX"),
+    }
+    status_order = (
+        ("J", "Joogid"),
+        ("D", "Daahid"),
+        ("M", "Maqnaansho"),
+        ("C", "Cudur-daar"),
+        ("F", "Fasax Rasmi ah"),
+        ("X", "Maalin Dugsi Xiran"),
+    )
+
+    display_mode = "empty" if (request.args.get("mode") or "").strip().lower() == "empty" else "saved"
+
+    enrollments = []
+    record_by_key = {}
+    active_by_enrollment = {}
+    if not report_error:
+        enrollments = enrollments_for_class(
+            config,
+            context["selected_class"].id if context["selected_class"] else None,
+            selected_level.id,
+        )
+        enrollments = [
+            item for item in enrollments
+            if session_applies_to_enrollment(selected_session, item)
+        ]
+        enrollment_ids = [item.id for item in enrollments]
+        if enrollment_ids:
+            records = BehaviorAttendanceRecord.query.filter(
+                BehaviorAttendanceRecord.behavior_configuration_id == config.id,
+                BehaviorAttendanceRecord.behavior_session_id == selected_session.id,
+                BehaviorAttendanceRecord.student_enrollment_id.in_(enrollment_ids),
+                BehaviorAttendanceRecord.attendance_date >= month_start,
+                BehaviorAttendanceRecord.attendance_date <= month_end,
+                BehaviorAttendanceRecord.status == "active",
+                BehaviorAttendanceRecord.deleted_at.is_(None),
+            ).order_by(
+                BehaviorAttendanceRecord.attendance_date.asc(),
+                BehaviorAttendanceRecord.id.asc(),
+            ).all()
+            record_by_key = {
+                (item.student_enrollment_id, item.attendance_date): item
+                for item in records
+            }
+        for enrollment in enrollments:
+            class_shift = getattr(enrollment.academic_year_class, "school_shift", None)
+            active_by_enrollment[enrollment.id] = {
+                item.weekday for item in attendance_days(
+                    config,
+                    academic_year_level_id=enrollment.academic_year_level_id,
+                    school_shift=class_shift,
+                ) if item.is_active
+            }
+
+    dates = [month_start + timedelta(days=offset) for offset in range((month_end - month_start).days + 1)]
+    week_groups = []
+    for day in dates:
+        if not week_groups or day.weekday() == 5:
+            week_groups.append({"label": f"TODDOBAADKA {len(week_groups) + 1}", "dates": []})
+        week_groups[-1]["dates"].append(day)
+    week_start_indexes = []
+    date_offset = 0
+    for week in week_groups:
+        week_start_indexes.append(date_offset)
+        date_offset += len(week["dates"])
+    all_dates = [
+        {
+            "date": day,
+            "day": day.day,
+            "weekday_number": day.weekday(),
+            "weekday": weekday_names[day.weekday()],
+            "short_weekday": weekday_short[day.weekday()],
+        }
+        for day in dates
+    ]
+
+    def clean_gender(value):
+        return str(value or "").strip().lower()
+
+    male_values = {"male", "m", "lab", "wiil", "wiilal", "boy", "boys"}
+    female_values = {"female", "f", "dhedig", "gabar", "gabadh", "gabdho", "girl", "girls"}
+    male_count = sum(1 for item in enrollments if clean_gender(item.student.gender) in male_values)
+    female_count = sum(1 for item in enrollments if clean_gender(item.student.gender) in female_values)
+    class_names = {item.academic_year_class.name for item in enrollments if item.academic_year_class}
+    section_names = {item.academic_section.name for item in enrollments if item.academic_section}
+    shift_names = {
+        getattr(item.academic_year_class, "school_shift", None)
+        for item in enrollments
+        if getattr(item.academic_year_class, "school_shift", None)
+    }
+    shift_label_map = {"morning": "Gelin Hore", "afternoon": "Gelin Dambe"}
+    session_shift = (getattr(selected_session, "applicable_shift", None) or "all") if selected_session else "all"
+    if session_shift in shift_label_map:
+        shift_label = shift_label_map[session_shift]
+    elif len(shift_names) == 1:
+        shift_label = shift_label_map.get(next(iter(shift_names)), "Dhammaan gelinnada")
+    else:
+        shift_label = "Dhammaan gelinnada"
+
+    rows = []
+    overall_counts = {code: 0 for code, _label in status_order}
+    overall_countable = 0
+    overall_attended = 0
+    for enrollment in enrollments:
+        counts = {code: 0 for code, _label in status_order}
+        cells = []
+        active_weekdays = active_by_enrollment.get(enrollment.id, set())
+        for day_info in all_dates:
+            day = day_info["date"]
+            record = None if display_mode == "empty" else record_by_key.get((enrollment.id, day))
+            status_key = (record.status_key_snapshot or "").strip().lower() if record else ""
+            if record and status_key in status_meta:
+                code, label, count_key, css_class = status_meta[status_key]
+                cells.append({"code": code, "label": label, "css_class": css_class})
+                if count_key:
+                    counts[count_key] += 1
+            elif record:
+                cells.append({"code": "", "label": record.status_label_snapshot or "Xaadir la diiwaangeliyey", "css_class": ""})
+            elif day.weekday() not in active_weekdays:
+                cells.append({"code": "", "label": "Maalin aan jadwalka ku jirin", "css_class": "hol"})
+            else:
+                cells.append({"code": "", "label": "Weli lama diiwaangelin", "css_class": ""})
+        countable = counts["J"] + counts["D"] + counts["M"] + counts["C"]
+        attended = counts["J"] + counts["D"]
+        for code in overall_counts:
+            overall_counts[code] += counts[code]
+        overall_countable += countable
+        overall_attended += attended
+        rows.append({
+            "enrollment": enrollment,
+            "cells": cells,
+            "counts": counts,
+            "countable": countable,
+            "attended": attended,
+            "percentage": (attended / countable * 100) if countable else None,
+        })
+
+    report_data = {
+        "month_value": month_start.strftime("%Y-%m"),
+        "month_label": f"{month_names[month_start.month - 1]} {month_start.year}",
+        "range_label": f"{month_names_en[month_start.month - 1]} {month_start.day:02d}-{month_end.day:02d}, {month_start.year}",
+        "month_start": month_start,
+        "month_end": month_end,
+        "all_dates": all_dates,
+        "week_groups": week_groups,
+        "week_start_indexes": week_start_indexes,
+        "rows": rows,
+        "status_order": status_order,
+        "overall_counts": overall_counts,
+        "overall_countable": overall_countable,
+        "overall_attended": overall_attended,
+        "overall_percentage": (overall_attended / overall_countable * 100) if overall_countable else None,
+        "display_mode": display_mode,
+        "display_mode_label": "Foom madhan" if display_mode == "empty" else "Xogta la kaydiyey",
+        "school_days": sum(
+            1 for day in dates
+            if any(day.weekday() in active_by_enrollment.get(item.id, set()) for item in enrollments)
+        ),
+        "student_count": len(enrollments),
+        "male_count": male_count,
+        "female_count": female_count,
+        "class_label": context["selected_class"].name if context["selected_class"] else ("Dhammaan fasallada" if len(class_names) != 1 else next(iter(class_names))),
+        "section_label": next(iter(section_names)) if len(section_names) == 1 else ("Dhammaan qaybaha" if not section_names or len(section_names) > 1 else "-"),
+        "level_label": selected_level.name if selected_level else "-",
+        "shift_label": shift_label,
+        "row_height_mm": max(4.3, min(10, 150.5 / max(len(enrollments), 1))),
+        "active_weekdays": sorted({
+            weekday
+            for weekdays in active_by_enrollment.values()
+            for weekday in weekdays
+        }),
+    }
+    return render_template(
+        "admin/behavior/attendance_monthly.html",
+        settings=get_settings(),
+        report_error=report_error,
+        report=report_data,
+        **context,
+    )
+
+
 @behavior_bp.route("/attendance/students/<int:enrollment_id>/profile", methods=["GET"])
 def attendance_profile_api(enrollment_id):
     """Load one student's Attendance profile only when its dialog is opened."""
