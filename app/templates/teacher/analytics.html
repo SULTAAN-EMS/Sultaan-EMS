@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#12294a">
-<script>try{var t=localStorage.getItem("ta-theme");if(!t)t=matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light";document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme="light"}</script>
 <title>Fallanqeynta Natiijooyinka</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
@@ -63,6 +62,10 @@ table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px;marg
 .item.bad{--b2:var(--bad2)}.item.warn{--b2:var(--warn2)}
 .ih{display:flex;gap:10px;align-items:center}.ih .t{flex:1;min-width:0}.ih b{display:block}.ih small{color:var(--mut);font-size:12.5px}
 .st{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mut);margin-top:8px}.st b{color:var(--ink);font-variant-numeric:tabular-nums}
+.sub-drill{margin-top:10px;border-top:1px solid var(--line);padding-top:4px}.sub-drill summary{cursor:pointer;color:var(--info);font-size:12.5px;font-weight:600;padding:6px 0}.sub-drill table{font-size:12px;margin-top:2px}.sub-drill th,.sub-drill td{padding:6px 4px}.sub-drill td:nth-child(n+2),.sub-drill th:nth-child(n+2){text-align:right}.sub-drill .missing{color:var(--warn);font-weight:600}.sub-drill .absent{color:var(--bad);font-weight:600}
+.sub-drill{border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden;padding:0}.sub-drill summary{padding:9px 12px;background:linear-gradient(135deg,var(--infob),var(--card));border-bottom:1px solid var(--line);list-style:none;transition:background .2s ease}.sub-drill summary:hover{background:var(--neub)}.sub-drill summary::before{content:'+';display:inline-grid;place-items:center;width:20px;height:20px;margin-right:7px;border:1px solid currentColor;border-radius:50%;font-size:15px;line-height:1}.sub-drill[open] summary::before{content:'-'}
+.sub-drill table{margin:0;width:100%;font-size:12px;table-layout:fixed}.sub-drill th{padding:8px 8px;background:var(--bg);color:var(--mut);font-size:9.5px;letter-spacing:0;text-transform:uppercase;white-space:nowrap;border-top:0}.sub-drill td{padding:9px 8px;border-top:1px solid var(--line);vertical-align:middle}.sub-drill th:first-child,.sub-drill td:first-child{width:48%;text-align:left}.sub-drill th:nth-child(2),.sub-drill td:nth-child(2){width:13%}.sub-drill th:nth-child(3),.sub-drill td:nth-child(3){width:13%}.sub-drill th:nth-child(4),.sub-drill td:nth-child(4){width:10%}.sub-drill th:nth-child(5),.sub-drill td:nth-child(5){width:16%}.sub-drill tbody tr{transition:background .18s ease,transform .18s ease}.sub-drill tbody tr:hover{background:var(--infob)}.student-detail{display:flex;align-items:center;gap:9px;min-width:0}.student-photo{width:34px;height:34px;flex:none;display:grid;place-items:center;overflow:hidden;border:1px solid color-mix(in srgb,var(--info) 24%,var(--line));border-radius:10px;background:var(--infob);color:var(--info);font-size:11px;font-weight:700}.student-photo img{width:100%;height:100%;display:block;object-fit:cover}.student-photo-fallback{display:grid;place-items:center;width:100%;height:100%}.student-copy{display:block;min-width:0}.student-copy b{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.25}.student-copy small{display:block;color:var(--mut);font-size:10.5px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.drill-score{font-variant-numeric:tabular-nums;font-weight:700}.drill-status{display:flex;align-items:center;justify-content:center;width:100%;max-width:100%;min-width:0;padding:2px 4px;border:1px solid currentColor;border-radius:8px;font-size:9.5px;font-weight:700;line-height:1.2;text-align:center;white-space:normal;overflow-wrap:anywhere}.drill-status.scored{color:var(--ok);background:var(--okb)}.drill-status.missing{color:var(--warn);background:var(--warnb)}.drill-status.absent{color:var(--bad);background:var(--badb)}
+@media(max-width:600px){.sub-drill th,.sub-drill td{padding:8px 5px}.sub-drill th{font-size:8.5px}.sub-drill th:first-child,.sub-drill td:first-child{width:48%}.sub-drill th:nth-child(2),.sub-drill td:nth-child(2){width:13%}.sub-drill th:nth-child(3),.sub-drill td:nth-child(3){width:13%}.sub-drill th:nth-child(4),.sub-drill td:nth-child(4){width:10%}.sub-drill th:nth-child(5),.sub-drill td:nth-child(5){width:16%}.student-photo{width:30px;height:30px}.student-detail{gap:6px}.drill-status{font-size:8.5px;padding:2px 3px}.student-copy small{font-size:9px}}
 .rsw{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 12px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:11px 4px;font:inherit;color:inherit;cursor:pointer;border-radius:8px}
 .row:first-of-type{border-top:0}.row:hover{background:var(--bg)}.row:active{background:var(--neub)}
@@ -168,26 +171,117 @@ header h1{font-size:clamp(19px,4.8vw,27px)}.deco{top:68px}
 .logo svg,.logo img{width:42px;height:42px;object-fit:contain;border-radius:12px;filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))}
 .bt{min-width:0;flex:1}.bt b{display:block;color:#fff;font:700 clamp(16px,4.6vw,22px)/1.2 Fraunces,Georgia,serif;letter-spacing:.005em;text-wrap:balance;text-shadow:0 2px 10px rgba(0,0,0,.25)}
 .bt small{display:flex;align-items:center;gap:8px;margin-top:4px;color:#f3d489;font-size:12.5px;font-weight:600;letter-spacing:.04em}.bt small::before{content:"";width:20px;height:2px;border-radius:2px;background:linear-gradient(90deg,#f3c86e,rgba(243,200,110,0))}
-.theme{position:relative;flex:none;width:46px;height:46px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);color:#fff;cursor:pointer;display:grid;place-items:center;overflow:hidden;transition:background .2s,transform .2s,box-shadow .2s}
-.theme:hover{background:rgba(255,255,255,.22);box-shadow:0 0 0 4px rgba(243,200,110,.18)}.theme:active{transform:scale(.92)}.theme:focus-visible{outline:2px solid #f3c86e;outline-offset:3px}
-.theme svg{position:absolute;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;transition:transform .55s cubic-bezier(.2,.8,.2,1),opacity .3s}
-.theme .moon{color:#e4ecff}.theme .sun{color:#ffd778;transform:rotate(-100deg) scale(.3);opacity:0}
-[data-theme=dark] .theme .sun{transform:none;opacity:1}[data-theme=dark] .theme .moon{transform:rotate(100deg) scale(.3);opacity:0}
+.back{position:relative;flex:none;width:46px;height:46px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);color:#fff;cursor:pointer;display:grid;place-items:center;transition:background .2s,transform .2s,box-shadow .2s}
+.back:hover{background:rgba(255,255,255,.22);box-shadow:0 0 0 4px rgba(243,200,110,.18)}.back:active{transform:scale(.92)}.back:focus-visible{outline:2px solid #f3c86e;outline-offset:3px}
+.back svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .trend .tl.avg{stroke:var(--tavg)}.trend .tl.pass{stroke:var(--tpass)}.trend .tp{fill:var(--card)}.trend .tp.avg{stroke:var(--tavg)}.trend .tp.pass{stroke:var(--tpass)}.trend .tg{stroke:var(--tgrid)}
 .trend text.tt{font-weight:600}.trend text.tt.avg{fill:var(--tavg)}.trend text.tt.pass{fill:var(--tpass)}.lavg{--c:var(--tavg)}.lpass{--c:var(--tpass)}
-html.theming *,html.theming *::before,html.theming *::after{transition:background-color .4s,color .4s,border-color .4s,fill .4s,stroke .4s,box-shadow .4s!important}
 @keyframes ringp{50%{transform:scale(1.07);opacity:.45}}
 @media(min-width:760px){.logo{width:62px;height:62px;border-radius:19px}.logo svg,.logo img{width:48px;height:48px}.deco{top:76px}}
-html[data-theme=dark]{color-scheme:dark;--bg:#09131f;--card:#0f1f35;--card2:#182c49;--ink:#e8eef8;--mut:#9aabc3;--line:#21385a;--ok:#5be0a0;--okb:rgba(60,210,150,.15);--warn:#f4c261;--warnb:rgba(244,194,97,.15);--bad:#ff8f84;--badb:rgba(255,120,105,.15);--info:#82bcf7;--infob:rgba(95,165,245,.17);--neu:#a9b7cc;--neub:rgba(160,178,205,.14);--bad2:rgba(255,120,105,.07);--warn2:rgba(244,194,97,.07);--sk1:#14263f;--sk2:#1d3556;--tavg:#82bcf7;--tpass:#5be0a0;--tgrid:#21385a}
-[data-theme=dark] body{background:radial-gradient(900px 420px at 100% -5%,rgba(201,151,58,.10),transparent 60%),radial-gradient(700px 420px at -10% 35%,rgba(42,122,160,.15),transparent 60%),var(--bg)}
-[data-theme=dark] header{background:linear-gradient(120deg,#050d18,#0e2744 55%,#12506e)}
-[data-theme=dark] .hero{border:1px solid rgba(255,255,255,.09)}
-[data-theme=dark] .btn{background:linear-gradient(135deg,#e6b24f,#b98128);color:#1b1306}[data-theme=dark] .btn:hover{background:linear-gradient(135deg,#f0c062,#c58d30)}
-[data-theme=dark] nav button[aria-selected=true]{color:#fff}[data-theme=dark] nav{box-shadow:0 -10px 30px -12px rgba(0,0,0,.6)}
-[data-theme=dark] .card:hover{box-shadow:0 18px 32px -16px rgba(0,0,0,.75)}[data-theme=dark] .kpi:hover{box-shadow:0 12px 24px -14px rgba(0,0,0,.7)}
-[data-theme=dark] :is(select,input,.kpi):hover{border-color:#3c5d8c}[data-theme=dark] dialog{box-shadow:0 24px 60px rgba(0,0,0,.75)}
-[data-theme=dark] .cols i{box-shadow:0 6px 14px -8px var(--c)}[data-theme=dark] .m3{color:var(--ink)}[data-theme=dark] .x{color:var(--ink)}
 @media(prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}
+
+/* Teacher analytics: final visual system. Keep the data renderer above intact,
+   but give every view one predictable layout and remove decorative overrides. */
+:root{--bg:#f5f7fb;--card:#fff;--line:#d9e2ee;--ink:#13233d;--mut:#607089;--navy:#12345b;--navy2:#1d5d91;--r:12px}
+body{background:var(--bg);overflow-x:hidden}
+h1,.card h2,.hero h2{font-family:Inter,system-ui,"Segoe UI",sans-serif;letter-spacing:0}
+.wrap{max-width:1240px}
+header{padding-bottom:42px;background:linear-gradient(118deg,#102e52 0%,#164d7a 58%,#167a86 100%)}
+header::after{opacity:.22;animation:none}
+.deco{display:none}
+.brand{padding-bottom:10px;margin-bottom:13px}
+.logo{background:#fff;box-shadow:none}
+.logo svg,.logo img{filter:none}
+.logo::after{animation:none}
+.wave{height:16px}
+main{margin-top:-20px}
+.card{border-radius:12px;padding:15px;box-shadow:0 8px 24px -22px rgba(18,52,91,.48);transition:border-color .2s,box-shadow .2s}
+.card:hover{transform:none;box-shadow:0 12px 28px -22px rgba(18,52,91,.58)}
+.card h2{font-size:17px;line-height:1.3;color:var(--navy)}
+.card h2 .ic{width:30px;height:30px;padding:5px;border-radius:9px;color:var(--info);background:var(--infob);border:1px solid color-mix(in srgb,var(--info) 22%,var(--line))}
+.sub{line-height:1.4}
+details.f.card{padding:13px 15px;border-color:#cbd9e8;box-shadow:0 8px 22px -21px rgba(18,52,91,.65)}
+details.f summary{font-size:14px;color:var(--navy)}
+details.f summary>.ic{color:var(--info);width:21px;height:21px}
+.fg{gap:9px}
+select,input[type=search]{min-height:42px;border-radius:9px;border-color:#d1dce9}
+.btn{min-height:42px;border-radius:9px;background:linear-gradient(135deg,#123b69,#176fa4);box-shadow:0 8px 16px -12px #123b69}
+.btn:hover{background:linear-gradient(135deg,#174c82,#18869a)}
+.grid{gap:14px}
+.kg{gap:10px}
+.kpi{border-radius:11px;box-shadow:0 8px 18px -18px rgba(18,52,91,.6)}
+.kpi:hover{transform:translateY(-1px)}
+.hero{background:linear-gradient(118deg,#12345b,#1b5b8d 68%,#147a82);box-shadow:0 14px 30px -22px rgba(18,52,91,.8)}
+.hero h2{color:#fff}
+.hero::before{display:none}
+.hero .tw{display:none}
+.ring{filter:none}
+.ring::before{animation:none;border-style:solid;border-color:rgba(255,255,255,.18)}
+.item{border-radius:10px;padding:11px;border-left-width:3px;background:var(--card);box-shadow:0 5px 14px -14px rgba(18,52,91,.7)}
+.item:hover{transform:none;box-shadow:0 8px 18px -15px rgba(18,52,91,.7)}
+.item .ih{gap:9px}
+.item .ib{width:36px;height:36px;border-radius:10px}
+.item .st{gap:5px 14px}
+.sub-drill{border-radius:10px}
+.alt{margin-top:12px;border:1px solid #cfdae8;border-radius:11px;background:#fbfcfe;overflow:hidden;box-shadow:0 6px 14px -14px rgba(18,52,91,.65)}
+.alt summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;min-height:42px;background:linear-gradient(100deg,#eef5fc,#f8fbff);border:0;color:#1d5d91;font-size:12.5px;font-weight:700;list-style:none;cursor:pointer;transition:background .2s,color .2s}
+.alt summary::-webkit-details-marker{display:none}
+.alt summary:hover{background:#e5f0fb;color:#12345b}
+.alt summary .alt-summary-main{display:flex;align-items:center;gap:8px;min-width:0;line-height:1}
+.alt summary .alt-summary-main .ic{display:block;flex:0 0 18px;width:18px;height:18px;color:#2563a5}
+.alt summary .alt-label{display:block;white-space:nowrap;line-height:1.2}
+.alt summary .alt-count{margin-left:auto;color:#607089;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
+.alt[open] summary{border-bottom:1px solid #cfdae8;background:#eaf3fc}
+.alt-scroll{overflow-x:auto}
+.alt table{width:100%;min-width:700px;margin:0;border-collapse:collapse;table-layout:fixed;font-size:12px;background:#fff}
+.alt th{height:42px;padding:7px 10px;background:#f1f5f9;color:#49617d;border-top:0;border-bottom:1px solid #d5dfeb;font-size:10px;font-weight:800;letter-spacing:.01em;white-space:normal;text-transform:none;vertical-align:middle}
+.alt td{padding:9px 10px;border-top:1px solid #e5ebf2;color:#263952;vertical-align:middle;font-variant-numeric:tabular-nums}
+.alt tbody tr:nth-child(even){background:#f8fafc}
+.alt tbody tr:hover{background:#edf6ff}
+.alt th:not(:first-child),.alt td:not(:first-child){text-align:right}
+.alt td:first-child{font-weight:700;color:#173b63;white-space:nowrap}
+.alt th:first-child,.alt td:first-child{width:20%}
+.alt th:nth-child(2),.alt td:nth-child(2){width:12%}
+.alt th:nth-child(3),.alt td:nth-child(3){width:13%}
+.alt th:nth-child(4),.alt td:nth-child(4){width:17%}
+.alt th:nth-child(5),.alt td:nth-child(5){width:12%}
+.alt th:nth-child(6),.alt td:nth-child(6){width:15%}
+.alt th:nth-child(7),.alt td:nth-child(7){width:11%}
+@media(max-width:600px){.alt summary{padding:9px 10px}.alt table{min-width:680px}.alt th,.alt td{padding:7px 8px}.alt th{height:40px}}
+.row:hover{background:var(--infob)}
+.ins{border-radius:10px;padding:13px;box-shadow:0 8px 18px -17px rgba(18,52,91,.6)}
+nav{box-shadow:0 -8px 24px -20px rgba(18,52,91,.65)}
+nav button[aria-selected=true]{box-shadow:inset 0 -2px 0 currentColor}
+#p-sb .card h2 .ic{color:#6941c6;background:#f0ebff;border-color:#ddd2ff}
+#p-sb .card:nth-child(2) h2 .ic{color:#0f766e;background:#e5f7f4;border-color:#bde7df}
+#p-sb .item{--c:#6941c6}
+#p-sb .card:nth-child(2) .item{--c:#0f766e}
+#p-ov .card:not(.hero){background:var(--card);border:1px solid var(--line);border-top:3px solid var(--card-accent,#2563a5);box-shadow:0 8px 22px -19px color-mix(in srgb,var(--card-accent,#2563a5) 60%,#13233d)}
+#p-ov .card:not(.hero)::after{display:none}
+#p-ov .card h2 .ic{width:30px;height:30px;padding:5px;box-shadow:none;filter:none}
+#p-ov .kpi{background:var(--card);box-shadow:0 8px 20px -18px var(--c)}
+#p-ov .kpi .ib,#p-ov .sp .ib{box-shadow:none}
+/* Guud-marid: jadwalada kooban ha isticmaalaan cabbirka xogtooda. */
+#p-ov .alt{margin-top:10px;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:visible}
+#p-ov .alt summary{padding:6px 0;min-height:32px;background:transparent;border:0;color:var(--info);font-size:13px;font-weight:600}
+#p-ov .alt summary:hover{background:transparent;color:var(--navy2)}
+#p-ov .alt summary .alt-summary-main .ic{display:none}
+#p-ov .alt[open] summary{border-bottom:0;background:transparent}
+#p-ov .alt-scroll{overflow-x:auto}
+#p-ov .alt table{min-width:0;table-layout:auto;font-size:13px;margin-top:6px;background:transparent}
+#p-ov .alt th{height:auto;padding:7px 6px;background:transparent;color:var(--mut);border-top:0;font-size:13px;font-weight:600;letter-spacing:0;white-space:normal;text-transform:none}
+#p-ov .alt td{padding:7px 6px;border-top:1px solid var(--line);color:var(--ink)}
+#p-ov .alt th,#p-ov .alt td{width:auto}
+@media(max-width:759px){
+  body{padding-bottom:calc(78px + env(safe-area-inset-bottom))}
+  header h1{padding-right:0;font-size:22px}
+  .brand{gap:9px}.bt b{font-size:14px}.bt small{font-size:11px}
+  main{margin-top:-14px}.card{padding:13px}.grid{gap:10px}
+  .fg{grid-template-columns:1fr 1fr;gap:8px}.fg .btn{grid-column:1/-1}
+  .hero{gap:12px}.ring{width:96px;height:96px}.ring svg{width:96px;height:96px}.ring b{font-size:20px}
+  .tools{grid-template-columns:minmax(0,1fr) 112px}
+}
+@media(min-width:760px){.grid.g2{gap:16px}.card h2{font-size:17px}}
 </style>
 </head>
 <body data-api="{{ api }}" data-school="{{ ui_settings.school_name_so or ui_settings.school_name or 'Taysiir International Schools' }}" data-logo="{{ asset_url(ui_settings.admin_logo_path or ui_settings.logo_path) }}">
@@ -197,11 +291,10 @@ html[data-theme=dark]{color-scheme:dark;--bg:#09131f;--card:#0f1f35;--card2:#182
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="lucideBarChart3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol><symbol id="lucideUsersRound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 21a8 8 0 0 0-16 0"/><circle cx="10" cy="7" r="4"/><path d="M22 21a8 8 0 0 0-6-7.3"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol><symbol id="lucideCircleCheck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol><symbol id="lucideCircleX" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/></symbol><symbol id="lucideTarget" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></symbol><symbol id="lucideListChecks" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 2 2 4-4"/><path d="M13 6h8M13 12h8M13 18h8"/></symbol><symbol id="lucideClock3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol><symbol id="lucideUserRoundX" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 20a6 6 0 0 0-12 0"/><circle cx="12" cy="8" r="4"/><path d="m19 8 5 5M24 8l-5 5"/></symbol><symbol id="lucideCircleSlash2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></symbol><symbol id="lucideAward" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.12"/></symbol><symbol id="lucideTrendingUp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></symbol></svg>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="lucideUserCheck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></symbol><symbol id="lucideUserX" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m17 8 5 5m0-5-5 5"/></symbol><symbol id="lucideClipboardList" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M8 12h8M8 16h8M8 8h2"/></symbol><symbol id="lucideBan" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></symbol><symbol id="lucideChartColumn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/></symbol><symbol id="lucideInbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.45 5.11A2 2 0 0 1 7.24 4h9.52a2 2 0 0 1 1.79 1.11L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/><path d="M2 12h6l2 3h4l2-3h6"/></symbol><symbol id="lucideLockKeyhole" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="16" r="1"/><rect width="18" height="12" x="3" y="10" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/></symbol></svg>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="gCg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe9a8"/><stop offset=".55" stop-color="#e3a83a"/><stop offset="1" stop-color="#b9791a"/></linearGradient><linearGradient id="gCn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a63a0"/><stop offset="1" stop-color="#0b1d33"/></linearGradient></defs><symbol id="crest" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="url(#gCg)"/><circle cx="32" cy="32" r="26" fill="url(#gCn)"/><circle cx="32" cy="32" r="23.5" fill="none" stroke="#fff" stroke-opacity=".3" stroke-dasharray="1.4 3.2" stroke-linecap="round"/><path fill="url(#gCg)" d="M32 11.5l2.7 5.7 6.2.8-4.6 4.3 1.2 6.1-5.5-3-5.5 3 1.2-6.1-4.6-4.3 6.2-.8z"/><path fill="#fff" d="M13.5 35.5c6-3.2 12-2.8 18.5 1.5 6.5-4.3 12.5-4.7 18.5-1.5v13c-6-3-12-2.6-18.5 1.6-6.5-4.2-12.5-4.6-18.5-1.6z"/><path d="M32 37v13" stroke="#0f2a4a" stroke-width="1.6"/><path d="M17.5 40.5c3.8-1.1 7.5-.7 11 1.1M17.5 44.5c3.8-1.1 7.5-.7 11 1.1M46.5 40.5c-3.8-1.1-7.5-.7-11 1.1M46.5 44.5c-3.8-1.1-7.5-.7-11 1.1" stroke="#9db4d3" stroke-width="1.2" fill="none" stroke-linecap="round"/></symbol></svg>
- <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="gGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#e0961c"/></linearGradient><linearGradient id="gViolet" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cdbdff"/><stop offset="1" stop-color="#6a4de0"/></linearGradient><linearGradient id="gBlue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8fdcff"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs><symbol id="cap" viewBox="0 0 24 24"><path fill="url(#gBlue)" d="M12 3L1 9l11 6 9-4.9V16h2V9z"/><path fill="url(#gGold)" d="M5 13.3V17c0 1.7 3.1 3 7 3s7-1.3 7-3v-3.7l-7 3.8z"/></symbol><symbol id="trophy" viewBox="0 0 24 24"><path fill="none" stroke="url(#gGold)" stroke-width="2" d="M7 5H3.5v2A3.5 3.5 0 007 10.5M17 5h3.5v2a3.5 3.5 0 01-3.5 3.5"/><path fill="url(#gGold)" d="M7 3h10v6.5a5 5 0 01-10 0zM10.5 14h3v4h-3zM7 19.5h10V22H7z"/><path fill="#fff" opacity=".55" d="M9 5h1.6v4.5H9z"/></symbol><symbol id="book" viewBox="0 0 24 24"><path fill="url(#gViolet)" d="M4 4.5A2.5 2.5 0 016.5 2H20v17H6.5A2.5 2.5 0 004 21.5z"/><path fill="#fff" opacity=".85" d="M8 6h8v1.8H8zM8 10h6v1.6H8z"/><path fill="url(#gBlue)" d="M4 20.5A1.5 1.5 0 015.5 19H20v3H5.5A1.5 1.5 0 014 20.5z"/></symbol><symbol id="star" viewBox="0 0 24 24"><path fill="url(#gGold)" d="M12 2l3 6.3 6.9.9-5 4.8 1.3 6.9L12 17.5 5.8 20.9l1.3-6.9-5-4.8 6.9-.9z"/></symbol></svg>
  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="lucideLayoutDashboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></symbol></svg>
 
-<header><div class="deco" aria-hidden="true"><svg class="ic a"><use href="#cap"/></svg><svg class="ic b"><use href="#trophy"/></svg><svg class="ic c"><use href="#book"/></svg><svg class="ic d"><use href="#star"/></svg></div><div class="wrap"><div class="brand"><div class="logo" id="logo" aria-hidden="true"></div><div class="bt"><b id="sname">Taysiir International Schools</b><small>Teacher Portal</small></div>
-  <button class="theme" id="theme" type="button" aria-pressed="false" aria-label="Beddel mode madow"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg></button></div>
+<header><div class="wrap"><div class="brand"><div class="logo" id="logo" aria-hidden="true"></div><div class="bt"><b id="sname">Taysiir International Schools</b><small>WAAXDA MACALLIMIINTA</small></div>
+  <button class="back" id="back" type="button" aria-label="Dib-u-noqo" title="Dib-u-noqo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg></button></div>
   <h1>Fallanqeynta natiijooyinka</h1></div><svg class="wave" viewBox="0 0 400 28" preserveAspectRatio="none" aria-hidden="true"><path d="M0 14C60 30 120 0 200 13s140 14 200 0V28H0z"/></svg></header>
 <div id="dev" hidden>Xog sample ah (tijaabo) — API lama isticmaalayo. Beddel shaandheynta si aad u aragto xog kala duwan.</div>
 
@@ -242,12 +335,7 @@ html[data-theme=dark]{color-scheme:dark;--bg:#09131f;--card:#0f1f35;--card2:#182
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const RAW=(document.body.dataset.api||'').trim();
 /* API base: haddii template-ku uusan render-gareyn, ka qaado URL-ka bogga */
-/* ---------- mode madow/iftiin ---------- */
-function setTheme(t,save){const h=document.documentElement,b=$('#theme');h.dataset.theme=t;b.setAttribute('aria-pressed',String(t==='dark'));b.setAttribute('aria-label',t==='dark'?'Beddel mode iftiin':'Beddel mode madow');
- const m=document.querySelector('meta[name=theme-color]');if(m)m.content=t==='dark'?'#050d18':'#12294a';if(save){try{localStorage.setItem('ta-theme',t)}catch(e){}}}
-$('#theme').addEventListener('click',()=>{const h=document.documentElement,t=h.dataset.theme==='dark'?'light':'dark';if(!matchMedia('(prefers-reduced-motion:reduce)').matches){h.classList.add('theming');setTimeout(()=>h.classList.remove('theming'),500)}setTheme(t,true)});
-matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change',e=>{try{if(localStorage.getItem('ta-theme'))return}catch(_){}setTheme(e.matches?'dark':'light',false)});
-setTheme(document.documentElement.dataset.theme==='dark'?'dark':'light',false);
+$('#back').addEventListener('click',()=>{location.href='/teacher/result-entry'});
 /* ---------- dugsiga: magac + logo (template: school_name, school_logo) ---------- */
 const cv=(v,d)=>{v=(v||'').trim();return v&&!v.includes('{'+ '{')?v:d};
 const SCHOOL=cv(document.body.dataset.school,'Taysiir International Schools'),LOGO=cv(document.body.dataset.logo,'');
@@ -264,8 +352,20 @@ const f1=v=>Number.isFinite(+v)&&v!==null&&v!==''?String(Math.round(+v*10)/10):'
 const f2=v=>Number.isFinite(+v)&&v!==null&&v!==''?(+v).toFixed(2):'—';
 const pc=v=>v==null?'—':f1(v)+'%';
 const pc2=v=>v==null?'—':f2(v)+'%';
-const ICON={book:'lucideBookOpen',school:'lucideSchool',alert:'lucideTriangleAlert',trophy:'lucideTrophy',up:'lucideTrendingUp',down:'lucideTrendingDown',star:'lucideStar',users:'lucideUsersRound',clock:'lucideClock3',chart:'lucideChartColumn',bulb:'lucideLightbulb',list:'lucideListChecks',check:'lucideCircleCheck',target:'lucideTarget',filter:'lucideFunnel',chev:'lucideChevronDown',refresh:'lucideRotateCcw',close:'lucideX',inbox:'lucideInbox',lock:'lucideLockKeyhole',userx:'lucideUserRoundX',zero:'lucideCircleSlash2',excused:'lucideBan'};
-const UI=['chev','refresh','close'],IC=n=>`<svg class="${UI.includes(n)?'ui':'ic'}" aria-hidden="true"><use href="#${ICON[n]||n}"/></svg>`;
+const ICON={book:'lucideBookOpen',school:'lucideSchool',classes:'lucideGraduationCap',alert:'lucideTriangleAlert',trophy:'lucideTrophy',up:'lucideTrendingUp',down:'lucideTrendingDown',star:'lucideStar',users:'lucideUsersRound',clock:'lucideClock3',chart:'lucideChartColumn',bulb:'lucideLightbulb',list:'lucideListChecks',check:'lucideCircleCheck',target:'lucideTarget',filter:'lucideFunnel',chev:'lucideChevronDown',refresh:'lucideRotateCcw',close:'lucideX',inbox:'lucideInbox',lock:'lucideLockKeyhole',userx:'lucideUserRoundX',zero:'lucideCircleSlash2',excused:'lucideBan'};
+const UI=['chev','refresh','close'];
+const INLINE_LUCIDE={
+  lucideBookOpen:'<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4v14a4 4 0 0 0-4-4Z"/><path d="M21 18a1 1 0 0 0 1-1V4a1 1 0 0 0-1-1h-5a4 4 0 0 0-4 4v14a4 4 0 0 1 4-4Z"/>',
+  lucideSchool:'<path d="M14 22v-4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v4"/><path d="M18 22V5l-6-3-6 3v17"/><path d="M2 10h20"/><path d="M6 8h.01"/><path d="M10 8h.01"/><path d="M14 8h.01"/><path d="M18 8h.01"/>',
+  lucideListChecks:'<path d="m3 17 2 2 4-4"/><path d="M13 6h8M13 12h8M13 18h8"/>',
+  lucideUsersRound:'<path d="M18 21a8 8 0 0 0-16 0"/><circle cx="10" cy="7" r="4"/><path d="M22 21a8 8 0 0 0-6-7.3M16 3.13a4 4 0 0 1 0 7.75"/>',
+  lucideCircleCheck:'<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  lucideChartColumn:'<path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/>',
+  lucideClipboardList:'<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M8 12h8M8 16h8M8 8h2"/>',
+  lucideTriangleAlert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.46 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
+  lucideAward:'<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.12"/>'
+};
+const IC=n=>{const id=ICON[n]||n,body=INLINE_LUCIDE[id]||`<use href="#${id}"/>`;return `<svg class="${UI.includes(n)?'ui':'ic'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`};
 const ib=(n,t)=>`<span class="ib ${t} i-${n}">${IC(n)}</span>`;
 const chip=(t,x,i)=>`<span class="chip ${t}">${i?IC(i):''}${x}</span>`;
 const ini=n=>String(n||'?').split(/\s+/).map(x=>x[0]).slice(0,2).join('').toUpperCase();
@@ -276,7 +376,7 @@ const rsn=(a,compact)=>{if(compact&&a){const ls=a.filter(x=>x.code==='low_score'
 const rsn0=a=>(a&&a.length)?`<div class="rsw">${a.map(r=>`<span class="chip neu rs">${RS[r.code]?RS[r.code](r.v||{}):esc(r.code)}</span>`).join('')}</div>`:'';
 const BD={top:['warn','Ugu sarreeya','trophy'],improved:['ok','Horumar','up'],consistent:['info','Joogto','check']};
 const STATE={draft:'Qabyo',review:'Dib-u-eegis',approved:'La ansixiyey'};
-const alt=(h,rows)=>`<details class="alt"><summary>Arag jadwalka</summary><table><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></details>`;
+const alt=(h,rows)=>`<details class="alt"><summary><span class="alt-summary-main">${IC('list')}<span class="alt-label">Arag jadwalka</span></span><span class="alt-count">${f1(rows.length)} saf</span></summary><div class="alt-scroll"><table><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
 const ptone=p=>p==null?'neu':p>=D.config.pass_mark?'ok':'bad';
 
 /* ---------- API ---------- */
@@ -365,7 +465,7 @@ function ov(d){const c=d.counts,k=d.kpi,P=d.config.pass_mark,pr=k.pass_rate,avgL
  const gradeRows=d.grades.map(g=>[esc(g.grade),g.max==null?'—':f1(g.max),g.min==null?'—':f1(g.min),f1(g.n),pc(g.pct)]);
  const histRows=d.hist.map(g=>[esc(g.label),f1(g.n),pc(c.entered?g.n/c.entered*100:0)]);
  const genderRows=d.gender.map(g=>[esc(g.name),f1(g.students||g.n),`${f1(g.passed)} (${pc(g.pass)})`,`${f1(g.failed)} (${pc(g.fail)})`]);
- return `<div class="grid"><div class="card hero"><svg class="tw" style="right:44px;top:10px" aria-hidden="true"><use href="#star"/></svg><svg class="tw" style="right:12px;top:36px;animation-delay:-1s" aria-hidden="true"><use href="#star"/></svg><svg class="tw" style="right:70px;top:30px;animation-delay:-.6s;width:12px;height:12px" aria-hidden="true"><use href="#star"/></svg><div class="ring"><svg viewBox="0 0 120 120" width="112" height="112"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe29a"/><stop offset="1" stop-color="#e0961c"/></linearGradient></defs><circle class="bg" cx="60" cy="60" r="50"/><circle class="fg2" cx="60" cy="60" r="50" data-v="${pr||0}"/></svg><b${cnt(pc(pr))}>${pc(pr)}</b></div>
+ return `<div class="grid"><div class="card hero"><div class="ring"><svg viewBox="0 0 120 120" width="112" height="112"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe29a"/><stop offset="1" stop-color="#e0961c"/></linearGradient></defs><circle class="bg" cx="60" cy="60" r="50"/><circle class="fg2" cx="60" cy="60" r="50" data-v="${pr||0}"/></svg><b${cnt(pc(pr))}>${pc(pr)}</b></div>
    <div><h2>Heerka gudbitaanka</h2>${stack([['Gudbay',c.passed,'ok'],['Hadhay',c.failed,'bad'],['Aan la qiimeyn',c.not_assessed,'neu']])}</div></div></div>
   <div class="kg">${kpi('lucideUsersRound','info','Tirada ardayda ee guud',f1(c.students))}${kpi('lucideUserCheck','ok','Ardayda gudubtay',f1(c.passed),`<small>${pc(pr)}</small>`)}${kpi('lucideUserX','bad','Ardayda hadhay',f1(c.failed))}${kpi('lucideTarget','average','Celcelis',avgLabel)}</div>
   <div class="grid g2"><div class="card"><h2>${IC('lucideClipboardList')}Xaaladda xogta</h2>
@@ -377,12 +477,14 @@ function ov(d){const c=d.counts,k=d.kpi,P=d.config.pass_mark,pr=k.pass_rate,avgL
   <div class="card"><h2 class="section-icon-white">${IC('lucideChartColumn')}Qaybinta dhibcaha</h2>${cols(d.hist.map(g=>[g.label,g.n,g.tone,`${g.label}: ${g.n}`]))}${alt(['Kooxda dhibcaha','Tiro','Boqolley'],histRows.concat([['Wadarta',f1(c.entered),pc(100)]]))}</div>
   <div class="card"><h2 class="section-icon-white">${IC('lucideTrendingUp')}Isbeddelka imtixaannada</h2><p class="sub">Celcelis iyo gudbitaan (%)</p>${trendSvg(d.trend)}${alt(['Imtixaan','Celcelis','Gudbitaan','Tiro'],d.trend.map(t=>[esc(t.label),pc(t.avg),pc(t.pass),f1(t.n)]))}</div>
     ${d.gender.length?`<div class="card"><h2>${IC('lucideUsersRound')}Wiilal iyo gabdho</h2>${bars(d.gender.map(g=>[g.name,g.avg,'info',genderBarLabel(g)]),true)}${alt(['Kooxda','Tirada','Gudbay','Hadhay'],genderRows.concat([['Wadarta',f1(c.students),`${f1(c.passed)} (${pc(c.passed+c.failed?c.passed/(c.passed+c.failed)*100:0)})`,`${f1(c.failed)} (${pc(c.passed+c.failed?c.failed/(c.passed+c.failed)*100:0)})`]]))}</div>`:''}</div>`}
+const subjectStatus={scored:['La geliyey','scored'],missing:['Natiijo lama gelin','missing'],absent:['Maqan','absent']};
+const drillRows=rows=>rows&&rows.length?`<details class="sub-drill"><summary>Arag faahfaahinta ardayda</summary><table><thead><tr><th>Arday</th><th>Dhibco</th><th>Boqolley</th><th>Darajo</th><th>Xaalad</th></tr></thead><tbody>${rows.map(row=>{const status=subjectStatus[row.status]||[esc(row.status||'-'),'missing'];const photo=row.photo?`<img src="${esc(row.photo)}" alt="" loading="lazy" decoding="async" onerror="this.hidden=true;this.nextElementSibling.hidden=false">`:'';return `<tr><td><div class="student-detail"><span class="student-photo">${photo}<span class="student-photo-fallback"${row.photo?' hidden':''}>${esc(ini(row.name))}</span></span><span class="student-copy"><b>${esc(row.name)}</b><small>${esc(row.id)}</small></span></div></td><td class="drill-score">${f1(row.score)}</td><td class="drill-score">${pc(row.percentage)}</td><td class="drill-score">${esc(row.grade||'-')}</td><td><span class="drill-status ${status[1]}">${status[0]}</span></td></tr>`}).join('')}</tbody></table></details>`:'';
 const grp=(g,icon)=>{const r=RK[g.risk.level]||RK.none;return `<div class="item ${r[0]}"><div class="ih">${ib(icon,r[0])}<div class="t"><b>${esc(g.name)}</b><small>${g.students!=null?f1(g.students)+' arday · ':''}${f1(g.n)} natiijo la geliyey</small></div>${chip(r[0],r[1],r[2])}</div>
- ${bars([['Celcelis',g.avg,ptone(g.avg)]])}<div class="st"><span>Gudbitaan <b>${pc(g.pass)}</b></span><span>Maqan <b>${f1(g.missing)}</b> (${pc(g.missing_pct)})</span><span>Natiijooyin la filayay <b>${f1(g.expected)}</b></span></div>${rsn(g.risk.reasons)}</div>`};
-function sb(d){const rs=g=>[esc(g.name),pc(g.avg),pc(g.pass),f1(g.expected),(RK[g.risk.level]||RK.none)[1]],hd=['Magac','Celcelis','Gudbitaan','Tiro','Xaalad'];
+ ${bars([['Celcelis',g.avg,ptone(g.avg)]])}<div class="st"><span>Dhibco <b>${f1(g.score_total)}/${f1(g.max_total)}</b></span><span>Gudbitaan <b>${pc(g.pass)}</b></span><span>Natiijo maqan <b>${f1(g.missing)}</b> (${pc(g.missing_pct)})</span></div>${rsn(g.risk.reasons)}${drillRows(g.student_rows)}</div>`};
+function sb(d){const rs=g=>[esc(g.name),pc(g.avg),pc(g.pass),`${f1(g.score_total)} / ${f1(g.max_total)}`,f1(g.n),f1(g.missing),(RK[g.risk.level]||RK.none)[1]],hd=['Magac','Celcelis','Gudbitaan','Dhibco','La geliyey','Natiijo maqan','Xaalad'];
  const ns=d.subjects.filter(s=>s.risk.level!=='none').length,nc=d.classes.filter(s=>s.risk.level!=='none').length;
  return `<div class="grid g2"><div class="card"><h2>${IC('book')}Maadooyinka</h2><p class="sub">${ns?`${f1(ns)} maado ayaa u baahan dib-u-barid`:'Maado khatar ku jirta ma jirto'}</p>${d.subjects.map(g=>grp(g,'book')).join('')||'<p class="sub">Xog ma jirto</p>'}${alt(hd,d.subjects.map(rs))}</div>
- <div class="card"><h2>${IC('school')}Fasallada</h2><p class="sub">${nc?`${f1(nc)} fasal ayaa khatar ku jira`:'Fasal khatar ku jira ma jiro'} · is-barbardhigga wuxuu tixgelinayaa tirada ardayda</p>${d.classes.map(g=>grp(g,'school')).join('')||'<p class="sub">Xog ma jirto</p>'}${alt(hd,d.classes.map(rs))}</div></div>`}
+ <div class="card"><h2>${IC('classes')}Fasallada</h2><p class="sub">${nc?`${f1(nc)} fasal ayaa khatar ku jira`:'Fasal khatar ku jira ma jiro'} · is-barbardhigga wuxuu tixgelinayaa tirada ardayda</p>${d.classes.map(g=>grp(g,'classes')).join('')||'<p class="sub">Xog ma jirto</p>'}${alt(hd,d.classes.map(rs))}</div></div>`}
 function stu(s,i){const p=PR[s.priority],bd=(s.badges||[]).map(b=>BD[b]&&chip(BD[b][0],BD[b][1],BD[b][2])).join(' ');
  return `<button class="row" data-sid="${esc(s.id)}" aria-label="Fur faahfaahinta ${esc(s.name)}">${i!=null?`<span class="md m${Math.min(i,3)}">${i+1}</span>`:`<span class="av ${p?p[0]:'info'}">${esc(ini(s.name))}</span>`}<span><b>${esc(s.name)}</b><small>${esc(s.cls)} · celcelis ${pc(s.avg)}</small></span>
  ${p?chip(p[0],'Priority: '+p[1]):s.delta!=null?chip(s.delta>=0?'ok':'bad',(s.delta>=0?'▲ +':'▼ ')+f1(s.delta)):''}${bd?`<span class="rsw">${bd}</span>`:''}${rsn(s.reasons,1)}</button>`}

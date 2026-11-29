@@ -3,7 +3,7 @@ from collections import Counter, defaultdict
 from datetime import datetime
 from decimal import Decimal
 
-from flask import g, has_request_context
+from flask import g, has_request_context, url_for
 from sqlalchemy.orm import joinedload, selectinload
 
 from . import db
@@ -24,7 +24,7 @@ from .models import (
     TeacherResultSubmission,
 )
 from .attendance_rules import NON_SAT_STATUSES, normalize_attendance_status
-from .services import grade_for, load_grade_scale_cache, resolve_subject_max_score
+from .services import get_settings, grade_for, load_grade_scale_cache, resolve_subject_max_score
 from .enrollment_service import (
     EnrollmentValidationError,
     enrollment_placement_for_student,
@@ -174,6 +174,33 @@ def _safe_mode(values):
 
 def _safe_stdev(values):
     return round(statistics.stdev(values), 2) if len(values) > 1 else 0
+
+
+def _analytics_pct_setting(settings, key, default):
+    """Read a bounded analytics percentage from the central settings store."""
+    try:
+        value = float(settings.get(key, default))
+    except (TypeError, ValueError):
+        value = float(default)
+    return max(0.0, min(100.0, value))
+
+
+def _analytics_asset_url(path):
+    """Build the same browser-safe static URL used by the shared templates."""
+    if not path:
+        return ""
+    value = str(path).strip().replace("\\", "/")
+    if value.startswith(("http://", "https://", "data:")):
+        return value
+    if value.startswith("/static/"):
+        return value
+    if value.startswith("/uploads/"):
+        return url_for("static", filename=value.lstrip("/"))
+    if value.startswith("/"):
+        return value
+    if value.startswith("static/"):
+        value = value[len("static/"):]
+    return url_for("static", filename=value)
 
 
 def teacher_assignments(teacher):
@@ -1576,6 +1603,29 @@ def fallanqeyn_data(teacher, filters):
             if subject:
                 expected_maxima[(student.id, subject_id)] = expected_max(student, subject)
 
+    result_by_pair = {
+        (result.student_id, result.subject_id): result
+        for result in results
+    }
+
+    def maximum_for_pair(pair):
+        maximum = expected_maxima.get(pair)
+        if maximum:
+            return Decimal(str(maximum))
+        result = result_by_pair.get(pair)
+        return _result_max_score(result) if result else Decimal("0")
+
+    # One denominator for every analytics view: a subject slot is assessable
+    # unless attendance explicitly marks the student as non-sitting. A slot
+    # with no Result row remains in the denominator and therefore contributes
+    # zero points, while an absent slot is excluded from the denominator.
+    assessable_pairs = {
+        (student.id, subject_id)
+        for student in students
+        for subject_id in student_subject_ids.get(student.id, set())
+        if (student.id, subject_id) not in absent_pairs
+    }
+
     result_maxima = [
         expected_maxima.get((result.student_id, result.subject_id), _result_max_score(result))
         for result in results
@@ -1591,6 +1641,18 @@ def fallanqeyn_data(teacher, filters):
         if metadata.get("is_pass") and metadata.get("min_pct") is not None
     ]
     pass_mark = min(pass_marks) if pass_marks else 50
+    analytics_settings = get_settings()
+    risk_thresholds = {
+        "low_avg": _analytics_pct_setting(
+            analytics_settings, "teacher_analytics_low_average_pct", 55
+        ),
+        "low_pass": _analytics_pct_setting(
+            analytics_settings, "teacher_analytics_low_pass_rate_pct", 65
+        ),
+        "missing": _analytics_pct_setting(
+            analytics_settings, "teacher_analytics_missing_results_pct", 8
+        ),
+    }
 
     def grade_info_for_percentage(value, exam_id=None):
         """Use the already-normalized selected-exam scale before any fallback."""
@@ -1607,9 +1669,12 @@ def fallanqeyn_data(teacher, filters):
     def is_pass_percentage(value, exam_id=None):
         return bool(grade_info_for_percentage(value, exam_id or exam_for_scale).get("is_pass"))
 
-    total_possible_points = sum((Decimal(str(value)) for value in result_maxima), Decimal("0"))
+    total_possible_points = sum(
+        (maximum_for_pair(pair) for pair in assessable_pairs),
+        Decimal("0"),
+    )
     total_scored_points = sum((Decimal(str(result.score or 0)) for result in results), Decimal("0"))
-    expected_slots = len(results)
+    expected_slots = len(assessable_pairs)
     average_points = (
         round(float(total_scored_points / expected_slots), 2)
         if expected_slots else 0
@@ -1685,9 +1750,14 @@ def fallanqeyn_data(teacher, filters):
         student_results = result_by_student.get(student.id, [])
         subject_ids = {result.subject_id for result in student_results}
         allowed_subject_ids = student_subject_ids.get(student.id, set())
+        assessable_subject_ids = {
+            subject_id
+            for subject_id in allowed_subject_ids
+            if (student.id, subject_id) not in absent_pairs
+        }
         missing_subjects = [
             assigned_subjects[subject_id].name
-            for subject_id in sorted(allowed_subject_ids - subject_ids)
+            for subject_id in sorted(assessable_subject_ids - subject_ids)
             if subject_id in assigned_subjects
         ]
         absent_subjects = [
@@ -1697,7 +1767,20 @@ def fallanqeyn_data(teacher, filters):
             and subject_id in assigned_subjects
         ]
         student_scores = [_pct(result) for result in student_results]
-        average = _weighted_percentage(student_results, current_max) if student_results else None
+        student_total_max = sum(
+            (maximum_for_pair((student.id, subject_id))
+             for subject_id in assessable_subject_ids),
+            Decimal("0"),
+        )
+        student_total_score = sum(
+            (Decimal(str(result.score or 0)) for result in student_results),
+            Decimal("0"),
+        )
+        average = (
+            round(float(student_total_score / student_total_max * 100), 2)
+            if student_total_max
+            else None
+        )
         reasons = []
         weight = 0
         low_scores = [
@@ -1730,7 +1813,8 @@ def fallanqeyn_data(teacher, filters):
                 "cls": class_name(student),
                 "gender": student.gender or "Aan la cayimin",
                 "avg": average,
-                "complete": bool(allowed_subject_ids) and not (allowed_subject_ids - subject_ids),
+                "complete": bool(assessable_subject_ids)
+                and not (assessable_subject_ids - subject_ids),
                 "delta": delta,
                 "priority": priority,
                 "badges": [],
@@ -1767,7 +1851,14 @@ def fallanqeyn_data(teacher, filters):
     priority_order = {"high": 0, "medium": 1, "low": 2}
     support.sort(key=lambda row: (priority_order[row["priority"]], row["avg"] is None, row["avg"] or 0))
 
-    def risk_payload(name, items, student_count=None, expected_count=None):
+    def risk_payload(
+        name,
+        items,
+        student_count=None,
+        expected_count=None,
+        slot_pairs=None,
+        detail_rows=None,
+    ):
         item_scores = [_pct(result) for result in items]
         item_expected = (
             expected_count
@@ -1776,45 +1867,108 @@ def fallanqeyn_data(teacher, filters):
             if student_count is not None
             else len(items)
         )
-        missing_count = max(item_expected - len(items), 0)
-        avg = _weighted_percentage(items, current_max)
+        slot_pairs = set(slot_pairs or ())
+        absent_scope = slot_pairs & absent_pairs
+        assessable_slots = slot_pairs - absent_scope if slot_pairs else set()
+        assessable_expected = len(assessable_slots) or max(item_expected - len(absent_scope), 0)
+        scored_pairs = {(result.student_id, result.subject_id) for result in items}
+        missing_count = max(assessable_expected - len(scored_pairs), 0)
+        total_score = sum(
+            (Decimal(str(result.score or 0)) for result in items),
+            Decimal("0"),
+        )
+        total_max = sum(
+            (maximum_for_pair(pair) for pair in assessable_slots),
+            Decimal("0"),
+        )
+        if not assessable_slots:
+            total_max = sum((_result_max_score(result) for result in items), Decimal("0"))
+        avg = round(float(total_score / total_max * 100), 2) if total_max else None
         passed = sum(
             1
             for result in items
             if is_pass_percentage(_pct(result), result.exam_id)
         )
         pass_rate = round(passed / len(item_scores) * 100, 2) if item_scores else None
-        missing_pct = round(missing_count / item_expected * 100, 2) if item_expected else 0
+        missing_pct = round(missing_count / assessable_expected * 100, 2) if assessable_expected else 0
         reasons = []
-        if item_scores and avg < 55:
+        if avg is not None and avg < risk_thresholds["low_avg"]:
             reasons.append({"code": "low_avg", "v": {"avg": avg}})
-        if item_scores and pass_rate < 65:
+        if pass_rate is not None and pass_rate < risk_thresholds["low_pass"]:
             reasons.append({"code": "low_pass", "v": {"pass": pass_rate}})
-        if missing_pct > 8:
+        if missing_pct > risk_thresholds["missing"]:
             reasons.append({"code": "missing_many", "v": {"pct": missing_pct}})
         return {
             "name": name,
             "n": len(items),
             "expected": item_expected,
+            "assessable": assessable_expected,
             "students": student_count,
-            "avg": avg if item_scores else None,
+            "score_total": round(float(total_score), 2),
+            "max_total": round(float(total_max), 2),
+            "avg": avg,
             "pass": pass_rate,
             "missing": missing_count,
+            "absent": len(absent_scope),
             "missing_pct": missing_pct,
+            "student_rows": detail_rows or [],
             "risk": {"level": "high" if len(reasons) >= 2 else "medium" if reasons else "none", "reasons": reasons},
         }
 
     subjects_payload = []
     for subject in subject_pool:
-        subject_expected = sum(
-            subject.id in allowed_subject_ids
-            for allowed_subject_ids in student_subject_ids.values()
-        )
+        subject_slots = {
+            (student_id, subject.id)
+            for student_id, allowed_subject_ids in student_subject_ids.items()
+            if subject.id in allowed_subject_ids
+        }
+        subject_results = result_by_subject.get(subject.id, [])
+        subject_result_by_student = {
+            result.student_id: result for result in subject_results
+        }
+        detail_rows = []
+        for student in students:
+            pair = (student.id, subject.id)
+            if pair not in subject_slots:
+                continue
+            result = subject_result_by_student.get(student.id)
+            attendance_status = attendance.get(pair)
+            if attendance_status in NON_SAT_STATUSES:
+                status = "absent"
+                score = None
+                percentage = None
+                grade = "-"
+            elif result is None:
+                status = "missing"
+                score = None
+                percentage = None
+                grade = "-"
+            else:
+                status = "scored"
+                score = float(result.score or 0)
+                percentage = _pct(result)
+                grade = grade_info_for_percentage(percentage, result.exam_id).get("grade", "-")
+            detail_rows.append(
+                {
+                    "name": student.full_name,
+                    "id": getattr(student, "student_id", None)
+                    or getattr(student, "admission_number", None)
+                    or str(student.id),
+                    "photo": _analytics_asset_url(getattr(student, "photo_path", None)),
+                    "status": status,
+                    "score": score,
+                    "percentage": percentage,
+                    "grade": grade,
+                }
+            )
         subjects_payload.append(
             risk_payload(
                 subject.name,
-                result_by_subject.get(subject.id, []),
-                expected_count=subject_expected,
+                subject_results,
+                student_count=len(subject_slots),
+                expected_count=len(subject_slots),
+                slot_pairs=subject_slots,
+                detail_rows=detail_rows,
             )
         )
 
@@ -1832,16 +1986,18 @@ def fallanqeyn_data(teacher, filters):
             for student_id in roster_ids
             for result in result_by_student_id.get(student_id, [])
         ]
-        class_expected = sum(
-            len(student_subject_ids.get(student.id, set()))
+        class_slots = {
+            (student.id, subject_id)
             for student in class_roster
-        )
+            for subject_id in student_subject_ids.get(student.id, set())
+        }
         class_payload.append(
             risk_payload(
                 name,
                 class_items,
                 len(class_roster),
-                expected_count=class_expected,
+                expected_count=len(class_slots),
+                slot_pairs=class_slots,
             )
         )
 
@@ -2016,6 +2172,10 @@ def fallanqeyn_data(teacher, filters):
             for row in gender_rows
             for result in result_by_student.get(int(row["id"]), [])
         ]
+        gender_student_ids = {student.id for student in gender_students}
+        gender_pairs = {
+            pair for pair in assessable_pairs if pair[0] in gender_student_ids
+        }
         gender_assessed = [row for row in gender_rows if row.get("complete") and row.get("avg") is not None]
         gender_passed = sum(
             1
@@ -2023,7 +2183,11 @@ def fallanqeyn_data(teacher, filters):
             if is_pass_percentage(row["avg"])
         )
         gender_failed = len(gender_assessed) - gender_passed
-        gender_maxima = [current_max(result) for result in gender_results if current_max(result)]
+        gender_maxima = [
+            maximum_for_pair(pair)
+            for pair in gender_pairs
+            if maximum_for_pair(pair)
+        ]
         gender_max = (
             round(float(sum(Decimal(str(value)) for value in gender_maxima) / len(gender_maxima)), 2)
             if gender_maxima else None
@@ -2033,7 +2197,7 @@ def fallanqeyn_data(teacher, filters):
             Decimal("0"),
         )
         gender_total_max = sum(
-            (Decimal(str(current_max(result))) for result in gender_results),
+            (maximum_for_pair(pair) for pair in gender_pairs),
             Decimal("0"),
         )
         gender_payload.append(
@@ -2045,9 +2209,9 @@ def fallanqeyn_data(teacher, filters):
                 "score_total": round(float(gender_total_score), 2),
                 "max_total": round(float(gender_total_max), 2),
                 "avg_points": round(
-                    float(gender_total_score / len(gender_results)),
+                    float(gender_total_score / len(gender_pairs)),
                     2,
-                ) if gender_results else None,
+                ) if gender_pairs else None,
                 "max_points": gender_max,
                 "passed": gender_passed,
                 "failed": gender_failed,
