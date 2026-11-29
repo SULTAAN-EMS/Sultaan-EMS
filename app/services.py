@@ -21,7 +21,6 @@ from .models import (
     Result,
     Student,
     Setting,
-    SchoolSetting,
     LabelTranslation,
     AcademicYearSubject,
     AcademicYearLevel,
@@ -907,19 +906,6 @@ def get_settings():
     rows = Setting.query.all()
     settings = DEFAULT_SETTINGS.copy()
     settings.update({row.key: row.value for row in rows})
-    school_id = getattr(g, "active_school_id", None) if has_request_context() else None
-    if school_id:
-        school_rows = SchoolSetting.query.filter_by(school_id=school_id).all()
-        school_values = {row.key: row.value for row in school_rows}
-        settings.update(school_values)
-        active_school = getattr(g, "active_school", None) if has_request_context() else None
-        if active_school is not None:
-            if "school_name" not in school_values:
-                settings["school_name"] = active_school.name
-            if "school_name_so" not in school_values:
-                settings["school_name_so"] = active_school.name
-            if active_school.logo_path and "logo_path" not in school_values:
-                settings["logo_path"] = active_school.logo_path
     if has_request_context():
         g._sultaan_settings = dict(settings)
     return dict(settings)
