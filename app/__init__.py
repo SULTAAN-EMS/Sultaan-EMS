@@ -354,6 +354,13 @@ def create_app(config_class=Config):
                 StudentPortalAccessPolicy.__table__.create(bind=db.engine, checkfirst=True)
         except Exception:
             app.logger.exception("Student portal access-code schema check failed during production startup.")
+        try:
+            from .schema_compat import ensure_grade_scale_comment_color
+
+            with app.app_context():
+                ensure_grade_scale_comment_color()
+        except Exception:
+            app.logger.exception("Grade comment colour schema check failed during production startup.")
         return app
 
     # =========================

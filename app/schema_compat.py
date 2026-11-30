@@ -14,6 +14,37 @@ from sqlalchemy import (
 from . import db
 
 
+def ensure_grade_scale_comment_color():
+    """Ensure the independent grade-comment colour exists before GradeScale queries.
+
+    Production normally applies this through the explicit phase-45 migration. A
+    small idempotent check is also used during app startup so a provider that
+    launches Gunicorn directly cannot serve a model whose column is missing.
+    """
+    inspector = inspect(db.engine)
+    if not inspector.has_table("grade_scales"):
+        return
+
+    columns = {row["name"] for row in inspector.get_columns("grade_scales")}
+    was_added = "comment_color" not in columns
+    add_column_if_missing(
+        "grade_scales",
+        "comment_color",
+        column_sql(db.engine.dialect.name, "comment_color", "VARCHAR(20) NOT NULL DEFAULT '#065f46'"),
+    )
+    try:
+        if was_added:
+            db.session.execute(text("UPDATE grade_scales SET comment_color = badge_color"))
+        else:
+            db.session.execute(text(
+                "UPDATE grade_scales SET comment_color = badge_color "
+                "WHERE comment_color IS NULL OR TRIM(comment_color) = ''"
+            ))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+
 def backfill_exam_hall_years():
     """Repair legacy halls whose year was inferable from their exam link."""
     from .models import ExamHall
@@ -110,26 +141,9 @@ def ensure_schema_compatibility():
     add_column_if_missing("grade_scales", "text_color", column_sql(dialect, "text_color", "VARCHAR(20) NOT NULL DEFAULT '#ffffff'"))
     add_column_if_missing("grade_scales", "background_color", column_sql(dialect, "background_color", "VARCHAR(20) NOT NULL DEFAULT '#ecfdf5'"))
     add_column_if_missing("grade_scales", "border_color", column_sql(dialect, "border_color", "VARCHAR(20) NOT NULL DEFAULT '#10b981'"))
-    grade_scale_columns = {row["name"] for row in inspect(db.engine).get_columns("grade_scales")}
-    comment_color_was_added = "comment_color" not in grade_scale_columns
-    add_column_if_missing("grade_scales", "comment_color", column_sql(dialect, "comment_color", "VARCHAR(20) NOT NULL DEFAULT '#065f46'"))
+    ensure_grade_scale_comment_color()
     add_column_if_missing("grade_scales", "sort_order", column_sql(dialect, "sort_order", "INTEGER NOT NULL DEFAULT 0"))
     add_column_if_missing("grade_scales", "is_active", column_sql(dialect, "is_active", "BOOLEAN NOT NULL DEFAULT TRUE"))
-
-    # Existing grade rows used the badge colour for their descriptive comment.
-    # Preserve that visual exactly when introducing the independent comment colour;
-    # only fill values that are genuinely missing or blank.
-    try:
-        if comment_color_was_added:
-            db.session.execute(text("UPDATE grade_scales SET comment_color = badge_color"))
-        else:
-            db.session.execute(text(
-                "UPDATE grade_scales SET comment_color = badge_color "
-                "WHERE comment_color IS NULL OR TRIM(comment_color) = ''"
-            ))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
 
     # Regression fix: rows inserted before is_active column was added may have
     # is_active=NULL. Set them to TRUE so grade lookups always find results.
