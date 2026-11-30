@@ -5422,16 +5422,25 @@ def monthly_attendance():
     )
 
     display_mode = "empty" if (request.args.get("mode") or "").strip().lower() == "empty" else "saved"
+    requested_school_shift = (request.args.get("school_shift") or "").strip().lower()
+    if requested_school_shift not in ATTENDANCE_SHIFTS:
+        requested_school_shift = None
 
     enrollments = []
     record_by_key = {}
     active_by_enrollment = {}
+    attendance_days_cache = {}
     if not report_error:
         enrollments = enrollments_for_class(
             config,
             context["selected_class"].id if context["selected_class"] else None,
             selected_level.id,
         )
+        if requested_school_shift:
+            enrollments = [
+                item for item in enrollments
+                if getattr(item.academic_year_class, "school_shift", None) == requested_school_shift
+            ]
         enrollments = [
             item for item in enrollments
             if session_applies_to_enrollment(selected_session, item)
@@ -5456,13 +5465,16 @@ def monthly_attendance():
             }
         for enrollment in enrollments:
             class_shift = getattr(enrollment.academic_year_class, "school_shift", None)
-            active_by_enrollment[enrollment.id] = {
-                item.weekday for item in attendance_days(
-                    config,
-                    academic_year_level_id=enrollment.academic_year_level_id,
-                    school_shift=class_shift,
-                ) if item.is_active
-            }
+            schedule_key = (enrollment.academic_year_level_id, class_shift or "")
+            if schedule_key not in attendance_days_cache:
+                attendance_days_cache[schedule_key] = {
+                    item.weekday for item in attendance_days(
+                        config,
+                        academic_year_level_id=enrollment.academic_year_level_id,
+                        school_shift=class_shift,
+                    ) if item.is_active
+                }
+            active_by_enrollment[enrollment.id] = attendance_days_cache[schedule_key]
 
     dates = [month_start + timedelta(days=offset) for offset in range((month_end - month_start).days + 1)]
     week_groups = []
@@ -5547,6 +5559,8 @@ def monthly_attendance():
             "percentage": (attended / countable * 100) if countable else None,
         })
 
+    page_size = 35
+    pages = [rows[offset:offset + page_size] for offset in range(0, len(rows), page_size)] or [[]]
     report_data = {
         "month_value": month_start.strftime("%Y-%m"),
         "month_label": f"{month_names[month_start.month - 1]} {month_start.year}",
@@ -5557,6 +5571,9 @@ def monthly_attendance():
         "week_groups": week_groups,
         "week_start_indexes": week_start_indexes,
         "rows": rows,
+        "pages": pages,
+        "page_size": page_size,
+        "page_count": len(pages),
         "status_order": status_order,
         "overall_counts": overall_counts,
         "overall_countable": overall_countable,
@@ -5571,7 +5588,7 @@ def monthly_attendance():
         "student_count": len(enrollments),
         "male_count": male_count,
         "female_count": female_count,
-        "class_label": context["selected_class"].name if context["selected_class"] else ("Dhammaan fasallada" if len(class_names) != 1 else next(iter(class_names))),
+        "class_label": context["selected_class"].name if context["selected_class"] else "Dhammaan fasallada",
         "section_label": next(iter(section_names)) if len(section_names) == 1 else ("Dhammaan qaybaha" if not section_names or len(section_names) > 1 else "-"),
         "level_label": selected_level.name if selected_level else "-",
         "shift_label": shift_label,
