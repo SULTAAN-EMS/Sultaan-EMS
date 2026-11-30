@@ -94,7 +94,10 @@ tr.tch td{height:7mm;background:#fffdf7;font-size:6.5px;color:var(--mut)}
 {% if report_error %}
 <div class="bar"><small>{{ report_error }}</small><a href="{{ url_for('behavior.attendance') }}">Dib ugu noqo Xaadirka</a></div>
 {% else %}
-{% set report_logo_path = settings.admin_logo_path or settings.logo_path %}
+{# Monthly attendance is an official school report: use the school logo setting
+   first, then fall back to the admin logo only if no school logo is configured. #}
+{% set report_logo_path = settings.logo_path or settings.admin_logo_path %}
+{% set report_logo_fallback = settings.admin_logo_path if settings.admin_logo_path and settings.admin_logo_path != report_logo_path else url_for('static', filename='images/taysiir-school-icon-512.png') %}
 <div class="bar">
   <label class="bar-field"><span class="bar-name"><svg class="bar-icon"><use href="#i-cal"/></svg>Dooro bisha</span><input type="month" name="month" value="{{ report.month_value }}" id="monthInput"></label>
   <label class="bar-field"><span class="bar-name"><svg class="bar-icon" style="color:#7c3aed"><use href="#i-eye"/></svg>Aragtida</span><select id="modeInput"><option value="saved"{% if report.display_mode == 'saved' %} selected{% endif %}>Xogta la kaydiyey</option><option value="empty"{% if report.display_mode == 'empty' %} selected{% endif %}>Foom madhan</option></select></label>
@@ -105,7 +108,7 @@ tr.tch td{height:7mm;background:#fffdf7;font-size:6.5px;color:var(--mut)}
 </div>
 <div class="sc"><div class="page" style="--rh:{{ '%.3f'|format(report.row_height_mm) }}mm">
 <div class="top">
- <div class="logo">{% if report_logo_path %}<img src="{{ asset_url(report_logo_path) }}" alt="{{ settings.school_name }} logo">{% else %}<img src="{{ url_for('static', filename='images/taysiir-school-icon-512.png') }}" alt="Taysiir International School logo">{% endif %}</div>
+ <div class="logo">{% if report_logo_path %}<img src="{{ asset_url(report_logo_path) }}" alt="{{ settings.school_name }} logo" decoding="async" data-fallback-src="{{ asset_url(report_logo_fallback) }}" onerror="if(this.dataset.fallbackSrc&&!this.dataset.fallbackTried){this.dataset.fallbackTried='1';this.src=this.dataset.fallbackSrc;}else{this.hidden=true;}">{% else %}<img src="{{ url_for('static', filename='images/taysiir-school-icon-512.png') }}" alt="Taysiir International School logo" decoding="async">{% endif %}</div>
  <div class="sn"><b>{{ settings.school_name }}</b><small>{{ settings.school_motto }}</small></div>
  <div class="key"><h4>TILMAAMID · KEY</h4><div class="kg">
   <div class="kt" style="--c:var(--J)" title="Joogid"><span class="kb">J</span><div><b>Joogid</b><small>Present</small></div><svg class="s ki"><use href="#i-chk"/></svg></div>
