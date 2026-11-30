@@ -1735,7 +1735,7 @@ def print_result_entry_assignment(assignment_id):
 
 @teachers_bp.route("/result-entry/<int:assignment_id>/change-request")
 def result_entry_change_request(assignment_id):
-    """Render the printable score-change request form for one assignment."""
+    """Render a generic, manually completed score-change request form."""
     assignment = TeacherResultAssignment.query.filter_by(id=assignment_id).first_or_404()
     if assignment.deleted_at:
         abort(404)
@@ -1749,60 +1749,11 @@ def result_entry_change_request(assignment_id):
     ):
         abort(409, "The assignment no longer matches a valid academic scope.")
 
-    year_level, year_class = _year_scope_ids_from_legacy(
-        assignment.academic_year_id,
-        assignment.school_class.academic_level_id,
-        assignment.class_id,
-    )
-    if (
-        not year_level
-        or not year_class
-        or year_class.academic_year_level_id != year_level.id
-        or year_class.legacy_class_id != assignment.class_id
-    ):
-        abort(409, "The assignment's academic-year class scope is no longer valid.")
-
-    students = (
-        students_for_scope_query(
-            assignment.academic_year_id,
-            level_id=assignment.school_class.academic_level_id,
-            class_id=assignment.class_id,
-            exam=assignment.exam,
-        )
-        .order_by(Student.full_name, Student.id)
-        .all()
-    )
-    student_ids = [student.id for student in students]
-    official_scores = {}
-    if student_ids:
-        official_scores = {
-            result.student_id: result.score
-            for result in Result.query.filter(
-                Result.exam_id == assignment.exam_id,
-                Result.subject_id == assignment.subject_id,
-                Result.student_id.in_(student_ids),
-                Result.is_published.is_(True),
-            ).all()
-        }
-
-    rows = [
-        {
-            "number": index,
-            "student": student,
-            "original_score": official_scores.get(student.id),
-        }
-        for index, student in enumerate(students, start=1)
-    ]
-    rows_per_page = 18
-    pages = [rows[index:index + rows_per_page] for index in range(0, len(rows), rows_per_page)] or [[]]
     printed_at = datetime.now(ZoneInfo("Africa/Mogadishu"))
     return render_template(
         "admin/teachers/result_entry_change_request.html",
         assignment=assignment,
-        year_level=year_level,
-        year_class=year_class,
-        pages=pages,
-        student_count=len(students),
+        row_numbers=range(1, 21),
         printed_date=printed_at.strftime("%d/%m/%Y"),
     )
 
