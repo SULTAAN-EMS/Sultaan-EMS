@@ -4282,6 +4282,7 @@ def analytics_report_grade_bands(exam):
                 "text_color": scale.text_color or default["text_color"],
                 "background_color": scale.background_color or default["background_color"],
                 "border_color": scale.border_color or default["border_color"],
+                "comment_color": scale.comment_color or scale.badge_color or default.get("comment_color", default["badge_color"]),
                 "configured": True,
             })
         else:
@@ -4293,6 +4294,7 @@ def analytics_report_grade_bands(exam):
                 "text_color": default["text_color"],
                 "background_color": default["background_color"],
                 "border_color": default["border_color"],
+                "comment_color": default.get("comment_color", default["badge_color"]),
                 "configured": False,
             })
     return bands
@@ -5052,6 +5054,7 @@ def generate_scale():
                         text_color=source.text_color,
                         background_color=source.background_color,
                         border_color=source.border_color,
+                        comment_color=source.comment_color or source.badge_color,
                         sort_order=source.sort_order,
                         is_active=True
                     )
@@ -5142,6 +5145,10 @@ def save_grade_scales():
             grade.text_color = request.form.get(f"text_color_{form_id}", grade.text_color)
             grade.background_color = request.form.get(f"background_color_{form_id}", grade.background_color)
             grade.border_color = request.form.get(f"border_color_{form_id}", grade.border_color)
+            grade.comment_color = request.form.get(
+                f"comment_color_{form_id}",
+                grade.comment_color or grade.badge_color,
+            )
             grade.sort_order = int_or_none(request.form.get(f"sort_order_{form_id}")) or grade.sort_order or 0
             grade.is_active = request.form.get(f"active_{form_id}") == "on"
 
@@ -5168,6 +5175,7 @@ def save_grade_scales():
                 text_color=request.form.get("new_text_color") or "#ffffff",
                 background_color=request.form.get("new_background_color") or "#eff6ff",
                 border_color=request.form.get("new_border_color") or "#3b82f6",
+                comment_color=request.form.get("new_comment_color") or "#1d4ed8",
                 sort_order=len(target_rows) + 1,
                 is_active=True,
             ))

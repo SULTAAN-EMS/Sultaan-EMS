@@ -2277,6 +2277,10 @@ class GradeScale(TimestampMixin, db.Model):
     text_color = db.Column(db.String(20), default="#ffffff", nullable=False)
     background_color = db.Column(db.String(20), default="#ecfdf5", nullable=False)
     border_color = db.Column(db.String(20), default="#10b981", nullable=False)
+    # Independent colour for the descriptive comment (for example, "Outstanding").
+    # Keep this separate from badge_color so a grade badge can be restyled without
+    # making its explanatory text unreadable.
+    comment_color = db.Column(db.String(20), default="#065f46", nullable=False)
     sort_order = db.Column(db.Integer, default=0, nullable=False)
     is_active = db.Column(db.Boolean, default=True, nullable=False)
     exam_id = db.Column(db.Integer, db.ForeignKey("exams.id", ondelete="SET NULL"), nullable=True)

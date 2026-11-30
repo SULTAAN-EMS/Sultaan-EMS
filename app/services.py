@@ -882,18 +882,18 @@ def result_success_overlay_config(exam, position, average, settings=None, letter
     }
 
 DEFAULT_GRADE_SCALES = [
-    {"grade": "A+", "min_score": 95, "max_score": 100, "grade_point": 4.0, "comment": "Outstanding", "is_pass": True, "badge_color": "#065f46", "text_color": "#ffffff", "background_color": "#d1fae5", "border_color": "#10b981", "sort_order": 1},
-    {"grade": "A", "min_score": 90, "max_score": 94, "grade_point": 3.9, "comment": "Excellent", "is_pass": True, "badge_color": "#16a34a", "text_color": "#ffffff", "background_color": "#dcfce7", "border_color": "#22c55e", "sort_order": 2},
-    {"grade": "A-", "min_score": 85, "max_score": 89, "grade_point": 3.7, "comment": "Very Good", "is_pass": True, "badge_color": "#22c55e", "text_color": "#052e16", "background_color": "#f0fdf4", "border_color": "#86efac", "sort_order": 3},
-    {"grade": "B+", "min_score": 80, "max_score": 84, "grade_point": 3.5, "comment": "Good", "is_pass": True, "badge_color": "#2563eb", "text_color": "#ffffff", "background_color": "#dbeafe", "border_color": "#60a5fa", "sort_order": 4},
-    {"grade": "B", "min_score": 75, "max_score": 79, "grade_point": 3.2, "comment": "Above Average", "is_pass": True, "badge_color": "#3b82f6", "text_color": "#ffffff", "background_color": "#eff6ff", "border_color": "#93c5fd", "sort_order": 5},
-    {"grade": "B-", "min_score": 70, "max_score": 74, "grade_point": 3.0, "comment": "Average", "is_pass": True, "badge_color": "#0ea5e9", "text_color": "#ffffff", "background_color": "#e0f2fe", "border_color": "#7dd3fc", "sort_order": 6},
-    {"grade": "C+", "min_score": 65, "max_score": 69, "grade_point": 2.7, "comment": "Fair", "is_pass": True, "badge_color": "#f97316", "text_color": "#ffffff", "background_color": "#ffedd5", "border_color": "#fdba74", "sort_order": 7},
-    {"grade": "C", "min_score": 60, "max_score": 64, "grade_point": 2.4, "comment": "Satisfactory", "is_pass": True, "badge_color": "#fb923c", "text_color": "#431407", "background_color": "#fff7ed", "border_color": "#fed7aa", "sort_order": 8},
-    {"grade": "C-", "min_score": 50, "max_score": 59, "grade_point": 2.0, "comment": "Needs Improvement", "is_pass": True, "badge_color": "#facc15", "text_color": "#422006", "background_color": "#fef9c3", "border_color": "#fde047", "sort_order": 9},
-    {"grade": "D", "min_score": 40, "max_score": 49, "grade_point": 1.0, "comment": "Weak", "is_pass": True, "badge_color": "#eab308", "text_color": "#422006", "background_color": "#fef3c7", "border_color": "#facc15", "sort_order": 10},
-    {"grade": "E", "min_score": 20, "max_score": 39, "grade_point": 0.5, "comment": "Very Weak", "is_pass": False, "badge_color": "#ef4444", "text_color": "#ffffff", "background_color": "#fee2e2", "border_color": "#f87171", "sort_order": 11},
-    {"grade": "F", "min_score": 0, "max_score": 19, "grade_point": 0.0, "comment": "Fail", "is_pass": False, "badge_color": "#7f1d1d", "text_color": "#ffffff", "background_color": "#fee2e2", "border_color": "#991b1b", "sort_order": 12},
+    {"grade": "A+", "min_score": 95, "max_score": 100, "grade_point": 4.0, "comment": "Outstanding", "is_pass": True, "badge_color": "#065f46", "text_color": "#ffffff", "background_color": "#d1fae5", "border_color": "#10b981", "comment_color": "#065f46", "sort_order": 1},
+    {"grade": "A", "min_score": 90, "max_score": 94, "grade_point": 3.9, "comment": "Excellent", "is_pass": True, "badge_color": "#16a34a", "text_color": "#ffffff", "background_color": "#dcfce7", "border_color": "#22c55e", "comment_color": "#166534", "sort_order": 2},
+    {"grade": "A-", "min_score": 85, "max_score": 89, "grade_point": 3.7, "comment": "Very Good", "is_pass": True, "badge_color": "#22c55e", "text_color": "#052e16", "background_color": "#f0fdf4", "border_color": "#86efac", "comment_color": "#166534", "sort_order": 3},
+    {"grade": "B+", "min_score": 80, "max_score": 84, "grade_point": 3.5, "comment": "Good", "is_pass": True, "badge_color": "#2563eb", "text_color": "#ffffff", "background_color": "#dbeafe", "border_color": "#60a5fa", "comment_color": "#1d4ed8", "sort_order": 4},
+    {"grade": "B", "min_score": 75, "max_score": 79, "grade_point": 3.2, "comment": "Above Average", "is_pass": True, "badge_color": "#3b82f6", "text_color": "#ffffff", "background_color": "#eff6ff", "border_color": "#93c5fd", "comment_color": "#1d4ed8", "sort_order": 5},
+    {"grade": "B-", "min_score": 70, "max_score": 74, "grade_point": 3.0, "comment": "Average", "is_pass": True, "badge_color": "#0ea5e9", "text_color": "#ffffff", "background_color": "#e0f2fe", "border_color": "#7dd3fc", "comment_color": "#0369a1", "sort_order": 6},
+    {"grade": "C+", "min_score": 65, "max_score": 69, "grade_point": 2.7, "comment": "Fair", "is_pass": True, "badge_color": "#f97316", "text_color": "#ffffff", "background_color": "#ffedd5", "border_color": "#fdba74", "comment_color": "#c2410c", "sort_order": 7},
+    {"grade": "C", "min_score": 60, "max_score": 64, "grade_point": 2.4, "comment": "Satisfactory", "is_pass": True, "badge_color": "#fb923c", "text_color": "#431407", "background_color": "#fff7ed", "border_color": "#fed7aa", "comment_color": "#c2410c", "sort_order": 8},
+    {"grade": "C-", "min_score": 50, "max_score": 59, "grade_point": 2.0, "comment": "Needs Improvement", "is_pass": True, "badge_color": "#facc15", "text_color": "#422006", "background_color": "#fef9c3", "border_color": "#fde047", "comment_color": "#a16207", "sort_order": 9},
+    {"grade": "D", "min_score": 40, "max_score": 49, "grade_point": 1.0, "comment": "Weak", "is_pass": True, "badge_color": "#eab308", "text_color": "#422006", "background_color": "#fef3c7", "border_color": "#facc15", "comment_color": "#a16207", "sort_order": 10},
+    {"grade": "E", "min_score": 20, "max_score": 39, "grade_point": 0.5, "comment": "Very Weak", "is_pass": False, "badge_color": "#ef4444", "text_color": "#ffffff", "background_color": "#fee2e2", "border_color": "#f87171", "comment_color": "#b91c1c", "sort_order": 11},
+    {"grade": "F", "min_score": 0, "max_score": 19, "grade_point": 0.0, "comment": "Fail", "is_pass": False, "badge_color": "#7f1d1d", "text_color": "#ffffff", "background_color": "#fee2e2", "border_color": "#991b1b", "comment_color": "#991b1b", "sort_order": 12},
 ]
 
 
@@ -1262,7 +1262,7 @@ def grade_for(score, exam_id=None):
     if scale:
         return grade_scale_payload(scale)
     
-    return {"grade": "-", "comment": "", "grade_point": 0.0, "is_pass": False, "badge_color": "#64748b", "text_color": "#ffffff", "background_color": "#f1f5f9", "border_color": "#cbd5e1"}
+    return {"grade": "-", "comment": "", "grade_point": 0.0, "is_pass": False, "badge_color": "#64748b", "text_color": "#ffffff", "background_color": "#f1f5f9", "border_color": "#cbd5e1", "comment_color": "#475569"}
 
 
 def _configured_exam_full_mark_candidates(exam_id):
@@ -1421,7 +1421,7 @@ def grade_for_from_cache(score, scale_cache):
             if row["min_score"] <= score_value <= row["max_score"]:
                 return row["payload"]
 
-    return {"grade": "-", "comment": "", "grade_point": 0.0, "is_pass": False, "badge_color": "#64748b", "text_color": "#ffffff", "background_color": "#f1f5f9", "border_color": "#cbd5e1"}
+    return {"grade": "-", "comment": "", "grade_point": 0.0, "is_pass": False, "badge_color": "#64748b", "text_color": "#ffffff", "background_color": "#f1f5f9", "border_color": "#cbd5e1", "comment_color": "#475569"}
 
 
 def performance_tier_for(score, weak_config=None, fail_config=None):
@@ -1473,6 +1473,7 @@ def grade_scale_payload(scale):
         "text_color": scale.text_color,
         "background_color": scale.background_color,
         "border_color": scale.border_color,
+        "comment_color": scale.comment_color or scale.badge_color,
     }
 
 
@@ -1623,8 +1624,11 @@ def seed_grade_scales():
         if scale.grade_point is None and scale.grade != "F":
             scale.grade_point = item["grade_point"]
 
+        if not getattr(scale, "comment_color", None):
+            scale.comment_color = item.get("comment_color") or item.get("badge_color")
+
         # Intentionally NOT touching:
-        #   badge_color, text_color, background_color, border_color
+        #   badge_color, text_color, background_color, border_color, comment_color
         #   → admin-saved; must never be reset by deployment.
         #   is_pass
         #   → admin-saved; must never be reset by deployment.

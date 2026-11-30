@@ -436,6 +436,7 @@ def _grade_metadata(exam_id, common_max):
                     "badge_color": payload.get("badge_color"),
                     "background_color": payload.get("background_color"),
                     "border_color": payload.get("border_color"),
+                    "comment_color": payload.get("comment_color") or payload.get("badge_color"),
                     "is_pass": payload.get("is_pass", False),
                 },
             )

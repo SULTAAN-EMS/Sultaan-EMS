@@ -126,13 +126,13 @@
             <th>{{ rh_label("grades.point", default="Point") }}</th>
             <th>{{ rh_label("grades.comment", default="Comment") }}</th>
             <th>Status</th>
-            <th>Colors</th>
-            <th>{{ rh_label("grades.preview", default="Preview") }}</th>
+            <th>Colors <small class="grade-color-help" title="Hover over each swatch to see exactly what it controls.">(hover)</small></th>
+            <th>{{ rh_label("grades.preview", default="Preview") }} <small class="grade-live-label" title="Preview updates immediately; Save is only needed to persist the changes.">Live</small></th>
           </tr>
         </thead>
         <tbody>
           {% for grade in grade_scales %}
-            <tr>
+            <tr data-grade-row>
               <td><input class="rh-input" type="text" name="grade_{{ grade.id }}" value="{{ grade.grade }}"></td>
               <td><input class="rh-input" type="number" step="{{ decimal_step }}" name="min_{{ grade.id }}" value="{{ grade_input_bounds[grade.id]['min']|academic_number(settings) }}" min="0" {% if marking_full_marks %}max="{{ marking_full_marks|academic_number(settings) }}"{% endif %}></td>
               <td><input class="rh-input" type="number" step="{{ decimal_step }}" name="max_{{ grade.id }}" value="{{ grade_input_bounds[grade.id]['max']|academic_number(settings) }}" min="0" {% if marking_full_marks %}max="{{ marking_full_marks|academic_number(settings) }}"{% endif %}></td>
@@ -148,23 +148,34 @@
               </td>
               <td style="white-space:nowrap;">
                 <div class="grade-color-controls">
-                  <input type="color" name="badge_color_{{ grade.id }}" value="{{ grade.badge_color }}">
-                  <input type="color" name="text_color_{{ grade.id }}" value="{{ grade.text_color }}">
-                  <input type="color" name="background_color_{{ grade.id }}" value="{{ grade.background_color }}">
-                  <input type="color" name="border_color_{{ grade.id }}" value="{{ grade.border_color }}">
+                  <label data-tooltip="Badge: midabka calaamadda grade-ka iyo xarfaha score-ka." aria-label="Badge color">
+                    <span>BD</span><input type="color" name="badge_color_{{ grade.id }}" value="{{ grade.badge_color }}">
+                  </label>
+                  <label data-tooltip="Text: midabka xarfaha gudaha badge-ka." aria-label="Badge text color">
+                    <span>TX</span><input type="color" name="text_color_{{ grade.id }}" value="{{ grade.text_color }}">
+                  </label>
+                  <label data-tooltip="Background: midabka gudaha ee preview-ga iyo pill-ka." aria-label="Background color">
+                    <span>BG</span><input type="color" name="background_color_{{ grade.id }}" value="{{ grade.background_color }}">
+                  </label>
+                  <label data-tooltip="Border: midabka xadka badge-ka iyo preview-ga." aria-label="Border color">
+                    <span>BR</span><input type="color" name="border_color_{{ grade.id }}" value="{{ grade.border_color }}">
+                  </label>
+                  <label data-tooltip="Comment: midabka qoraalka sida Outstanding ama Excellent." aria-label="Comment color">
+                    <span>CM</span><input type="color" name="comment_color_{{ grade.id }}" value="{{ grade.comment_color or grade.badge_color }}">
+                  </label>
                 </div>
               </td>
               <td>
-                <span class="rh-grade-preview" style="background: {{ grade.background_color }}; color: {{ grade.badge_color }}; border: 1px solid {{ grade.border_color }};">
-                  <b style="background: {{ grade.badge_color }}; color: {{ grade.text_color }};">{{ grade.grade }}</b>
-                  <span>{{ grade.comment }}</span>
+                <span class="rh-grade-preview" data-grade-preview style="background: {{ grade.background_color }}; color: {{ grade.comment_color or grade.badge_color }}; border: 1px solid {{ grade.border_color }};">
+                  <b data-preview-letter style="background: {{ grade.badge_color }}; color: {{ grade.text_color }};">{{ grade.grade }}</b>
+                  <span data-preview-comment style="color: {{ grade.comment_color or grade.badge_color }};">{{ grade.comment }}</span>
                 </span>
               </td>
             </tr>
           {% endfor %}
 
           {% if selected_exam %}
-            <tr style="background: var(--paper);">
+            <tr data-grade-row style="background: var(--paper);">
               <td><input class="rh-input" type="text" name="new_grade" placeholder="A+"></td>
               <td><input class="rh-input" type="number" name="new_min" step="{{ decimal_step }}" placeholder="0" min="0" {% if marking_full_marks %}max="{{ marking_full_marks|academic_number(settings) }}"{% endif %}></td>
               <td><input class="rh-input" type="number" name="new_max" step="{{ decimal_step }}" placeholder="{{ marking_full_marks|academic_number(settings) if marking_full_marks else 'Full mark' }}" min="0" {% if marking_full_marks %}max="{{ marking_full_marks|academic_number(settings) }}"{% endif %}></td>
@@ -175,13 +186,29 @@
               </td>
               <td>
                 <div class="grade-color-controls">
-                  <input type="color" name="new_badge_color" value="#3F7D58">
-                  <input type="color" name="new_text_color" value="#3F7D58">
-                  <input type="color" name="new_background_color" value="#E7F1EA">
-                  <input type="color" name="new_border_color" value="#3F7D58">
+                  <label data-tooltip="Badge: midabka calaamadda grade-ka iyo xarfaha score-ka." aria-label="Badge color">
+                    <span>BD</span><input type="color" name="new_badge_color" value="#3F7D58">
+                  </label>
+                  <label data-tooltip="Text: midabka xarfaha gudaha badge-ka." aria-label="Badge text color">
+                    <span>TX</span><input type="color" name="new_text_color" value="#ffffff">
+                  </label>
+                  <label data-tooltip="Background: midabka gudaha ee preview-ga iyo pill-ka." aria-label="Background color">
+                    <span>BG</span><input type="color" name="new_background_color" value="#E7F1EA">
+                  </label>
+                  <label data-tooltip="Border: midabka xadka badge-ka iyo preview-ga." aria-label="Border color">
+                    <span>BR</span><input type="color" name="new_border_color" value="#3F7D58">
+                  </label>
+                  <label data-tooltip="Comment: midabka qoraalka sida Outstanding ama Excellent." aria-label="Comment color">
+                    <span>CM</span><input type="color" name="new_comment_color" value="#3F7D58">
+                  </label>
                 </div>
               </td>
-              <td></td>
+              <td>
+                <span class="rh-grade-preview" data-grade-preview style="background:#E7F1EA; color:#3F7D58; border:1px solid #3F7D58;">
+                  <b data-preview-letter style="background:#3F7D58; color:#ffffff;">A+</b>
+                  <span data-preview-comment style="color:#3F7D58;">Outstanding</span>
+                </span>
+              </td>
             </tr>
           {% endif %}
         </tbody>
@@ -315,6 +342,50 @@
 </div>
 
 <script>
+function bindLiveGradePreviews() {
+  document.querySelectorAll('[data-grade-row]').forEach((row) => {
+    const find = (selector) => row.querySelector(selector);
+    const grade = find('input[name^="grade_"], input[name="new_grade"]');
+    const comment = find('input[name^="comment_"]:not([name*="_color"]), input[name="new_comment"]');
+    const badge = find('input[name^="badge_color_"], input[name="new_badge_color"]');
+    const text = find('input[name^="text_color_"], input[name="new_text_color"]');
+    const background = find('input[name^="background_color_"], input[name="new_background_color"]');
+    const border = find('input[name^="border_color_"], input[name="new_border_color"]');
+    const commentColor = find('input[name^="comment_color_"], input[name="new_comment_color"]');
+    const preview = find('[data-grade-preview]');
+    const previewLetter = find('[data-preview-letter]');
+    const previewComment = find('[data-preview-comment]');
+    if (!preview) return;
+
+    const update = () => {
+      const badgeColor = badge?.value || '#065f46';
+      const textColor = text?.value || '#ffffff';
+      const backgroundColor = background?.value || '#ecfdf5';
+      const borderColor = border?.value || '#10b981';
+      const commentTextColor = commentColor?.value || badgeColor;
+      preview.style.backgroundColor = backgroundColor;
+      preview.style.borderColor = borderColor;
+      preview.style.color = commentTextColor;
+      if (previewLetter) {
+        previewLetter.style.backgroundColor = badgeColor;
+        previewLetter.style.color = textColor;
+        previewLetter.textContent = grade?.value || 'A+';
+      }
+      if (previewComment) {
+        previewComment.style.color = commentTextColor;
+        previewComment.textContent = comment?.value || 'Outstanding';
+      }
+    };
+
+    [grade, comment, badge, text, background, border, commentColor]
+      .filter(Boolean)
+      .forEach((field) => field.addEventListener('input', update));
+    update();
+  });
+}
+
+document.addEventListener('DOMContentLoaded', bindLiveGradePreviews);
+
 function changeYear() {
   const yearId = document.getElementById('year-selector').value;
   window.location.href = `{{ url_for('admin_advanced_results.grade_management') }}?year_id=${yearId}`;

@@ -150,7 +150,7 @@
                   <td class="rh-mono"><strong>{{ student_data.total_score|academic_number(settings) }}/{{ student_data.total_max|academic_number(settings) }}</strong></td>
                   <td class="rh-mono">{{ student_data.percentage|academic_number(settings) }}%</td>
                 <td>
-                  <span class="rh-grade-preview" style="background: {{ student_data.grade.background_color }}; color: {{ student_data.grade.badge_color }}; border: 1px solid {{ student_data.grade.border_color }};">
+                  <span class="rh-grade-preview" style="background: {{ student_data.grade.background_color }}; color: {{ student_data.grade.comment_color|default(student_data.grade.badge_color, true) }}; border: 1px solid {{ student_data.grade.border_color }};">
                     <b style="background: {{ student_data.grade.badge_color }}; color: {{ student_data.grade.text_color }};">{{ student_data.grade.grade }}</b>
                   </span>
                 </td>
