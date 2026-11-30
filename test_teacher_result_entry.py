@@ -108,6 +108,27 @@ class TestTeacherResultEntry(unittest.TestCase):
         db.session.remove()
         self.ctx.pop()
 
+    def test_change_request_form_renders_scope_and_original_score(self):
+        db.session.add(Result(
+            student=self.students[0], exam=self.exam, subject=self.subject,
+            score=Decimal("18"), is_published=True,
+        ))
+        db.session.commit()
+
+        with self.app.test_request_context(
+            f"/admin/teachers/result-entry/{self.assignment.id}/change-request"
+        ):
+            body = self.app.view_functions[
+                "admin_teachers.result_entry_change_request"
+            ](self.assignment.id)
+
+        self.assertIn("FOOMKA CODSI", body)
+        self.assertIn("DIIWAANKA BEDDELIDDA NATIIJOOYINKA ARDEYDA", body)
+        self.assertIn("Dhibcaha asalka ah", body)
+        self.assertIn("Dhibcaha cusub", body)
+        self.assertIn("18", body)
+        self.assertIn("Mathematics", body)
+
     def _teacher_login(self):
         return self.client.post("/teacher/login", data={
             "username": "result-teacher", "password": "TeacherPass123"

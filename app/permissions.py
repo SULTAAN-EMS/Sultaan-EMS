@@ -125,6 +125,7 @@ ENDPOINT_PERMISSIONS = {
     "admin_teachers.dashboard": "teachers",
     "admin_teachers.result_entry_setup": ("teachers", "results"),
     "admin_teachers.print_result_entry_assignment": ("teachers", "results"),
+    "admin_teachers.result_entry_change_request": ("teachers", "results"),
     "admin_teachers.result_entry_history": ("teachers", "results"),
     "admin_teachers.delete_result_entry_history_event": "system_settings",
     "admin_teachers.export_result_entry_history": ("teachers", "results"),
