@@ -1754,7 +1754,8 @@ def result_entry_change_request(assignment_id):
         "admin/teachers/result_entry_change_request.html",
         assignment=assignment,
         row_numbers=range(1, 21),
-        printed_date=printed_at.strftime("%d/%m/%Y"),
+        printed_date=printed_at.strftime("%B %d, %Y"),
+        printed_time=printed_at.strftime("%I:%M:%S %p"),
     )
 
 

@@ -13,51 +13,54 @@
     .toolbar{display:flex;justify-content:flex-end;gap:8px;width:min(297mm,100%);margin:0 auto 12px}
     .toolbar a,.toolbar button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:8px 14px;border:1px solid #cbd9e5;border-radius:8px;background:#fff;color:#31516e;text-decoration:none;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
     .toolbar .print-now{border-color:#0f766e;background:#0f766e;color:#fff;box-shadow:0 7px 16px rgba(15,118,110,.2)}
-    .sheet{width:min(297mm,100%);min-height:210mm;margin:0 auto 16px;padding:5mm;background:#fff;border:1px solid #d5e1ea;box-shadow:0 12px 30px rgba(26,57,84,.12)}
-    .sheet-content{display:flex;min-height:200mm;flex-direction:column}
-    .masthead{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-bottom:3mm;border-bottom:2px solid #0f766e}
+    .sheet{width:min(297mm,100%);min-height:210mm;margin:0 auto 16px;padding:4mm;background:#fff;border:1px solid #d5e1ea;box-shadow:0 12px 30px rgba(26,57,84,.12)}
+    .sheet-content{display:flex;min-height:202mm;flex-direction:column}
+    .masthead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:2.5mm;border-bottom:2px solid #0f766e}
     .brand{display:flex;align-items:center;gap:9px;min-width:0}
-    .school-logo{display:grid;width:15mm;height:15mm;flex:none;place-items:center;overflow:hidden;border:1px solid #d3e2eb;border-radius:6px;background:#fff;color:#0f766e;font-size:18px}
+    .school-logo{display:grid;width:13mm;height:13mm;flex:none;place-items:center;overflow:hidden;border:1px solid #d3e2eb;border-radius:6px;background:#fff;color:#0f766e;font-size:16px}
     .school-logo img{width:100%;height:100%;padding:1mm;object-fit:contain}
     .school-names{display:grid;gap:2px;min-width:0}
-    .school-names strong{color:#123b61;font-size:13pt;line-height:1.1;overflow-wrap:anywhere}
-    .school-names small{color:#0f766e;font-size:7pt;font-weight:800;letter-spacing:.03em}
+    .school-names strong{color:#123b61;font-size:12pt;line-height:1.1;overflow-wrap:anywhere}
+    .school-names small{color:#0f766e;font-size:6pt;font-weight:800;letter-spacing:.03em}
     .document-title{text-align:right;flex:none}
     .document-title small{display:block;margin-bottom:3px;color:#b45309;font-size:7pt;font-weight:900;letter-spacing:.06em}
-    .document-title h1{margin:0;color:#123b61;font-size:15pt;line-height:1.1}
-    .document-title p{margin:4px 0 0;color:#63768a;font-size:7pt}
-    .form-meta{display:grid;grid-template-columns:1.15fr 1.35fr 1.35fr 1fr;gap:5px;margin:3mm 0 2mm}
-    .meta-item{min-width:0;padding:5px 7px;border:1px solid #dbe5ed;border-left:3px solid #2563eb;border-radius:6px;background:#f7fafc}
+    .document-title h1{margin:0;color:#123b61;font-size:13pt;line-height:1.1}
+    .document-title p{margin:2px 0 0;color:#63768a;font-size:6pt}
+    .form-meta{display:grid;grid-template-columns:1.3fr 1.25fr 1.3fr 1fr;gap:5px;margin:2.5mm 0 1.5mm}
+    .meta-item{min-width:0;padding:4px 6px;border:1px solid #dbe5ed;border-left:3px solid #2563eb;border-radius:5px;background:#f7fafc}
     .meta-item:nth-child(2){border-left-color:#7c3aed}.meta-item:nth-child(3){border-left-color:#d97706}.meta-item:nth-child(4){border-left-color:#0f766e}
-    .meta-item span{display:flex;align-items:center;gap:5px;margin-bottom:2px;color:#718397;font-size:5.8pt;font-weight:900;text-transform:uppercase}
+    .meta-item span{display:flex;align-items:center;gap:4px;margin-bottom:1px;color:#718397;font-size:5.5pt;font-weight:900;text-transform:uppercase}
     .meta-item span i{color:#2563eb}.meta-item:nth-child(2) span i{color:#7c3aed}.meta-item:nth-child(3) span i{color:#d97706}.meta-item:nth-child(4) span i{color:#0f766e}
-    .meta-item strong{display:block;color:#1d3d5a;font-size:8pt;line-height:1.15;overflow-wrap:anywhere}
+    .meta-item strong{display:block;color:#1d3d5a;font-size:7.5pt;line-height:1.1;overflow-wrap:anywhere}
     .notice{display:flex;align-items:center;gap:7px;margin:0 0 2.5mm;padding:6px 8px;border:1px solid #f2d39d;border-left:4px solid #d97706;border-radius:6px;background:#fff9ed;color:#6b4b16;font-size:7.4pt;font-weight:700}
     .notice i{color:#d97706;font-size:10pt}
-    .request-label{display:flex;align-items:center;gap:6px;margin:0 0 1.5mm;color:#123b61;font-size:9pt;font-weight:900}
+    .request-label{display:flex;align-items:center;gap:5px;margin:0 0 1.5mm;color:#123b61;font-size:8.5pt;font-weight:900}
     .request-label i{color:#0f766e}
     .roster{min-width:0;flex:1}
-    table{width:100%;border-collapse:collapse;table-layout:fixed}
-    col.number{width:3.5%} col.student{width:23%} col.class{width:10%} col.subject{width:14%} col.original{width:11%} col.requested{width:11%} col.delta{width:9%} col.reason{width:18.5%}
-    th{height:8mm;padding:3px 4px;border:1px solid #94aabd;background:#123b61;color:#fff;font-size:6.6pt;font-weight:900;line-height:1.05;text-align:left;vertical-align:middle}
+    table{width:100%;border:1px solid #000;border-collapse:collapse;table-layout:fixed}
+    col.number{width:3%} col.serial{width:8%} col.student{width:20%} col.class{width:9%} col.subject{width:12%} col.original{width:13%} col.requested{width:10%} col.reason{width:25%}
+    th{height:7.5mm;padding:3px 4px;border:1px solid #000;background:#123b61;color:#fff;font-size:6.2pt;font-weight:900;line-height:1.04;text-align:left;vertical-align:middle}
+    th.student-header,th.class-header,th.subject-header{font-size:7.2pt}
+    th.original-header{font-size:6.8pt;white-space:nowrap}
+    th.reason-header{font-size:7.2pt;white-space:nowrap}
     th.center,td.center{text-align:center}
     th i{margin-right:4px;color:#b9e5dd}
-    td{height:7.4mm;padding:2px 4px;border:1px solid #aebfcd;background:#fff;color:#243d55;font-size:6.7pt;line-height:1.08;vertical-align:middle}
+    td{height:6.8mm;padding:2px 4px;border:1px solid #000;background:#fff;color:#243d55;font-size:6.4pt;line-height:1.04;vertical-align:middle}
     tbody tr:nth-child(even) td{background:#f8fbfd}
     .number{color:#526e83;font-weight:900;text-align:center}
     .student-cell strong{display:block;color:#173651;font-size:7.2pt;line-height:1.05;overflow-wrap:anywhere}
     .student-cell small{display:block;margin-top:1px;color:#718497;font-size:6pt;line-height:1.05}
-    .blank-line{display:block;height:5.2mm;border-bottom:1px dotted #7f95a6}
-    .blank-line.short{margin:0 auto;width:20mm}
-    .blank-line.reason{height:5.2mm}
-    .footer-block{margin-top:3mm;padding-top:2.5mm;border-top:1px solid #dbe5ed}
+    .blank-line{display:block;height:4.7mm}
+    .blank-line.short{margin:0 auto;width:18mm}
+    .blank-line.reason{height:4.7mm}
+    .footer-block{margin-top:2.5mm;padding-top:1.5mm;border-top:1px solid #dbe5ed}
     .footer-note{margin:0 0 2mm;color:#5d7285;font-size:6.8pt;line-height:1.25}
     .signatures{display:grid;grid-template-columns:1.2fr 1.2fr 1fr 1fr;gap:8px}
-    .signature-card{min-height:15mm;padding:6px 8px;border:1px solid #d8e3eb;border-top:3px solid #0f766e;border-radius:6px;background:#f7fbfa}
+    .signature-card{min-height:11mm;padding:4px 7px;border:1px solid #d8e3eb;border-top:2px solid #0f766e;border-radius:5px;background:#f7fbfa}
     .signature-card:nth-child(2){border-top-color:#2563eb;background:#f6f9ff}.signature-card:nth-child(3){border-top-color:#d97706;background:#fffaf1}.signature-card:nth-child(4){border-top-color:#7c3aed;background:#faf8ff}
-    .signature-card strong{display:block;color:#34546c;font-size:6.6pt;line-height:1.1}
-    .signature-card span{display:block;height:7mm;margin-top:4px;border-bottom:1px dotted #71879a}
-    .sheet-footer{display:flex;justify-content:space-between;gap:12px;margin-top:2mm;color:#748595;font-size:5.8pt}
+    .signature-card strong{display:block;color:#34546c;font-size:6.2pt;line-height:1.05}
+    .signature-card span{display:block;height:4.5mm;margin-top:3px;border-bottom:1px dotted #71879a}
+    .sheet-footer{display:flex;justify-content:space-between;gap:12px;margin-top:1.5mm;color:#748595;font-size:5.2pt}
     .sheet-footer strong{color:#4a687e}
     @media(max-width:760px){
       body{padding:8px 5px 18px}.toolbar{justify-content:stretch;flex-wrap:wrap}.toolbar>*{flex:1}.sheet{min-height:0;padding:12px}.sheet-content{min-height:0}.masthead{align-items:flex-start;flex-direction:column}.document-title{text-align:left}.document-title h1{font-size:13pt}.form-meta{grid-template-columns:repeat(2,minmax(0,1fr))}.roster{overflow-x:auto}table{min-width:1080px}.signatures{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -66,8 +69,8 @@
     @media print{
       html,body{width:297mm;margin:0;padding:0;background:#fff}
       .toolbar{display:none!important}
-      .sheet{width:297mm;height:210mm;min-height:210mm;margin:0;padding:5mm;border:0;box-shadow:none;break-after:page;page-break-after:always}
-      .sheet:last-child{break-after:auto;page-break-after:auto}.sheet-content{height:200mm;min-height:0}.masthead{align-items:center;flex-direction:row}.document-title{text-align:right}.form-meta{grid-template-columns:1.15fr 1.35fr 1.35fr 1fr}.roster{overflow:visible}table{min-width:0}.signatures{grid-template-columns:1.2fr 1.2fr 1fr 1fr}tr{break-inside:avoid;page-break-inside:avoid}img{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      .sheet{width:297mm;height:210mm;min-height:210mm;margin:0;padding:4mm;border:0;box-shadow:none;break-after:page;page-break-after:always}
+      .sheet:last-child{break-after:auto;page-break-after:auto}.sheet-content{height:202mm;min-height:0}.masthead{align-items:center;flex-direction:row}.document-title{text-align:right}.form-meta{grid-template-columns:1.3fr 1.25fr 1.3fr 1fr}.roster{overflow:visible}table{min-width:0;border:1px solid #000}.signatures{grid-template-columns:1.2fr 1.2fr 1fr 1fr}tr{break-inside:avoid;page-break-inside:avoid}img{-webkit-print-color-adjust:exact;print-color-adjust:exact}
     }
   </style>
 </head>
@@ -103,21 +106,20 @@
           <div class="meta-item"><span><i class="fa-solid fa-calendar-check" aria-hidden="true"></i> Taariikhda</span><strong>{{ printed_date }}</strong></div>
         </section>
 
-        <p class="notice"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Foomkan waxaa la isticmaalaa marka la codsanayo in dhibic hore loo geliyey la kordhiyo, laga dhimo ama la saxo. Dhibcaha asalka ahi waa tixraac; isbeddel rasmi ah wuxuu dhacayaa oo keliya kadib ansixinta maamulka.</p>
         <h2 class="request-label"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> DIIWAANKA BEDDELIDDA NATIIJOOYINKA ARDEYDA</h2>
 
         <div class="roster">
           <table aria-label="Diiwaanka codsiyada beddelidda natiijooyinka">
-            <colgroup><col class="number"><col class="student"><col class="class"><col class="subject"><col class="original"><col class="requested"><col class="delta"><col class="reason"></colgroup>
+            <colgroup><col class="number"><col class="serial"><col class="student"><col class="class"><col class="subject"><col class="original"><col class="requested"><col class="reason"></colgroup>
             <thead><tr>
               <th class="center"><i class="fa-solid fa-hashtag" aria-hidden="true"></i>#</th>
-              <th><i class="fa-solid fa-user-graduate" aria-hidden="true"></i> Ardayga / ID-ga</th>
-              <th><i class="fa-solid fa-door-open" aria-hidden="true"></i> Fasalka</th>
-              <th><i class="fa-solid fa-book-open" aria-hidden="true"></i> Maaddada</th>
-              <th class="center"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Dhibcaha asalka ah</th>
+              <th class="center"><i class="fa-solid fa-id-card" aria-hidden="true"></i>Tira-taxane</th>
+              <th class="student-header"><i class="fa-solid fa-user-graduate" aria-hidden="true"></i> Magaca Ardeyga</th>
+              <th class="class-header"><i class="fa-solid fa-door-open" aria-hidden="true"></i> Fasalka</th>
+              <th class="subject-header"><i class="fa-solid fa-book-open" aria-hidden="true"></i> Maaddada</th>
+              <th class="center original-header"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Dhibcaha asalka ah</th>
               <th class="center"><i class="fa-solid fa-pen" aria-hidden="true"></i>Dhibcaha cusub</th>
-              <th class="center"><i class="fa-solid fa-arrow-right-arrow-left" aria-hidden="true"></i>Farqiga +/-</th>
-              <th><i class="fa-solid fa-comment-dots" aria-hidden="true"></i>Sababta / caddaynta</th>
+              <th class="reason-header"><i class="fa-solid fa-comment-dots" aria-hidden="true"></i>Sababta / caddaynta</th>
             </tr></thead>
             <tbody>
               {% for number in row_numbers %}
@@ -126,7 +128,7 @@
                   <td><span class="blank-line"></span></td>
                   <td><span class="blank-line"></span></td>
                   <td><span class="blank-line"></span></td>
-                  <td><span class="blank-line short"></span></td>
+                  <td><span class="blank-line"></span></td>
                   <td><span class="blank-line short"></span></td>
                   <td><span class="blank-line short"></span></td>
                   <td><span class="blank-line reason"></span></td>
@@ -137,15 +139,14 @@
         </div>
 
         <section class="footer-block" aria-label="Saxeexyada iyo go'aanka maamulka">
-          <p class="footer-note"><strong>Habraaca:</strong> Macallinku wuxuu xaqiijinayaa in codsigu ku salaysan yahay warqaddii asalka ahayd iyo caddayn la hubin karo. Maamulka ayaa go'aanka kama dambaysta ah qaadanaya ka hor inta aan natiijada systemka la beddelin.</p>
           <div class="signatures">
             <div class="signature-card"><strong>Macallinka codsanaya</strong><span></span></div>
             <div class="signature-card"><strong>Saxeexa iyo taariikhda</strong><span></span></div>
-            <div class="signature-card"><strong>Go'aanka maamulka: Ansixi / Diid</strong><span></span></div>
-            <div class="signature-card"><strong>Saxeexa maamulka</strong><span></span></div>
+            <div class="signature-card"><strong>Diiwaan-haya</strong><span></span></div>
+            <div class="signature-card"><strong>Saxeexa Xafiiska Imtixaannada</strong><span></span></div>
           </div>
         </section>
-        <footer class="sheet-footer"><span>{{ ui_settings.school_name_so or ui_settings.school_name or 'TAYSIIR INTERNATIONAL SCHOOL' }} - Foomka Codsi Natiijo Beddelid</span><span>La diyaariyey: <strong>{{ printed_date }}</strong></span></footer>
+        <footer class="sheet-footer"><span>{{ ui_settings.school_name_so or ui_settings.school_name or 'TAYSIIR INTERNATIONAL SCHOOL' }} - Foomka Codsi Natiijo Beddelid</span><span>La diyaariyey: <strong>{{ printed_date }} - {{ printed_time }}</strong></span></footer>
       </div>
   </main>
 </body>
