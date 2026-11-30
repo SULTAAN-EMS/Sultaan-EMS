@@ -5422,6 +5422,11 @@ def monthly_attendance():
     )
 
     display_mode = "empty" if (request.args.get("mode") or "").strip().lower() == "empty" else "saved"
+    all_classes_selected = context["selected_class"] is None
+    requested_sort = (request.args.get("sort") or "").strip().lower()
+    if requested_sort not in {"class", "name"}:
+        requested_sort = "class" if all_classes_selected else "name"
+    sort_mode = requested_sort
     requested_school_shift = (request.args.get("school_shift") or "").strip().lower()
     if requested_school_shift not in ATTENDANCE_SHIFTS:
         requested_school_shift = None
@@ -5445,6 +5450,33 @@ def monthly_attendance():
             item for item in enrollments
             if session_applies_to_enrollment(selected_session, item)
         ]
+        def natural_sort_key(value):
+            parts = re.split(r"(\d+)", str(value or "").strip().casefold())
+            return tuple((0, int(part)) if part.isdigit() else (1, part) for part in parts)
+
+        def class_name(item):
+            return getattr(getattr(item, "academic_year_class", None), "name", "")
+
+        def section_name(item):
+            return getattr(getattr(item, "academic_section", None), "name", "")
+
+        def shift_name(item):
+            return getattr(getattr(item, "academic_year_class", None), "school_shift", "")
+
+        if sort_mode == "class":
+            enrollments.sort(key=lambda item: (
+                natural_sort_key(class_name(item)),
+                natural_sort_key(section_name(item)),
+                natural_sort_key(shift_name(item)),
+                natural_sort_key(getattr(item.student, "full_name", "")),
+                item.id,
+            ))
+        else:
+            enrollments.sort(key=lambda item: (
+                natural_sort_key(getattr(item.student, "full_name", "")),
+                natural_sort_key(class_name(item)),
+                item.id,
+            ))
         enrollment_ids = [item.id for item in enrollments]
         if enrollment_ids:
             records = BehaviorAttendanceRecord.query.filter(
@@ -5581,6 +5613,9 @@ def monthly_attendance():
         "overall_percentage": (overall_attended / overall_countable * 100) if overall_countable else None,
         "display_mode": display_mode,
         "display_mode_label": "Foom madhan" if display_mode == "empty" else "Xogta la kaydiyey",
+        "sort_mode": sort_mode,
+        "sort_label": "Fasal-fasal" if sort_mode == "class" else "A-Z",
+        "all_classes_selected": all_classes_selected,
         "school_days": sum(
             1 for day in dates
             if any(day.weekday() in active_by_enrollment.get(item.id, set()) for item in enrollments)

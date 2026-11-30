@@ -90,6 +90,7 @@ tr.tch td{height:7mm;background:#fffdf7;font-size:6.5px;color:var(--mut)}
 <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></symbol>
 <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
 <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-sort" viewBox="0 0 24 24"><path d="M4 6h10M4 12h7M4 18h4"/><path d="m17 8 3-3 3 3M20 5v14"/></symbol>
 </defs></svg>
 {% if report_error %}
 <div class="bar"><small>{{ report_error }}</small><a href="{{ url_for('behavior.attendance') }}">Dib ugu noqo Xaadirka</a></div>
@@ -101,6 +102,7 @@ tr.tch td{height:7mm;background:#fffdf7;font-size:6.5px;color:var(--mut)}
 <div class="bar">
   <label class="bar-field"><span class="bar-name"><svg class="bar-icon"><use href="#i-cal"/></svg>Dooro bisha</span><input type="month" name="month" value="{{ report.month_value }}" id="monthInput"></label>
   <label class="bar-field"><span class="bar-name"><svg class="bar-icon" style="color:#7c3aed"><use href="#i-eye"/></svg>Aragtida</span><select id="modeInput"><option value="saved"{% if report.display_mode == 'saved' %} selected{% endif %}>Xogta la kaydiyey</option><option value="empty"{% if report.display_mode == 'empty' %} selected{% endif %}>Foom madhan</option></select></label>
+  <label class="bar-field"><span class="bar-name"><svg class="bar-icon" style="color:#0f766e"><use href="#i-sort"/></svg>Kala saar</span><select id="sortInput"><option value="class"{% if report.sort_mode == 'class' %} selected{% endif %}>Fasal-fasal</option><option value="name"{% if report.sort_mode == 'name' %} selected{% endif %}>A-Z</option></select></label>
   <button class="bar-action" type="button" id="monthApply"><svg class="bar-icon"><use href="#i-refresh"/></svg><span>Cusboonaysii</span></button>
   <button class="bar-action-print" type="button" onclick="window.print()"><svg class="bar-icon"><use href="#i-print"/></svg><span>Daabac / PDF</span></button>
   <a class="bar-back" href="{{ url_for('behavior.attendance', year_id=selected_year.id, level_id=selected_level.id, config_id=config.id, class_id=selected_class.id if selected_class else '', session_id=selected_session.id) }}"><svg class="bar-icon"><use href="#i-back"/></svg><span>Dib ugu noqo Xaadirka</span></a>
@@ -140,7 +142,7 @@ tr.tch td{height:7mm;background:#fffdf7;font-size:6.5px;color:var(--mut)}
 <script>
 function paginateAttendancePages(){const sc=document.querySelector('.sc');const firstPage=sc?.querySelector('.page');const table=firstPage?.querySelector('table');const body=table?.tBodies?.[0];if(!sc||!firstPage||!body)return;const rows=Array.from(body.rows).filter(row=>!row.classList.contains('tch')&&row.querySelector('.id'));const pageSize=35;if(rows.length<=pageSize)return;const signature=body.querySelector('tr.tch')?.cloneNode(true);const template=firstPage.cloneNode(true);template.querySelector('tbody')?.replaceChildren();const pageCount=Math.ceil(rows.length/pageSize);for(let pageIndex=0;pageIndex<pageCount;pageIndex++){const page=pageIndex===0?firstPage:template.cloneNode(true);const pageBody=page.querySelector('tbody');if(!pageBody)continue;pageBody.replaceChildren();rows.slice(pageIndex*pageSize,(pageIndex+1)*pageSize).forEach(row=>pageBody.appendChild(row.cloneNode(true)));if(signature)pageBody.appendChild(signature.cloneNode(true));const pageTable=page.querySelector('table');if(pageTable)pageTable.id=`attendanceSheet-${pageIndex+1}`;if(pageIndex>0)sc.appendChild(page)}}
 paginateAttendancePages();
-document.getElementById('monthApply')?.addEventListener('click',()=>{const input=document.getElementById('monthInput');const mode=document.getElementById('modeInput');if(!input?.value)return;const url=new URL(window.location.href);url.searchParams.set('month',input.value);url.searchParams.set('mode',mode?.value==='empty'?'empty':'saved');window.location.href=url.toString()});
+document.getElementById('monthApply')?.addEventListener('click',()=>{const input=document.getElementById('monthInput');const mode=document.getElementById('modeInput');const sort=document.getElementById('sortInput');if(!input?.value)return;const url=new URL(window.location.href);url.searchParams.set('month',input.value);url.searchParams.set('mode',mode?.value==='empty'?'empty':'saved');url.searchParams.set('sort',sort?.value==='name'?'name':'class');window.location.href=url.toString()});
 </script>
 {% endif %}
 </body>
