@@ -1121,7 +1121,7 @@ def download_report(student_code):
     exam_name = _safe_pdf_filename_part(exam.name, "Exam")
     year_name = _safe_pdf_filename_part(exam.academic_year.name, "Academic Year")
     filename = f"{student_name} - {exam_name} ({year_name}).pdf"
-    return render_template(
+    rendered_report = render_template(
         "print_report.html",
         result=payload,
         student_photo_url=_protected_student_photo_url(student, context="portal"),
@@ -1129,7 +1129,16 @@ def download_report(student_code):
         settings=settings,
         feedback_token=feedback_access_token(student, exam),
         download_mode=True,
+        server_pdf_mode=True,
         download_filename=filename,
+    )
+    pdf_data = _html_report_to_pdf(rendered_report, request.url_root)
+    return send_file(
+        BytesIO(pdf_data),
+        mimetype="application/pdf",
+        as_attachment=True,
+        download_name=filename,
+        max_age=0,
     )
 
 
@@ -2021,12 +2030,24 @@ def _parse_scan_payload(value):
     return token, exam_id
 
 
+def _scan_issue_query():
+    """Load the scan card and its display data in one bounded query."""
+    return IdCardIssue.query.options(
+        joinedload(IdCardIssue.student).joinedload(Student.school_class),
+        joinedload(IdCardIssue.student).joinedload(Student.academic_year),
+        joinedload(IdCardIssue.student).joinedload(Student.academic_level),
+        joinedload(IdCardIssue.student).joinedload(Student.academic_class),
+        joinedload(IdCardIssue.student).joinedload(Student.academic_section),
+        joinedload(IdCardIssue.exam).joinedload(Exam.academic_year),
+    )
+
+
 def _scan_issue_choices(student):
     """Return active cards for this student, or the newest card for verification."""
     from .routes_id_cards import effective_issue_status, ensure_issue_dates
 
     issues = (
-        IdCardIssue.query
+        _scan_issue_query()
         .filter_by(student_id=student.id)
         .order_by(IdCardIssue.issue_date.desc(), IdCardIssue.id.desc())
         .all()
@@ -2055,7 +2076,11 @@ def _preferred_student_scan_issue(student, issues, requested_exam_id=None):
         .join(ExamHallVersion, SeatMixerAssignment.version_id == ExamHallVersion.id)
         .join(ExamHall, ExamHallVersion.exam_hall_id == ExamHall.id)
         .join(Exam, ExamHall.exam_id == Exam.id)
-        .options(joinedload(SeatMixerAssignment.version).joinedload(ExamHallVersion.hall))
+        .options(
+            joinedload(SeatMixerAssignment.version)
+            .joinedload(ExamHallVersion.hall)
+            .joinedload(ExamHall.exam)
+        )
         .filter(
             SeatMixerAssignment.student_id == student.id,
             ExamHall.is_active.is_(True),
@@ -2125,7 +2150,7 @@ def scan_student_entry():
 
         if scan_value:
             token, requested_exam_id = _parse_scan_payload(scan_value)
-            issue = IdCardIssue.query.filter_by(token=token).first() if token else None
+            issue = _scan_issue_query().filter_by(token=token).first() if token else None
             if not issue:
                 flash("QR code-kan laguma helin kaadh arday oo sax ah.", "student_scan_error")
             else:
@@ -2220,7 +2245,7 @@ def scan_entry():
 
         if scan_value:
             token, requested_exam_id = _parse_scan_payload(scan_value)
-            selected_issue = IdCardIssue.query.filter_by(token=token).first() if token else None
+            selected_issue = _scan_issue_query().filter_by(token=token).first() if token else None
             if not selected_issue:
                 scan_error = "QR code-kan laguma helin kaadh arday oo sax ah."
             elif requested_exam_id and not selected_issue.exam_id:
@@ -2231,7 +2256,7 @@ def scan_entry():
             student = selected_issue.student if selected_issue else None
         elif selected_issue_id and selected_student_id:
             student = db.session.get(Student, selected_student_id)
-            selected_issue = IdCardIssue.query.filter_by(
+            selected_issue = _scan_issue_query().filter_by(
                 id=selected_issue_id,
                 student_id=selected_student_id,
             ).first()
@@ -2278,7 +2303,7 @@ def scan_entry():
     scan_error = scan_errors[-1] if scan_errors else None
     scan_target = session.get("invigilator_scan_target") or {}
     if scan_target.get("token"):
-        selected_issue = IdCardIssue.query.filter_by(token=scan_target["token"]).first()
+        selected_issue = _scan_issue_query().filter_by(token=scan_target["token"]).first()
         if selected_issue:
             student = selected_issue.student
             requested_exam_id = scan_target.get("exam_id")

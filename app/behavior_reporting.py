@@ -215,6 +215,7 @@ def get_behavior_scores_for_students(students, exam, academic_year_level_id):
         .all()
     )
 
+    prepared_configurations = []
     for configuration in configurations:
         try:
             validate_behavior_configuration(configuration)
@@ -229,24 +230,31 @@ def get_behavior_scores_for_students(students, exam, academic_year_level_id):
                 summary_by_student[enrollment.student_id]["has_reports"] = True
             continue
 
-        events_by_enrollment = defaultdict(lambda: defaultdict(list))
+        prepared_configurations.append((configuration, selected_session))
+
+    # Fetch the complete roster ledger in two queries, regardless of how many
+    # Behavior configurations the year contains.  The previous loop repeated
+    # one event query and one attendance query for every configuration, which
+    # made class ranks and result PDFs slow as Behavior subjects increased.
+    configuration_ids = [configuration.id for configuration, _session in prepared_configurations]
+    events_by_configuration = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
+    attendance_by_configuration = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
+    if configuration_ids:
         for event in (
             BehaviorEvent.query
             .filter(
-                BehaviorEvent.behavior_configuration_id == configuration.id,
+                BehaviorEvent.behavior_configuration_id.in_(configuration_ids),
                 BehaviorEvent.student_enrollment_id.in_(enrollment_ids),
                 BehaviorEvent.status == "active",
             )
             .order_by(BehaviorEvent.occurred_at.asc(), BehaviorEvent.id.asc())
             .all()
         ):
-            events_by_enrollment[event.student_enrollment_id][event.behavior_session_id].append(event)
-
-        attendance_by_enrollment = defaultdict(lambda: defaultdict(list))
+            events_by_configuration[event.behavior_configuration_id][event.student_enrollment_id][event.behavior_session_id].append(event)
         for record in (
             BehaviorAttendanceRecord.query
             .filter(
-                BehaviorAttendanceRecord.behavior_configuration_id == configuration.id,
+                BehaviorAttendanceRecord.behavior_configuration_id.in_(configuration_ids),
                 BehaviorAttendanceRecord.student_enrollment_id.in_(enrollment_ids),
                 BehaviorAttendanceRecord.status == "active",
             )
@@ -256,7 +264,12 @@ def get_behavior_scores_for_students(students, exam, academic_year_level_id):
             )
             .all()
         ):
-            attendance_by_enrollment[record.student_enrollment_id][record.behavior_session_id].append(record)
+            attendance_by_configuration[record.behavior_configuration_id][record.student_enrollment_id][record.behavior_session_id].append(record)
+
+    for configuration, selected_session in prepared_configurations:
+
+        events_by_enrollment = events_by_configuration.get(configuration.id, {})
+        attendance_by_enrollment = attendance_by_configuration.get(configuration.id, {})
 
         for enrollment in enrollments:
             student_summary = summary_by_student[enrollment.student_id]
@@ -638,6 +651,41 @@ def get_behavior_report_data(student, exam, *, placement=None):
         if critical_cache is not None:
             critical_cache[critical_key] = critical_badges
 
+    # Load the student's complete behavior ledger once for the selected year
+    # and level.  The old loop queried events and attendance separately for
+    # every behavior configuration, making portal result pages grow by two
+    # queries per configured behavior subject.
+    configuration_ids = [configuration.id for configuration in configurations]
+    events_by_configuration = defaultdict(lambda: defaultdict(list))
+    attendance_by_configuration = defaultdict(lambda: defaultdict(list))
+    if configuration_ids:
+        for event in (
+            BehaviorEvent.query
+            .options(joinedload(BehaviorEvent.action))
+            .filter(
+                BehaviorEvent.behavior_configuration_id.in_(configuration_ids),
+                BehaviorEvent.student_enrollment_id == enrollment.id,
+                BehaviorEvent.status == "active",
+            )
+            .order_by(BehaviorEvent.occurred_at.asc(), BehaviorEvent.id.asc())
+            .all()
+        ):
+            events_by_configuration[event.behavior_configuration_id][event.behavior_session_id].append(event)
+        for record in (
+            BehaviorAttendanceRecord.query
+            .filter(
+                BehaviorAttendanceRecord.behavior_configuration_id.in_(configuration_ids),
+                BehaviorAttendanceRecord.student_enrollment_id == enrollment.id,
+                BehaviorAttendanceRecord.status == "active",
+            )
+            .order_by(
+                BehaviorAttendanceRecord.attendance_date.asc(),
+                BehaviorAttendanceRecord.id.asc(),
+            )
+            .all()
+        ):
+            attendance_by_configuration[record.behavior_configuration_id][record.behavior_session_id].append(record)
+
     reports = []
     for configuration in configurations:
         try:
@@ -702,33 +750,8 @@ def get_behavior_report_data(student, exam, *, placement=None):
             reports.append(base_report)
             continue
 
-        # Read the configuration's student ledger in two bounded queries and
-        # reuse those rows for both the selected session and annual summary.
-        # This removes the per-session duplicate reads used by report pages.
-        events_by_session = defaultdict(list)
-        for event in (
-            BehaviorEvent.query
-            .filter_by(
-                behavior_configuration_id=configuration.id,
-                student_enrollment_id=enrollment.id,
-                status="active",
-            )
-            .order_by(BehaviorEvent.occurred_at.asc(), BehaviorEvent.id.asc())
-            .all()
-        ):
-            events_by_session[event.behavior_session_id].append(event)
-        attendance_by_session = defaultdict(list)
-        for record in (
-            BehaviorAttendanceRecord.query
-            .filter_by(
-                behavior_configuration_id=configuration.id,
-                student_enrollment_id=enrollment.id,
-                status="active",
-            )
-            .order_by(BehaviorAttendanceRecord.attendance_date.asc(), BehaviorAttendanceRecord.id.asc())
-            .all()
-        ):
-            attendance_by_session[record.behavior_session_id].append(record)
+        events_by_session = events_by_configuration.get(configuration.id, {})
+        attendance_by_session = attendance_by_configuration.get(configuration.id, {})
 
         try:
             score = calculate_session_score(

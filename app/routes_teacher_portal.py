@@ -18,7 +18,7 @@ from sqlalchemy.orm import joinedload, selectinload
 from . import db
 from .models import (
     AcademicClass, AcademicLevel, AcademicYear, AcademicYearClass, AcademicYearLevel, ClubTeamLeaderAssignment,
-    AcademicYearSubject, ClubTeamMembership, Exam, ExamMarkingConfiguration, Result, Student, Subject, TeacherResultAssignment,
+    AcademicYearSubject, ClubTeamMembership, Exam, ExamMarkingConfiguration, Result, Student, StudentEnrollment, Subject, TeacherResultAssignment,
     TeacherResultMark, TeacherResultMissingMarkReport, TeacherResultSubmission,
 )
 from .teacher_result_history import record_teacher_result_event, record_teacher_result_mark_revision
@@ -727,12 +727,22 @@ def result_entry_missing_mark_report():
         student_id = int(payload.get("student_id"))
     except (TypeError, ValueError):
         return failure("Ardayga lama aqoonsan. Dib u cusboonaysii bogga.")
-    student = students_for_scope_query(
-        assignment.academic_year_id,
-        level_id=assignment_level_id,
-        class_id=assignment.class_id,
-        exam=assignment.exam,
-    ).filter(Student.id == student_id).first()
+    # This single-student endpoint already has the exact year-aware scope.
+    # Validate the enrollment directly instead of rebuilding the full roster
+    # query for one student.
+    enrollment = (
+        StudentEnrollment.query
+        .options(joinedload(StudentEnrollment.student))
+        .filter(
+            StudentEnrollment.student_id == student_id,
+            StudentEnrollment.academic_year_id == assignment.academic_year_id,
+            StudentEnrollment.academic_year_level_id == year_level.id,
+            StudentEnrollment.academic_year_class_id == year_class.id,
+            StudentEnrollment.status.in_(("active", "completed")),
+        )
+        .first()
+    )
+    student = enrollment.student if enrollment else None
     if not student:
         return failure("Ardaygani kuma jiro fasalka xilsaaran.", 403)
 
@@ -846,12 +856,21 @@ def result_entry_autosave():
         student_id = int(payload.get("student_id"))
     except (TypeError, ValueError):
         return failure("Ardayga lama aqoonsan. Dib u cusboonaysii bogga.", 400)
-    student = students_for_scope_query(
-        assignment.academic_year_id,
-        level_id=assignment_level_id,
-        class_id=assignment.class_id,
-        exam=assignment.exam,
-    ).filter(Student.id == student_id).first()
+    # Autosave is called repeatedly while a teacher enters a class.  Keep the
+    # lookup bounded to the indexed enrollment key for this one student.
+    enrollment = (
+        StudentEnrollment.query
+        .options(joinedload(StudentEnrollment.student))
+        .filter(
+            StudentEnrollment.student_id == student_id,
+            StudentEnrollment.academic_year_id == assignment.academic_year_id,
+            StudentEnrollment.academic_year_level_id == year_level.id,
+            StudentEnrollment.academic_year_class_id == year_class.id,
+            StudentEnrollment.status.in_(("active", "completed")),
+        )
+        .first()
+    )
+    student = enrollment.student if enrollment else None
     if not student:
         return failure("Ardaygani kuma jiro fasalka xilsaaran.", 403)
 

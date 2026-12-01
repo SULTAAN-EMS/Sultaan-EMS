@@ -1042,6 +1042,10 @@ def class_roster():
             flash("Please select an academic year.", "warning")
             return redirect(url_for("admin_advanced_results.new_dashboard"))
 
+        # Settings are request-wide configuration, not student-specific data.
+        # Keep one snapshot for the roster and avoid a settings query per row.
+        settings = get_settings()
+
         years = AcademicYear.query.order_by(AcademicYear.name.desc()).all()
         exams = Exam.query.filter_by(academic_year_id=selected_year.id).order_by(Exam.id.desc()).all() if selected_year else []
         year_level_scopes = year_levels(selected_year.id) if selected_year else []
@@ -1091,7 +1095,7 @@ def class_roster():
                 classes=classes,
                 sections=sections,
                 search_query=search_query,
-                settings=get_settings(),
+                settings=settings,
             )
         
         if not (level_id and class_id):
@@ -1108,7 +1112,7 @@ def class_roster():
                 classes=classes,
                 sections=sections,
                 search_query=search_query,
-                settings=get_settings(),
+                settings=settings,
             )
         
         # Use the shared Grade Management snapshot so legacy NULL-active rows,
@@ -1296,7 +1300,7 @@ def class_roster():
             )
             gp = academic_round(
                 (total_points + behavior_points) / scored_components,
-                get_settings(),
+                settings,
             ) if scored_components else 0
             
             roster_data.append({
@@ -1344,7 +1348,7 @@ def class_roster():
             classes=classes,
             sections=sections,
             search_query=search_query,
-            settings=get_settings(),
+            settings=settings,
             weak_config=weak_config,
             fail_config=fail_config,
             behavior_definitions=behavior_definitions,

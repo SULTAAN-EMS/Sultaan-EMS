@@ -569,9 +569,8 @@
       try {
         for (const input of inputs) clearTimer(input);
         await autosaveQueue;
-        for (const input of inputs) {
-          if (!inspect(input.closest("[data-student-card]")).changed) continue;
-          if (!await saveInput(input)) throw new Error("Dhibco sugaya lama keydin. Mar kale isku day ka hor shaandhaynta.");
+        if (inputs.some((input) => inspect(input.closest("[data-student-card]")).changed)) {
+          if (!await saveDraftForm()) throw new Error("Dhibco sugaya lama keydin. Mar kale isku day ka hor shaandhaynta.");
         }
         scopeSelects.forEach((select) => { select.disabled = false; });
         scopeFilterForm.removeAttribute("aria-busy");
@@ -722,6 +721,34 @@
       setSaveStatus("error", "Keydintu ma dhammayn", error.message || "Hubi isku-xirka, kadib mar kale taabo dhibcaha.");
       return false;
     }
+  }
+
+  async function saveDraftForm() {
+    const response = await fetch(form.dataset.submitUrl, {
+      method: "POST",
+      body: new FormData(form),
+      credentials: "same-origin",
+      headers: {
+        Accept: "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+      },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.success) {
+      throw new Error(data.message || "Qabyada lama keydin.");
+    }
+    for (const card of cards) {
+      const input = card.querySelector("[data-score-input]");
+      if (!input || input.disabled) continue;
+      const value = normalized(input.value);
+      card.dataset.saved = value;
+      card.dataset.hasDraft = value ? "true" : "false";
+      renderCard(card, false);
+    }
+    savedSinceLoad = true;
+    updateView();
+    setSaveStatus("ok", "La keydiyey", "Qabyada fasalka hal mar ayaa la keydiyey.");
+    return true;
   }
 
   function percentFor(result) {
@@ -895,13 +922,8 @@
     submitButton.disabled = true;
     setSaveStatus("saving", "Waa la gudbinayaa…", "U yara kaadi.......");
     try {
+      inputs.forEach(clearTimer);
       await autosaveQueue;
-      for (const input of inputs) {
-        clearTimer(input);
-        if (!inspect(input.closest("[data-student-card]")).changed) continue;
-        const saved = await saveInput(input);
-        if (!saved) throw new Error("Qaar ka mid ah dhibcaha lama keydin. Sax fariinta muuqata oo mar kale isku day.");
-      }
       const data = new FormData(form);
       data.set("action", "submit");
       const response = await fetch(form.dataset.submitUrl, {

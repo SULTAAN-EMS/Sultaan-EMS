@@ -1,5 +1,6 @@
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import re
+import threading
 from time import perf_counter
 
 from flask import current_app, g, has_request_context, request
@@ -33,6 +34,42 @@ from .models import (
     StudentEnrollment,
     TeacherResultAssignment,
 )
+
+
+# Student result pages can arrive in a burst when results are announced. Rank
+# is identical for students in the same exam/year/class scope, so retain only
+# the computed rank map for a few seconds. This is process-local by design: it
+# is a small load-shedding layer, not a source of truth, and expiry keeps edits
+# visible without adding a cache service or stale database state.
+_RESULT_RANK_CACHE_TTL_SECONDS = 5.0
+_RESULT_RANK_CACHE_MAX_ENTRIES = 128
+_RESULT_RANK_CACHE = {}
+_RESULT_RANK_CACHE_LOCK = threading.Lock()
+
+
+def _result_rank_cache_get(key):
+    now = perf_counter()
+    with _RESULT_RANK_CACHE_LOCK:
+        cached = _RESULT_RANK_CACHE.get(key)
+        if not cached:
+            return None
+        created_at, rank_map = cached
+        if now - created_at >= _RESULT_RANK_CACHE_TTL_SECONDS:
+            _RESULT_RANK_CACHE.pop(key, None)
+            return None
+        return dict(rank_map)
+
+
+def _result_rank_cache_set(key, rank_map):
+    now = perf_counter()
+    with _RESULT_RANK_CACHE_LOCK:
+        _RESULT_RANK_CACHE[key] = (now, dict(rank_map))
+        if len(_RESULT_RANK_CACHE) > _RESULT_RANK_CACHE_MAX_ENTRIES:
+            oldest_key = min(
+                _RESULT_RANK_CACHE,
+                key=lambda item: _RESULT_RANK_CACHE[item][0],
+            )
+            _RESULT_RANK_CACHE.pop(oldest_key, None)
 from .attendance_rules import NON_SAT_STATUSES, normalize_attendance_status
 from .enrollment_service import (
     get_enrollment_for_student_year,
@@ -1346,6 +1383,21 @@ def load_grade_scale_cache(exam_id=None, full_marks=None):
     """
     from sqlalchemy import or_ as _or
 
+    request_cache = None
+    cache_key = None
+    if has_request_context():
+        request_cache = getattr(g, "_loaded_grade_scale_caches", None)
+        if request_cache is None:
+            request_cache = {}
+            g._loaded_grade_scale_caches = request_cache
+        cache_key = (
+            int(exam_id) if exam_id else None,
+            str(full_marks) if full_marks is not None else "__auto__",
+        )
+        cached = request_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
     # is_active IS TRUE  OR  is_active IS NULL (legacy rows without explicit value)
     active_condition = _or(
         GradeScale.is_active.is_(True),
@@ -1400,13 +1452,16 @@ def load_grade_scale_cache(exam_id=None, full_marks=None):
 
     exam_rows, exam_natural_scores = _grade_scale_cache_rows(exam_scales, full_marks)
     global_rows, global_natural_scores = _grade_scale_cache_rows(global_scales, full_marks)
-    return {
+    payload = {
         "exam": exam_rows,
         "global": global_rows,
         "fallback": [],
         "full_marks": full_marks,
         "natural_score_bands": exam_natural_scores or global_natural_scores,
     }
+    if request_cache is not None:
+        request_cache[cache_key] = payload
+    return payload
 
 
 def grade_for_from_cache(score, scale_cache):
@@ -1884,11 +1939,24 @@ def get_exam_marking_configuration(exam, academic_year_level_id=None, academic_l
         )
     if not year_level_id:
         return None
-    return ExamMarkingConfiguration.query.filter_by(
+    cache = None
+    if has_request_context():
+        cache = getattr(g, "_exam_marking_configuration_cache", None)
+        if cache is None:
+            cache = {}
+            g._exam_marking_configuration_cache = cache
+        cache_key = (exam.id, int(year_level_id))
+        if cache_key in cache:
+            return cache[cache_key]
+
+    configuration = ExamMarkingConfiguration.query.filter_by(
         academic_year_id=exam.academic_year_id,
         academic_year_level_id=year_level_id,
         exam_id=exam.id,
     ).first()
+    if cache is not None:
+        cache[cache_key] = configuration
+    return configuration
 
 
 def resolve_subject_max_score(subject, exam=None, academic_year_level_id=None, academic_level_id=None):
@@ -1905,13 +1973,19 @@ def resolve_subject_max_score(subject, exam=None, academic_year_level_id=None, a
 
 def resolved_subject_maxima(subjects, exam=None, academic_year_level_id=None, academic_level_id=None):
     """Return ``{subject_id: maximum}`` using one exact exam context."""
+    # The marking configuration applies to the complete exam + level scope,
+    # not to individual subjects. Resolve it once so a class roster or PDF
+    # with many subjects does not issue the same database query repeatedly.
+    configuration = get_exam_marking_configuration(
+        exam,
+        academic_year_level_id=academic_year_level_id,
+        academic_level_id=academic_level_id,
+    )
+    if configuration:
+        maximum = Decimal(str(configuration.default_full_marks))
+        return {subject.id: maximum for subject in subjects}
     return {
-        subject.id: resolve_subject_max_score(
-            subject,
-            exam=exam,
-            academic_year_level_id=academic_year_level_id,
-            academic_level_id=academic_level_id,
-        )
+        subject.id: Decimal(str(getattr(subject, "max_score", 0) or 0))
         for subject in subjects
     }
 
@@ -2328,55 +2402,74 @@ def result_payload(student, exam=None, public_only=True):
             elif peer_placement.get("level_name"):
                 peer_query = peer_query.filter(Student.level == student.level)
 
-        peers = peer_query.all()
-        rank_subjects = [
-            subject for subject_id, subject in scoped_subject_by_id.items()
-            if not selected_year_level_id or subject_id in applicable_subject_ids
-        ] if selected_year_level_id else [row.subject for row in rows]
-        subject_maxima = resolved_subject_maxima(
-            rank_subjects,
-            exam=active_exam,
-            academic_year_level_id=peer_placement.get("academic_year_level_id") if peer_placement else None,
-            academic_level_id=peer_placement.get("academic_level_id") if peer_placement else None,
-        )
-        if peers and (subject_maxima or behavior_reports):
-            peer_rows_query = Result.query.filter(
-                Result.exam_id == active_exam.id,
-                Result.student_id.in_([peer.id for peer in peers]),
-                Result.subject_id.in_(subject_maxima),
+        rank_cache_key = None
+        if (
+            peer_placement
+            and peer_placement.get("academic_year_level_id")
+            and peer_placement.get("academic_year_class_id")
+        ):
+            rank_cache_key = (
+                active_exam.id,
+                bool(public_only),
+                peer_placement.get("academic_year_level_id"),
+                peer_placement.get("academic_year_class_id"),
             )
-            if public_only:
-                peer_rows_query = peer_rows_query.filter(Result.is_published.is_(True))
-
-            ordinary_maximum = sum(subject_maxima.values(), Decimal("0"))
-            scores_by_student = {peer.id: Decimal("0") for peer in peers}
-            maxima_by_student = {peer.id: ordinary_maximum for peer in peers}
-            for peer_row in peer_rows_query.all():
-                scores_by_student[peer_row.student_id] += Decimal(peer_row.score)
-
-            from .behavior_reporting import get_behavior_scores_for_students
-
-            behavior_scores_by_student = get_behavior_scores_for_students(
-                peers,
-                active_exam,
-                peer_placement.get("academic_year_level_id") if peer_placement else None,
+        rank_map = _result_rank_cache_get(rank_cache_key) if rank_cache_key else None
+        if rank_map is not None:
+            rank = rank_map.get(student.id)
+        else:
+            peers = peer_query.all()
+            rank_subjects = [
+                subject for subject_id, subject in scoped_subject_by_id.items()
+                if not selected_year_level_id or subject_id in applicable_subject_ids
+            ] if selected_year_level_id else [row.subject for row in rows]
+            subject_maxima = resolved_subject_maxima(
+                rank_subjects,
+                exam=active_exam,
+                academic_year_level_id=peer_placement.get("academic_year_level_id") if peer_placement else None,
+                academic_level_id=peer_placement.get("academic_level_id") if peer_placement else None,
             )
-            for peer in peers:
-                behavior_summary = behavior_scores_by_student.get(peer.id) or {}
-                scores_by_student[peer.id] += Decimal(
-                    str(behavior_summary.get("session_score") or 0)
+            if peers and (subject_maxima or behavior_reports):
+                peer_rows_query = Result.query.filter(
+                    Result.exam_id == active_exam.id,
+                    Result.student_id.in_([peer.id for peer in peers]),
+                    Result.subject_id.in_(subject_maxima),
                 )
-                maxima_by_student[peer.id] += Decimal(
-                    str(behavior_summary.get("session_maximum") or 0)
+                if public_only:
+                    peer_rows_query = peer_rows_query.filter(Result.is_published.is_(True))
+
+                ordinary_maximum = sum(subject_maxima.values(), Decimal("0"))
+                scores_by_student = {peer.id: Decimal("0") for peer in peers}
+                maxima_by_student = {peer.id: ordinary_maximum for peer in peers}
+                for peer_row in peer_rows_query.all():
+                    scores_by_student[peer_row.student_id] += Decimal(peer_row.score)
+
+                from .behavior_reporting import get_behavior_scores_for_students
+
+                behavior_scores_by_student = get_behavior_scores_for_students(
+                    peers,
+                    active_exam,
+                    peer_placement.get("academic_year_level_id") if peer_placement else None,
                 )
-            official_scores = {
-                peer_id: round(
-                    float(score / maxima_by_student[peer_id] * 100),
-                    2,
-                ) if maxima_by_student[peer_id] else 0
-                for peer_id, score in scores_by_student.items()
-            }
-            rank = competition_rank_lookup(official_scores).get(student.id)
+                for peer in peers:
+                    behavior_summary = behavior_scores_by_student.get(peer.id) or {}
+                    scores_by_student[peer.id] += Decimal(
+                        str(behavior_summary.get("session_score") or 0)
+                    )
+                    maxima_by_student[peer.id] += Decimal(
+                        str(behavior_summary.get("session_maximum") or 0)
+                    )
+                official_scores = {
+                    peer_id: round(
+                        float(score / maxima_by_student[peer_id] * 100),
+                        2,
+                    ) if maxima_by_student[peer_id] else 0
+                    for peer_id, score in scores_by_student.items()
+                }
+                rank_map = competition_rank_lookup(official_scores)
+                if rank_cache_key:
+                    _result_rank_cache_set(rank_cache_key, rank_map)
+                rank = rank_map.get(student.id)
 
     if rank_started_at is not None:
         rank_elapsed_ms = (perf_counter() - rank_started_at) * 1000
