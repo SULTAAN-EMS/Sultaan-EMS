@@ -2,7 +2,8 @@
 {% set school_name = ui_settings.school_name or 'Taysiir International Schools' %}
 {% set school_name_so = ui_settings.school_name_so or 'Dugsiyada Caalamiga ah ee Taysiir' %}
 {% set school_logo_path = ui_settings.logo_path or ui_settings.admin_logo_path %}
-{% set campus_src = url_for('static', filename='images/taysiir-campus-banner-preview.png', v='login-background-campus-20261129') %}
+{% set campus_src = url_for('static', filename='images/taysiir-campus-banner-preview.webp', v='login-background-campus-20261130') %}
+{% set campus_fallback_src = url_for('static', filename='images/taysiir-campus-banner-preview.png', v='login-background-campus-20261129') %}
 {% block title %}Gelitaanka Macallinka | {{ school_name }}{% endblock %}
 {% block body_class %}teacher-login-body{% endblock %}
 {% block extra_head %}
@@ -27,15 +28,12 @@
 <meta name="twitter:title" content="Waaxda Macallimiinta | {{ school_name }}">
 <meta name="twitter:description" content="Bogga rasmiga ah ee macallimiinta Taysiir International Schools. Maamulka iyo gelinta natiijooyinka imtixaanka.">
 <meta name="twitter:image" content="{{ share_image }}">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-login.css', v='teacher-login-20261129b') }}">
 {% endblock %}
 {% block content %}
 <main class="tl-shell">
   <section class="tl-showcase" aria-label="{{ school_name }}">
-    <img class="tl-campus" src="{{ campus_src }}" alt="" aria-hidden="true">
+    <img class="tl-campus" src="{{ campus_src }}" data-fallback-src="{{ campus_fallback_src }}" onerror="if (!this.dataset.fallbackTried) { this.dataset.fallbackTried = '1'; this.src = this.dataset.fallbackSrc; }" alt="" aria-hidden="true">
     <div class="tl-showcase-shade" aria-hidden="true"></div>
     <div class="tl-brand">
       <span class="tl-brand-mark">

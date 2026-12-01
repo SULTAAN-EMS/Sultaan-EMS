@@ -41,7 +41,7 @@
     if (threeLoadPromise) return threeLoadPromise;
     threeLoadPromise = new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
+      script.src = '/static/vendor/three/three.min.js?v=128';
       script.async = true;
       script.onload = resolve;
       script.onerror = () => {
