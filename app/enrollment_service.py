@@ -10,6 +10,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+from flask import g, has_request_context
 from sqlalchemy import and_, exists, or_
 from sqlalchemy.orm import joinedload
 
@@ -82,10 +83,36 @@ def validate_enrollment_scope(
 
 def get_enrollment_for_student_year(student_id, academic_year_id):
     """Return the single enrollment allowed for a student/year pair."""
-    return StudentEnrollment.query.filter_by(
-        student_id=_require(student_id, "Student"),
-        academic_year_id=_require(academic_year_id, "Academic year"),
-    ).first()
+    student_id = _require(student_id, "Student")
+    academic_year_id = _require(academic_year_id, "Academic year")
+    cache = None
+    cache_key = None
+    if has_request_context():
+        cache = getattr(g, "_student_enrollment_cache", None)
+        if cache is None:
+            cache = {}
+            g._student_enrollment_cache = cache
+        cache_key = (student_id, academic_year_id)
+        if cache_key in cache:
+            return cache[cache_key]
+
+    enrollment = (
+        StudentEnrollment.query
+        .options(
+            joinedload(StudentEnrollment.academic_year),
+            joinedload(StudentEnrollment.academic_year_level),
+            joinedload(StudentEnrollment.academic_year_class),
+            joinedload(StudentEnrollment.academic_section),
+        )
+        .filter_by(
+            student_id=student_id,
+            academic_year_id=academic_year_id,
+        )
+        .first()
+    )
+    if cache is not None:
+        cache[cache_key] = enrollment
+    return enrollment
 
 
 def student_enrollment_scope_query(
@@ -257,6 +284,30 @@ def _unresolved_student_context(
 
 
 def resolve_student_academic_context(student, academic_year_id):
+    """Resolve a placement once per student/year during one request."""
+    if not student or academic_year_id in (None, ""):
+        return None
+
+    year_id = _require(academic_year_id, "Academic year")
+    cache = None
+    cache_key = None
+    if has_request_context():
+        cache = getattr(g, "_student_academic_context_cache", None)
+        if cache is None:
+            cache = {}
+            g._student_academic_context_cache = cache
+        cache_key = (int(student.id), year_id)
+        if cache_key in cache:
+            cached = cache[cache_key]
+            return dict(cached) if cached else cached
+
+    context = _resolve_student_academic_context_uncached(student, year_id)
+    if cache is not None:
+        cache[cache_key] = context
+    return dict(context) if context else context
+
+
+def _resolve_student_academic_context_uncached(student, academic_year_id):
     """Resolve one student's placement for exactly one academic year.
 
     An enrollment is authoritative whenever it exists.  The legacy Student

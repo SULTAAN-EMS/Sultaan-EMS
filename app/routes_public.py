@@ -97,6 +97,10 @@ def _student_result_portal_is_enabled(student=None, exam=None, settings=None):
 
 def _student_result_visibility_context():
     """Resolve the student/exam needed by the shift-aware portal guard."""
+    cached = getattr(g, "_student_result_visibility_context", None)
+    if cached is not None:
+        return cached
+
     view_args = request.view_args or {}
     student_code = (
         request.args.get("student_id")
@@ -105,11 +109,17 @@ def _student_result_visibility_context():
         or ""
     ).strip()
     student = find_student_by_code(student_code) if student_code else None
-    exam_id = request.args.get("exam_id", type=int) or request.form.get("exam_id", type=int)
-    exam = db.session.get(Exam, exam_id) if exam_id else None
+    exam_id = (
+        request.args.get("exam_id", type=int)
+        or request.form.get("exam_id", type=int)
+        or view_args.get("exam_id")
+    )
+    exam = _published_exam_for_student(student, exam_id) if student and exam_id else None
     if student is not None and exam is None:
         exam = _published_exam_for_student(student)
-    return student, exam
+    cached = (student, exam)
+    g._student_result_visibility_context = cached
+    return cached
 
 
 def _student_result_portal_endpoint(endpoint):
@@ -254,9 +264,14 @@ def student_photo(token):
         abort(404)
 
     source = student.photo_path
-    if payload.get("variant") == "thumbnail":
+    if payload.get("variant") in {"thumbnail", "portal_thumbnail"}:
         from .cloudinary_service import cloudinary_thumbnail_url
-        source = cloudinary_thumbnail_url(student.photo_path)
+        size = 640 if payload.get("variant") == "portal_thumbnail" else 320
+        source = cloudinary_thumbnail_url(
+            student.photo_path,
+            width=size,
+            height=size,
+        )
     data, content_type = _read_protected_photo(source)
     if not data:
         abort(404)
@@ -534,7 +549,7 @@ def locked_result_context(student, settings, requested_exam_id=None):
         "id": student.student_code or "-",
         "level": level_name,
         "klass": class_name,
-        "photo": _protected_student_photo_url(student, context="portal"),
+        "photo": _protected_student_photo_url(student, context="portal", variant="portal_thumbnail"),
         "reason": guidance,
         "adminMessage": admin_message,
         "schoolName": settings.get("school_name") or "SULTAAN EMS",
@@ -598,7 +613,12 @@ def result():
     selected_year_id = request.args.get("year_id", type=int)
     selected_exam_id = request.args.get("exam_id", type=int)
 
-    student = find_student_by_code(student_id)
+    portal_context = getattr(g, "_student_result_visibility_context", None)
+    student = (
+        portal_context[0]
+        if portal_context and portal_context[0] and portal_context[0].student_code == student_id
+        else find_student_by_code(student_id)
+    )
 
     if not student:
         return render_template(
@@ -619,7 +639,11 @@ def result():
 
     required_year_id = selected_year_id
     if selected_exam_id:
-        requested_exam = db.session.get(Exam, selected_exam_id)
+        requested_exam = (
+            portal_context[1]
+            if portal_context and portal_context[1] and portal_context[1].id == selected_exam_id
+            else db.session.get(Exam, selected_exam_id)
+        )
         if requested_exam:
             required_year_id = requested_exam.academic_year_id
     if access_code_required(student, settings, required_year_id) and not is_verified(student):
@@ -683,7 +707,7 @@ def result():
                 "selected_year_id": selected_year_id or (years[0].id if years else None),
                 "phone": phone,
             },
-            student_photo_url=_protected_student_photo_url(student, context="portal"),
+            student_photo_url=_protected_student_photo_url(student, context="portal", variant="portal_thumbnail"),
         )
 
     exam = next(
@@ -711,7 +735,7 @@ def result():
         "portal.html",
         settings=get_settings(),
         result=payload,
-        student_photo_url=_protected_student_photo_url(student, context="portal"),
+        student_photo_url=_protected_student_photo_url(student, context="portal", variant="portal_thumbnail"),
         result_scope=result_scope,
         result_back_url=url_for("public.portal", student_id=student.student_code),
         generated_at=datetime.now(),
@@ -762,7 +786,7 @@ def result_view(student_code, exam_id):
         "portal.html",
         settings=settings,
         result=payload,
-        student_photo_url=_protected_student_photo_url(student, context="portal"),
+        student_photo_url=_protected_student_photo_url(student, context="portal", variant="portal_thumbnail"),
         result_scope=result_scope,
         result_back_url=url_for("public.portal", student_id=student.student_code),
         generated_at=datetime.now(),
@@ -784,13 +808,23 @@ def result_view(student_code, exam_id):
 # =========================
 def _published_exam_for_student(student, requested_exam_id=None):
     """Resolve a published exam without using the student's mutable legacy year."""
+    cache = getattr(g, "_published_exam_cache", None)
+    if cache is None:
+        cache = {}
+        g._published_exam_cache = cache
+    cache_key = (student.id, requested_exam_id or None)
+    if cache_key in cache:
+        return cache[cache_key]
+
     query = (
         Exam.query.join(Result, Result.exam_id == Exam.id)
         .options(joinedload(Exam.academic_year))
         .filter(Result.student_id == student.id, Result.is_published.is_(True))
     )
     if requested_exam_id:
-        return query.filter(Exam.id == requested_exam_id).order_by(Exam.id.desc()).first()
+        selected = query.filter(Exam.id == requested_exam_id).order_by(Exam.id.desc()).first()
+        cache[cache_key] = selected
+        return selected
 
     year_ids = [
         year_id
@@ -808,8 +842,11 @@ def _published_exam_for_student(student, requested_exam_id=None):
     for year_id in year_ids:
         exam = query.filter(Exam.academic_year_id == year_id).order_by(Exam.id.desc()).first()
         if exam:
+            cache[cache_key] = exam
             return exam
-    return query.order_by(Exam.id.desc()).first()
+    selected = query.order_by(Exam.id.desc()).first()
+    cache[cache_key] = selected
+    return selected
 
 
 def public_result_scope(student, exam):
@@ -1736,11 +1773,20 @@ def api_top_students(student_code):
         return jsonify(ok=False, message="Ardaygani kuma jiro sanadkan natiijada."), 404
 
     students = top_students_for_class(student, exam)
+    top_student_codes = {
+        entry.get("student_id")
+        for entry in students
+        if entry.get("photo_path") and entry.get("student_id")
+    }
+    top_students_by_code = {
+        item.student_code: item
+        for item in Student.query.filter(Student.student_code.in_(top_student_codes)).all()
+    } if top_student_codes else {}
     for entry in students:
         photo_path = entry.pop("photo_path", "")
-        top_student = find_student_by_code(entry.get("student_id")) if photo_path else None
+        top_student = top_students_by_code.get(entry.get("student_id")) if photo_path else None
         entry["photo"] = (
-            _protected_student_photo_url(top_student, context="portal")
+            _protected_student_photo_url(top_student, context="portal", variant="portal_thumbnail")
             if top_student
             else _public_asset_url(settings.get("result_dashboard_default_avatar"))
         )

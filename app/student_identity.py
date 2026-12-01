@@ -1,6 +1,7 @@
 """Canonical student-ID resolution shared by admin and public surfaces."""
 
 from sqlalchemy import func
+from flask import g, has_request_context
 
 from .models import Student, StudentCodeAlias
 
@@ -16,27 +17,50 @@ def find_student_by_code(value):
     if not normalized:
         return None
 
+    # Public result requests resolve the same student in the visibility guard,
+    # route, payload builder, and optional report links. Reuse that identity
+    # for the lifetime of the request instead of repeating the same indexed
+    # lookup. The cache is deliberately request-local so edits are visible to
+    # the next request immediately.
+    cache = None
+    if has_request_context():
+        cache = getattr(g, "_student_identity_cache", None)
+        if cache is None:
+            cache = {}
+            g._student_identity_cache = cache
+        if normalized in cache:
+            return cache[normalized]
+
     # Most portal lookups use the exact canonical ID. Let the unique index
     # handle that hot path before falling back to tolerant legacy matching.
     raw_code = str(value or "").strip()
     student = Student.query.filter_by(student_code=raw_code).first()
     if student:
+        if cache is not None:
+            cache[normalized] = student
         return student
 
     student = Student.query.filter(
         func.lower(func.trim(Student.student_code)) == normalized
     ).first()
     if student:
+        if cache is not None:
+            cache[normalized] = student
         return student
 
     alias = StudentCodeAlias.query.filter_by(old_code=raw_code).first()
     if alias:
+        if cache is not None:
+            cache[normalized] = alias.student
         return alias.student
 
     alias = StudentCodeAlias.query.filter(
         func.lower(func.trim(StudentCodeAlias.old_code)) == normalized
     ).first()
-    return alias.student if alias else None
+    student = alias.student if alias else None
+    if cache is not None:
+        cache[normalized] = student
+    return student
 
 
 def student_code_taken(value, *, exclude_student_id=None):

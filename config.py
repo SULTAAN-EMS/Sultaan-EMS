@@ -128,7 +128,19 @@ class Config:
 
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     
-    # Default SQLite / MySQL / PostgreSQL options for production (Railway + Render)
+    # Default SQLite / MySQL / PostgreSQL options for production (Railway + Render).
+    # Pool capacity is configurable because the right value depends on the
+    # provider's connection limit and the number of Gunicorn workers. Defaults
+    # are sized for the current 2-worker/8-thread WSGI profile.
+    try:
+        db_pool_size = max(1, int(os.getenv("DB_POOL_SIZE", "10")))
+    except (TypeError, ValueError):
+        db_pool_size = 10
+    try:
+        db_max_overflow = max(0, int(os.getenv("DB_MAX_OVERFLOW", "20")))
+    except (TypeError, ValueError):
+        db_max_overflow = 20
+
     if SQLALCHEMY_DATABASE_URI.startswith("sqlite"):
         SQLALCHEMY_ENGINE_OPTIONS = {
             "pool_pre_ping": True,
@@ -140,8 +152,8 @@ class Config:
             "pool_pre_ping": True,
             "pool_recycle": 600,  # Recycle connections every 10 minutes to handle Railway MySQL timeouts
             "pool_use_lifo": True,
-            "pool_size": 5,
-            "max_overflow": 10,
+            "pool_size": db_pool_size,
+            "max_overflow": db_max_overflow,
             "pool_timeout": 30,
             "pool_reset_on_return": "rollback",
             "connect_args": {
@@ -157,8 +169,8 @@ class Config:
             "pool_pre_ping": True,
             "pool_recycle": 300,
             "pool_use_lifo": True,
-            "pool_size": 5,
-            "max_overflow": 10,
+            "pool_size": db_pool_size,
+            "max_overflow": db_max_overflow,
             "pool_timeout": 15,
             "pool_reset_on_return": "rollback",
             "connect_args": {

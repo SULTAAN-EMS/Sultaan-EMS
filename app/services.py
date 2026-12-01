@@ -45,6 +45,8 @@ _RESULT_RANK_CACHE_TTL_SECONDS = 5.0
 _RESULT_RANK_CACHE_MAX_ENTRIES = 128
 _RESULT_RANK_CACHE = {}
 _RESULT_RANK_CACHE_LOCK = threading.Lock()
+_RESULT_RANK_COMPUTE_LOCKS = {}
+_RESULT_RANK_COMPUTE_LOCKS_GUARD = threading.Lock()
 
 
 def _result_rank_cache_get(key):
@@ -70,6 +72,32 @@ def _result_rank_cache_set(key, rank_map):
                 key=lambda item: _RESULT_RANK_CACHE[item][0],
             )
             _RESULT_RANK_CACHE.pop(oldest_key, None)
+
+
+def _result_rank_cache_get_or_compute(key, compute):
+    """Prevent a result-announcement burst from recomputing one rank map."""
+    if not key:
+        return compute()
+
+    cached = _result_rank_cache_get(key)
+    if cached is not None:
+        return cached
+
+    with _RESULT_RANK_COMPUTE_LOCKS_GUARD:
+        compute_lock = _RESULT_RANK_COMPUTE_LOCKS.setdefault(key, threading.Lock())
+        if len(_RESULT_RANK_COMPUTE_LOCKS) > _RESULT_RANK_CACHE_MAX_ENTRIES:
+            oldest_key = next(iter(_RESULT_RANK_COMPUTE_LOCKS))
+            if oldest_key != key:
+                _RESULT_RANK_COMPUTE_LOCKS.pop(oldest_key, None)
+
+    with compute_lock:
+        cached = _result_rank_cache_get(key)
+        if cached is not None:
+            return cached
+        rank_map = compute()
+        if rank_map is not None:
+            _result_rank_cache_set(key, rank_map)
+        return rank_map
 from .attendance_rules import NON_SAT_STATUSES, normalize_attendance_status
 from .enrollment_service import (
     get_enrollment_for_student_year,
@@ -1998,9 +2026,28 @@ def critical_subject_badges(exam, academic_year_level_id=None):
     if not exam or not academic_year_level_id:
         return {}
 
+    # This helper is used by the ordinary result projection and the Behavior
+    # projection in the same public request. Both consumers need the identical
+    # promotion-rule snapshot, so avoid replaying its hierarchy queries.
+    request_cache = None
+    cache_key = None
+    if has_request_context():
+        request_cache = getattr(g, "_critical_subject_badges_cache", None)
+        if request_cache is None:
+            request_cache = {}
+            g._critical_subject_badges_cache = request_cache
+        cache_key = (int(exam.id), int(academic_year_level_id))
+        if cache_key in request_cache:
+            return dict(request_cache[cache_key])
+
+    def cache_result(value):
+        if request_cache is not None:
+            request_cache[cache_key] = dict(value)
+        return value
+
     year_level = db.session.get(AcademicYearLevel, academic_year_level_id)
     if not year_level or year_level.academic_year_id != exam.academic_year_id:
-        return {}
+        return cache_result({})
 
     # Keep the badge source identical to the exam-aware Promotion Rules scope.
     from .promotion_service import get_promotion_rule
@@ -2012,7 +2059,7 @@ def critical_subject_badges(exam, academic_year_level_id=None):
         active_only=True,
     )
     if not rule or not rule.critical_subjects:
-        return {}
+        return cache_result({})
 
     critical_year_subject_ids = {
         item.academic_year_subject_id for item in rule.critical_subjects
@@ -2035,7 +2082,7 @@ def critical_subject_badges(exam, academic_year_level_id=None):
         elif item.legacy_subject_id:
             critical_keys.add(item.legacy_subject_id)
     if not critical_keys:
-        return {}
+        return cache_result({})
 
     levels = (
         AcademicYearLevel.query
@@ -2048,11 +2095,11 @@ def critical_subject_badges(exam, academic_year_level_id=None):
         None,
     )
     if not level_order:
-        return {}
+        return cache_result({})
 
     design = CRITICAL_STAR_DESIGNS[(level_order - 1) % len(CRITICAL_STAR_DESIGNS)]
     threshold = float(rule.critical_subject_pass_threshold or 0)
-    return {
+    return cache_result({
         subject_key: {
             "design": design,
             "level_order": level_order,
@@ -2060,7 +2107,7 @@ def critical_subject_badges(exam, academic_year_level_id=None):
             "reason": "Maaddadani waxa ay ka mid tahay maadooyinka ay qasab tahay in uu ardeygu ku gudbo.",
         }
         for subject_key in critical_keys
-    }
+    })
 
 
 def result_payload(student, exam=None, public_only=True):
@@ -2403,21 +2450,40 @@ def result_payload(student, exam=None, public_only=True):
                 peer_query = peer_query.filter(Student.level == student.level)
 
         rank_cache_key = None
-        if (
-            peer_placement
-            and peer_placement.get("academic_year_level_id")
-            and peer_placement.get("academic_year_class_id")
-        ):
-            rank_cache_key = (
-                active_exam.id,
-                bool(public_only),
-                peer_placement.get("academic_year_level_id"),
-                peer_placement.get("academic_year_class_id"),
-            )
-        rank_map = _result_rank_cache_get(rank_cache_key) if rank_cache_key else None
-        if rank_map is not None:
-            rank = rank_map.get(student.id)
-        else:
+        if peer_placement:
+            if (
+                peer_placement.get("academic_year_level_id")
+                and peer_placement.get("academic_year_class_id")
+            ):
+                rank_scope = (
+                    "year-class",
+                    peer_placement.get("academic_year_level_id"),
+                    peer_placement.get("academic_year_class_id"),
+                )
+            elif peer_enrollment:
+                # Legacy placement with an enrollment but no year-aware class
+                # currently ranks across the active students in that year.
+                rank_scope = ("legacy-year", peer_year_id)
+            elif peer_placement.get("academic_class_id"):
+                rank_scope = (
+                    "legacy-class",
+                    peer_placement.get("academic_class_id"),
+                    student.class_id,
+                )
+            elif student.class_id:
+                rank_scope = ("student-class", student.class_id)
+            elif peer_placement.get("academic_level_id"):
+                rank_scope = (
+                    "legacy-level",
+                    peer_placement.get("academic_level_id"),
+                    student.level,
+                )
+            elif peer_placement.get("level_name"):
+                rank_scope = ("legacy-level-name", student.level)
+            else:
+                rank_scope = ("legacy-year", peer_year_id)
+            rank_cache_key = (active_exam.id, bool(public_only), *rank_scope)
+        def compute_rank_map():
             peers = peer_query.all()
             rank_subjects = [
                 subject for subject_id, subject in scoped_subject_by_id.items()
@@ -2466,10 +2532,12 @@ def result_payload(student, exam=None, public_only=True):
                     ) if maxima_by_student[peer_id] else 0
                     for peer_id, score in scores_by_student.items()
                 }
-                rank_map = competition_rank_lookup(official_scores)
-                if rank_cache_key:
-                    _result_rank_cache_set(rank_cache_key, rank_map)
-                rank = rank_map.get(student.id)
+                return competition_rank_lookup(official_scores)
+            return None
+
+        rank_map = _result_rank_cache_get_or_compute(rank_cache_key, compute_rank_map)
+        if rank_map is not None:
+            rank = rank_map.get(student.id)
 
     if rank_started_at is not None:
         rank_elapsed_ms = (perf_counter() - rank_started_at) * 1000
