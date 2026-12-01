@@ -1,7 +1,20 @@
 {% extends "base.html" %}
-{% block body_class %}admin-body {{ 'theme-dark' if ui_settings.dashboard_theme == 'dark' else 'theme-light' }}{% endblock %}
+{% block body_class %}admin-body sidebar-collapsed {{ 'theme-dark' if ui_settings.dashboard_theme == 'dark' else 'theme-light' }}{% endblock %}
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/admin-loading-system.css') }}">
+<style id="admin-sidebar-prepaint">
+  /* Match the first server paint to the compact state applied by the shared
+     sidebar script. This prevents a full-width rail flash before JS starts. */
+  @media (min-width: 821px) {
+    body.admin-body.sidebar-collapsed {
+      --admin-sidebar-width: 76px;
+      grid-template-columns: 76px minmax(0, 1fr) !important;
+    }
+    body.admin-body.sidebar-collapsed .sidebar {
+      box-shadow: 8px 0 26px rgba(0, 23, 70, .12);
+    }
+  }
+</style>
 {% endblock %}
 {% block content %}
 <style>
@@ -14,7 +27,9 @@
   grid-template-columns: var(--admin-sidebar-width) minmax(0, 1fr) !important;
   transition: grid-template-columns 280ms cubic-bezier(.4,0,.2,1);
 }
-.admin-body.sidebar-collapsed { --admin-sidebar-width: var(--admin-sidebar-collapsed); }
+@media (min-width: 821px) {
+  .admin-body.sidebar-collapsed { --admin-sidebar-width: var(--admin-sidebar-collapsed); }
+}
 .sidebar {
   width: 100%;
   min-width: 0;
@@ -307,7 +322,7 @@
   100% { opacity: 1; transform: scale(1) translateY(0); }
 }
 </style>
-<aside class="sidebar">
+<aside class="sidebar collapsed">
   <div class="sidebar-fixed">
     <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
       <a class="admin-brand" href="{{ url_for('admin.dashboard') }}">
@@ -321,7 +336,7 @@
         </span>
         <span class="brand-text-wrap"><strong style="color:#fff;display:block;font-size:0.9rem;line-height:1.1;">{{ ui_settings.dashboard_title }}</strong><small style="color:#bfdbfe;font-size:0.72rem;">Maamulaha Nidaamka</small></span>
       </a>
-      <button type="button" class="sidebar-toggle-btn" id="adminSidebarToggle" aria-label="Collapse navigation" aria-expanded="true" style="flex-shrink:0;">
+      <button type="button" class="sidebar-toggle-btn" id="adminSidebarToggle" aria-label="Expand navigation" aria-expanded="false" style="flex-shrink:0;">
         <i class="fa-solid fa-bars"></i>
       </button>
     </div>
@@ -567,7 +582,14 @@ document.addEventListener("DOMContentLoaded", function() {
     }
 
     measureLatency();
-    setInterval(measureLatency, 30000);
+    // Keep the indicator useful without repeatedly adding avoidable requests
+    // from every open administrator tab.
+    setInterval(() => {
+      if (document.visibilityState === 'visible') measureLatency();
+    }, 120000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') measureLatency();
+    });
   })();
 
 

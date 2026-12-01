@@ -1,5 +1,5 @@
 /* Shared admin loader styles for the four supported animations. */
-.admin-loader-overlay { position:fixed; inset:0; z-index:999999; display:flex; align-items:center; justify-content:center; background:rgba(8,28,61,.76); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); opacity:0; visibility:hidden; pointer-events:none; transition:opacity .24s ease,visibility .24s ease; }
+.admin-loader-overlay { position:fixed; inset:0; z-index:999999; display:flex; align-items:center; justify-content:center; background:rgba(8,28,61,.82); opacity:0; visibility:hidden; pointer-events:none; transition:opacity .18s ease,visibility .18s ease; }
 .admin-loader-overlay.active { opacity:1; visibility:visible; pointer-events:auto; }
 .admin-loader-overlay.fade-out { opacity:0; }
 .loader-card { display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:280px; padding:32px 42px; color:#fff; text-align:center; background:rgba(18,30,56,.92); border:1px solid rgba(255,255,255,.16); border-radius:20px; box-shadow:0 20px 50px rgba(0,0,0,.4); animation:loader-card-pop .28s ease-out; }

@@ -10,6 +10,7 @@
   var progressTimer = null;
   var hideFrame = null;
   var safetyTimer = null;
+  var navigationTimer = null;
   var isHiding = false;
 
   function normaliseDesign(value) {
@@ -80,7 +81,8 @@
     if (progressTimer) clearInterval(progressTimer);
     if (safetyTimer) clearTimeout(safetyTimer);
     if (hideFrame) cancelAnimationFrame(hideFrame);
-    progressTimer = safetyTimer = hideFrame = null;
+    if (navigationTimer) clearTimeout(navigationTimer);
+    progressTimer = safetyTimer = hideFrame = navigationTimer = null;
   }
 
   function showLoader(designId, initialPct) {
@@ -93,7 +95,9 @@
     activeOverlay.classList.add('active');
     updateProgress(initialPct || 0);
     progressTimer = setInterval(function () {
-      updateProgress(Math.min(98, currentPct + (currentPct < 65 ? 2.2 : .55)));
+      // This is only a waiting indicator. It must never claim completion
+      // before the browser/network lifecycle reports that work is complete.
+      updateProgress(Math.min(86, currentPct + (currentPct < 65 ? 2.2 : .55)));
     }, 65);
     safetyTimer = setTimeout(forceClear, 6000);
   }
@@ -112,18 +116,12 @@
   function hideLoader() {
     if (!activeOverlay || isHiding) return;
     isHiding = true;
-    if (progressTimer) clearInterval(progressTimer);
-    progressTimer = null;
-    var started = performance.now();
-    var initial = currentPct;
-    function finish(now) {
-      var step = Math.min((now - started) / 320, 1);
-      updateProgress(initial + (100 - initial) * step);
-      if (step < 1) { hideFrame = requestAnimationFrame(finish); return; }
-      activeOverlay.classList.add('fade-out');
-      setTimeout(forceClear, 220);
-    }
-    hideFrame = requestAnimationFrame(finish);
+    clearTimers();
+    // 100% is reserved for a real completion signal: page load, fetch
+    // response, or XHR loadend. The UI no longer counts to 100 on its own.
+    updateProgress(100);
+    activeOverlay.classList.add('fade-out');
+    setTimeout(forceClear, 180);
   }
 
   function skipLoader(url, options) {
@@ -138,11 +136,41 @@
   function showForNavigation() {
     sessionStorage.setItem('admin_loader_active', 'true');
     sessionStorage.setItem('admin_loader_design', String(currentDesign()));
-    showLoader();
+    // Fast navigations should paint normally. Only show the loader when the
+    // browser is still waiting after a short grace period.
+    if (navigationTimer) clearTimeout(navigationTimer);
+    navigationTimer = setTimeout(function () {
+      navigationTimer = null;
+      showLoader();
+    }, 120);
   }
 
   function pageLoaderDisabled() {
     return Boolean((window.SYSTEM_LOADER_CONFIG || {}).disablePageLoader);
+  }
+
+  function finishNavigationWhenReady() {
+    var finish = function () { window.setTimeout(hideLoader, 0); };
+    if (document.readyState === 'complete') finish();
+    else window.addEventListener('load', finish, { once: true });
+  }
+
+  function shouldShowNavigationLoader(event, link) {
+    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false;
+    if (link.dataset.noLoader !== undefined || link.target || link.hasAttribute('download')) return false;
+    var href = link.getAttribute('href') || '';
+    if (!href || href.charAt(0) === '#' || href.indexOf('javascript:') === 0 || href.indexOf('mailto:') === 0 || href.indexOf('tel:') === 0) return false;
+    if (link.dataset.navLoader !== undefined) return true;
+    try {
+      var destination = new URL(href, window.location.href);
+      if (destination.origin !== window.location.origin) return false;
+      // Same-document links do not unload the page, so showing a full-screen
+      // loader here would leave the user staring at an unnecessary overlay.
+      if (destination.pathname === window.location.pathname && destination.search === window.location.search) return false;
+    } catch (_) {
+      return false;
+    }
+    return true;
   }
 
   document.addEventListener('DOMContentLoaded', function () {
@@ -152,13 +180,8 @@
     });
     document.addEventListener('click', function (event) {
       var link = event.target.closest('a[href], [data-nav-loader]');
-      if (!link || link.dataset.noLoader || link.target) return;
-      var href = link.getAttribute('href') || '';
-      if (link.dataset.navLoader !== undefined || (href && !href.startsWith('#') && !href.startsWith('javascript:'))) showForNavigation();
+      if (shouldShowNavigationLoader(event, link)) showForNavigation();
     });
-    if (!pageLoaderDisabled()) {
-      setTimeout(function () { showLoader(null, 72); setTimeout(hideLoader, 180); }, 0);
-    }
   });
 
   window.addEventListener('pageshow', function (event) {
@@ -174,7 +197,7 @@
     sessionStorage.removeItem('admin_loader_design');
     if (navigationLoaderActive && !pageLoaderDisabled()) {
       showLoader(navigationDesign, 84);
-      setTimeout(hideLoader, 180);
+      finishNavigationWhenReady();
     } else if (pageLoaderDisabled()) {
       forceClear();
     }
