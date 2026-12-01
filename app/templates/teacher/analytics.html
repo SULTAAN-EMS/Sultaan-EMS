@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#12294a">
 <title>Fallanqeynta Natiijooyinka</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--card:#fff;--card2:#fff;--bad2:#fffafa;--warn2:#fffcf4;--sk1:#e8ecf2;--sk2:#f3f5f9;--tavg:#1d3f6e;--tpass:#1b7f52;--tgrid:#e1e5ec;--navy:#12294a;--navy2:#1d3f6e;--gold:#c9973a;--bg:#f4f6f9;--ink:#17233a;--mut:#5d6779;--line:#e1e5ec;--ok:#1b7f52;--okb:#e1f3ea;--warn:#a96a0c;--warnb:#fdf0d3;--bad:#bd2f23;--badb:#fbe4e1;--info:#235ea6;--infob:#e0ebf8;--neu:#546075;--neub:#eaedf2;--r:14px}
 *{box-sizing:border-box;margin:0}
@@ -345,7 +344,10 @@ const API=(RAW&&!RAW.includes('{'+ '{')?RAW:location.pathname.replace(/\.html?$/
 const SAMPLE_DEFAULT=false; /* true = xog sample ah (API la'aan). Marka API-ga dhabta ah la xiro, ka dhig false (ama ?sample=0) */
 const QS=new URLSearchParams(location.search),SAMPLE=QS.get('sample')==='0'?false:(QS.get('sample')==='1'||SAMPLE_DEFAULT);
 const KEYS=['year','exam','level','shift','cls','subject'],OPT=['shift','cls','subject'];
-let A=[],D=null,S={};
+let A=[],D=null,S={},activeLoad=null;
+// Keep completed reports only for this open page.  This makes returning to a
+// just-viewed filter instant without serving stale data after a page refresh.
+const reportCache=new Map();
 /* ---------- helpers (dhammaan xogta API-ga waa la escape-gareeyaa) ---------- */
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f1=v=>Number.isFinite(+v)&&v!==null&&v!==''?String(Math.round(+v*10)/10):'—';
@@ -426,9 +428,9 @@ function analyzeSample(all,exam){const T=SC.thresholds,P=SC.pass_mark,rows=all.f
  const cl=s=>{const o={...s};Object.keys(o).forEach(k=>k[0]==='_'&&delete o[k]);return o};
  return{config:{pass_mark:P,grade_bands:SC.grade_bands,prev_exam:prev},counts,kpi:{avg:xavg(v),median:v.length?xr1(xmed(v)):null,high:v.length?xr1(Math.max(...v)):null,low:v.length?xr1(Math.min(...v)):null,pass_rate:v.length?xr1(100*passed/v.length):null},grades,hist,subjects,classes,gender,trend,support:support.slice(0,20).map(cl),support_total:support.length,top:top.map(cl),up:up.map(cl),down:down.map(cl),insights:ins}}
 function sampleData(q){const l=q.get('level');if(!LV[l]||!q.get('year'))return{empty:true};return analyzeSample(genRows(q.get('year'),l,q.get('cls')||null,q.get('subject')||null),q.get('exam'))}
-async function api(p){
+async function api(p,signal){
  if(SAMPLE){await new Promise(r=>setTimeout(r,450));return p.startsWith('/filters')?sampleFilters():sampleData(new URLSearchParams(p.split('?')[1]||''))}
- let r;try{r=await fetch(API+p,{headers:{Accept:'application/json'},credentials:'same-origin'})}catch(e){const x=new Error('Ma xirmi karo server-ka. Hubi internet-kaaga, kadibna mar kale isku day.');x.k='net';throw x}
+ let r;try{r=await fetch(API+p,{headers:{Accept:'application/json'},credentials:'same-origin',signal})}catch(e){if(e&&e.name==='AbortError'){const x=new Error('Codsigii hore waa la joojiyey.');x.k='abort';throw x}const x=new Error('Ma xirmi karo server-ka. Hubi internet-kaaga, kadibna mar kale isku day.');x.k='net';throw x}
  if(r.redirected&&/\/teacher\/login(?:$|\/)/.test(new URL(r.url,location.href).pathname)){const x=new Error('Fadhigaagii wuu dhammaaday. Fadlan mar kale gal.');x.k=401;throw x}
  if(!r.ok){const m={401:'Fadhigaagii wuu dhammaaday. Fadlan mar kale gal.',403:'Ma haysatid fasax aad ku aragto xogtan.',404:`Endpoint-ka lama helin (404): ${API+p.split('?')[0]}. Hubi in blueprint-ka la diiwaan geliyay (app.register_blueprint) iyo in boggan laga furay route-ka Flask (render_template), ee aan laga furin faylka static.`}[r.status]||`Server-ku wuxuu soo celiyay khalad (${r.status}).`;const x=new Error(m);x.k=r.status;throw x}
  try{return await r.json()}catch(e){const x=new Error('Jawaabta server-ka ma saxna.');x.k='bad';throw x}
@@ -516,8 +518,10 @@ function render(d){D=d;if(d.empty){setState('empty');return}
  $('#p-ov').innerHTML=ov(d);$('#p-sb').innerHTML=sb(d);$('#p-st').innerHTML=st(d);$('#p-in').innerHTML=inn(d);
  setState('ok');stag();count();if(matchMedia('(max-width:759px)').matches)$('details.f').open=false;drawSupport();$('#q').addEventListener('input',drawSupport);$('#pf').addEventListener('change',drawSupport);
  requestAnimationFrame(()=>$$('.fg2').forEach(c=>c.style.strokeDashoffset=314.2*(1-(+c.dataset.v||0)/100)))}
-async function load(){const b=$('#go');b.disabled=true;setState('load');
- try{render(await api('/data?'+new URLSearchParams(KEYS.map(k=>[k,$(`#${k}`).value]))))}catch(e){setState('err',{msg:e.message,k:e.k})}b.disabled=false}
+async function load(){const b=$('#go'),path='/data?'+new URLSearchParams(KEYS.map(k=>[k,$(`#${k}`).value]));b.disabled=true;
+ const cached=reportCache.get(path);if(cached){render(cached);b.disabled=false;return}
+ activeLoad?.abort();const controller=new AbortController();activeLoad=controller;setState('load');
+ try{const report=await api(path,controller.signal);if(activeLoad!==controller)return;reportCache.set(path,report);if(reportCache.size>18)reportCache.delete(reportCache.keys().next().value);render(report)}catch(e){if(e.k!=='abort')setState('err',{msg:e.message,k:e.k})}finally{if(activeLoad===controller){activeLoad=null;b.disabled=false}}}
 $('#go').addEventListener('click',load);
 document.addEventListener('click',e=>{const r=e.target.closest('[data-sid]');if(r)openStu(r.dataset.sid)});
 $('#dlg').addEventListener('click',e=>{if(e.target===$('#dlg'))$('#dlg').close()});

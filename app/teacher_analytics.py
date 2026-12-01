@@ -13,6 +13,7 @@ from .models import (
     AcademicSection,
     AcademicYear,
     AcademicYearClass,
+    AcademicYearLevel,
     AttendanceRecord,
     Exam,
     ExamSession,
@@ -219,6 +220,12 @@ def teacher_assignments(teacher):
             TeacherResultAssignment.teacher_id == teacher.id,
             TeacherResultAssignment.deleted_at.is_(None),
         )
+        .options(
+            joinedload(TeacherResultAssignment.school_class).joinedload(
+                AcademicClass.academic_level
+            ),
+            joinedload(TeacherResultAssignment.subject),
+        )
         .all()
     )
     if result_assignments:
@@ -309,6 +316,63 @@ def _year_class_for_assignment(assignment):
     return value
 
 
+def _prime_year_classes_for_assignments(assignments):
+    """Resolve assignment year/classes in one query instead of one per assignment."""
+    cache = _request_cache("_teacher_year_class_cache")
+    if not assignments:
+        return
+
+    keys = {
+        (assignment.academic_year_id, assignment.class_id)
+        for assignment in assignments
+        if assignment.academic_year_id and assignment.class_id
+    }
+    missing_keys = {
+        key for key in keys
+        if cache is None or key not in cache
+    }
+    if missing_keys:
+        year_ids = {year_id for year_id, _ in missing_keys}
+        class_ids = {class_id for _, class_id in missing_keys}
+        candidates = (
+            AcademicYearClass.query
+            .join(AcademicYearClass.academic_year_level)
+            .options(joinedload(AcademicYearClass.academic_year_level))
+            .filter(
+                AcademicYearClass.legacy_class_id.in_(class_ids),
+                AcademicYearLevel.academic_year_id.in_(year_ids),
+            )
+            .all()
+        )
+        grouped = defaultdict(list)
+        for candidate in candidates:
+            grouped[
+                (candidate.academic_year_level.academic_year_id, candidate.legacy_class_id)
+            ].append(candidate)
+
+        for assignment in assignments:
+            key = (assignment.academic_year_id, assignment.class_id)
+            if key not in missing_keys:
+                continue
+            options = grouped.get(key, [])
+            legacy_level_id = getattr(assignment.school_class, "academic_level_id", None)
+            if legacy_level_id:
+                narrowed = [
+                    item for item in options
+                    if item.academic_year_level
+                    and item.academic_year_level.legacy_level_id == legacy_level_id
+                ]
+                options = narrowed or options
+            value = options[0] if len(options) == 1 else None
+            if cache is not None:
+                cache[key] = value
+            assignment._analytics_year_class = value
+
+    for assignment in assignments:
+        if not hasattr(assignment, "_analytics_year_class"):
+            assignment._analytics_year_class = _year_class_for_assignment(assignment)
+
+
 def _student_shift(student, academic_year_id):
     placement = _student_placement(student, academic_year_id)
     year_class_id = (placement or {}).get("academic_year_class_id")
@@ -349,13 +413,15 @@ def scoped_teacher_result_assignments(teacher, filters=None):
         if value:
             query = query.filter(getattr(TeacherResultAssignment, field) == value)
 
+    loaded_assignments = query.all()
+    _prime_year_classes_for_assignments(loaded_assignments)
     assignments = []
     level_id = filters.get("academic_level_id")
     shift = _shift_key(filters.get("shift"))
-    for assignment in query.all():
+    for assignment in loaded_assignments:
         if level_id and getattr(assignment.school_class, "academic_level_id", None) != level_id:
             continue
-        year_class = _year_class_for_assignment(assignment)
+        year_class = getattr(assignment, "_analytics_year_class", None)
         assignment._analytics_year_class = year_class
         if shift and _shift_key(getattr(year_class, "school_shift", None)) != shift:
             continue
@@ -1269,8 +1335,11 @@ def pass_fail_analysis_data(teacher, filters):
     failed = len(overall) - passed
     class_compare = {}
     section_compare = {}
+    students_by_id = {student.id: student for student in students}
     for student_id, avg in overall.items():
-        student = next(item for item in students if item.id == student_id)
+        student = students_by_id.get(student_id)
+        if not student:
+            continue
         class_compare.setdefault(student.school_class.name, {"pass": 0, "fail": 0})
         section_compare.setdefault(student.section or "Unassigned", {"pass": 0, "fail": 0})
         bucket = "pass" if grade_for(avg).get("is_pass") else "fail"
@@ -1292,9 +1361,10 @@ def _student_rankings(teacher, filters):
     results = scoped_results(teacher, filters, students)
     averages = student_overall_averages(results)
     ranked = sorted(averages.items(), key=lambda item: item[1], reverse=True)
+    students_by_id = {student.id: student for student in students}
     payload = []
     for index, (student_id, average) in enumerate(ranked, start=1):
-        student = next((item for item in students if item.id == student_id), None)
+        student = students_by_id.get(student_id)
         if not student:
             continue
         payload.append(
@@ -1368,6 +1438,7 @@ def weak_students_data(teacher, filters):
     lowest_avg = rankings[-5:][::-1] if rankings else []
     repeated_failures = []
     students = scoped_students(teacher, filters)
+    students_by_id = {student.id: student for student in students}
     results = scoped_results(teacher, filters, students)
     exam_failures = defaultdict(int)
     exam_groups = defaultdict(lambda: defaultdict(list))
@@ -1376,7 +1447,7 @@ def weak_students_data(teacher, filters):
     for student_id, exams in exam_groups.items():
         fails = sum(1 for values in exams.values() if not grade_for(_safe_mean(values)).get("is_pass"))
         if fails >= 2:
-            student = next((item for item in students if item.id == student_id), None)
+            student = students_by_id.get(student_id)
             if student:
                 repeated_failures.append({"student": student, "fail_count": fails})
     needs_intervention = [item for item in rankings if item["average"] < 50][-10:][::-1]
@@ -1551,7 +1622,9 @@ def fallanqeyn_data(teacher, filters):
 
     # The trend card must compare the selected exam with the other exams in
     # the same year and scope.  ``results`` is intentionally limited to the
-    # selected exam for the KPIs, so load a second, scoped set for the trend.
+    # selected exam for the KPIs, so load one scoped set for every exam.  The
+    # same collection also supplies the immediately previous exam below;
+    # issuing another query for it used to duplicate a costly result lookup.
     trend_filters = dict(filters)
     trend_filters["exam_id"] = None
     trend_results = scoped_results(teacher, trend_filters, students)
@@ -1718,7 +1791,7 @@ def fallanqeyn_data(teacher, filters):
     # from an unbounded collection of exams.
     previous_exam = None
     previous_averages = {}
-    current_exam = Exam.query.get(filters["exam_id"]) if filters.get("exam_id") else None
+    current_exam = selected_exam
     if current_exam and current_exam.created_at is not None:
         previous_exam = (
             Exam.query.filter(
@@ -1729,9 +1802,7 @@ def fallanqeyn_data(teacher, filters):
             .first()
         )
         if previous_exam:
-            previous_filters = dict(filters)
-            previous_filters["exam_id"] = previous_exam.id
-            previous_results = scoped_results(teacher, previous_filters, students)
+            previous_results = result_by_exam.get(previous_exam.id, [])
             previous_averages = student_overall_averages(previous_results)
 
     current_scores_by_student = {

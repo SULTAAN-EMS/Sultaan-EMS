@@ -3653,6 +3653,10 @@ def _attendance_rows_for_exam_scope(academic_year, exam, student_ids):
 def build_analytics_results_report_data(academic_year, exam, selected_shift=None):
     """Build the reference report's LEVELS payload using published Results Hub data only."""
     year_level_scopes = year_levels(academic_year.id)
+    year_classes_by_scope = {
+        scope.id: year_classes(scope.id)
+        for scope in year_level_scopes
+    }
     legacy_report_mode = not year_level_scopes
     if legacy_report_mode:
         # A year with no Phase 1D bridge is an explicit legacy-only
@@ -3700,7 +3704,7 @@ def build_analytics_results_report_data(academic_year, exam, selected_shift=None
                 year_class=year_class,
             )
             for scope in year_level_scopes
-            for year_class in year_classes(scope.id)
+            for year_class in year_classes_by_scope[scope.id]
             if year_class.legacy_class_id and year_class.is_active
         ]
     classes_by_id = {academic_class.id: academic_class for academic_class in classes}
@@ -3724,10 +3728,11 @@ def build_analytics_results_report_data(academic_year, exam, selected_shift=None
         .order_by(Student.full_name)
         .all()
     )
+    placement_cache = _year_placement_cache(students, academic_year.id)
     students_by_level_class = defaultdict(list)
     scoped_students = []
     for student in students:
-        placement = resolve_student_academic_context(student, academic_year.id)
+        placement = placement_cache.get((student.id, academic_year.id))
         if legacy_report_mode and (
             not placement or placement.get("context_status") == "unresolved"
         ):
@@ -3840,7 +3845,7 @@ def build_analytics_results_report_data(academic_year, exam, selected_shift=None
         for scope in year_level_scopes:
             if not scope.legacy_level_id:
                 continue
-            for year_class in year_classes(scope.id):
+            for year_class in year_classes_by_scope[scope.id]:
                 if year_class.legacy_class_id:
                     year_class_by_legacy_scope[(scope.legacy_level_id, year_class.legacy_class_id)] = year_class.id
         for student in scoped_students:
@@ -4887,12 +4892,20 @@ def grade_management():
     
     # Get all exams with their configuration status
     all_exams = Exam.query.order_by(Exam.id.desc()).all()
+    custom_grade_exam_ids = {
+        row[0]
+        for row in (
+            db.session.query(GradeScale.exam_id)
+            .filter(GradeScale.exam_id.isnot(None))
+            .distinct()
+            .all()
+        )
+    }
     exam_status = []
     for exam in all_exams:
-        has_custom_scales = GradeScale.query.filter_by(exam_id=exam.id).count() > 0
         exam_status.append({
             "exam": exam,
-            "configured": has_custom_scales,
+            "configured": exam.id in custom_grade_exam_ids,
         })
     
     # Calculate total points for selected exam

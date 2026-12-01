@@ -1,6 +1,7 @@
 """Shared HTML-to-PDF rendering for printable reports."""
 
 import os
+import re
 import shutil
 import subprocess
 from io import BytesIO
@@ -11,9 +12,48 @@ from urllib.parse import unquote, urlparse
 from flask import abort, current_app
 
 
-def html_report_to_pdf(html_text, base_url):
-    """Render HTML as PDF, preferring Chromium for print CSS fidelity."""
-    chrome_candidates = [
+_CHROME_BINARY = None
+_CHROME_BINARY_LOOKED_UP = False
+
+
+def _localize_static_assets(html_text):
+    """Resolve same-app static files from disk while Chromium renders a PDF.
+
+    Fetching ``/static/...`` back through the public domain turns every PDF
+    render into extra HTTP requests.  On a busy deployment those requests can
+    queue behind the very worker creating the report.  Only known local static
+    paths are converted; external images and links remain untouched.
+    """
+    static_root = Path(current_app.static_folder).resolve()
+
+    def replace(match):
+        quote, raw_path = match.group(1), match.group(2)
+        relative_path = unquote(raw_path.split("?", 1)[0].split("#", 1)[0]).lstrip("/")
+        if not relative_path.startswith("static/"):
+            return match.group(0)
+        asset_path = (static_root / relative_path[len("static/"):]).resolve()
+        if static_root not in asset_path.parents or not asset_path.is_file():
+            return match.group(0)
+        return f"={quote}{asset_path.as_uri()}{quote}"
+
+    # Handles href/src attributes produced by url_for, without touching user
+    # content or third-party URLs.
+    localized = re.sub(
+        r"=([\"'])(/static/[^\"']+)\1",
+        replace,
+        html_text,
+        flags=re.IGNORECASE,
+    )
+    return localized
+
+
+def _find_chrome_binary():
+    """Resolve Chromium once per worker instead of once per PDF request."""
+    global _CHROME_BINARY, _CHROME_BINARY_LOOKED_UP
+    if _CHROME_BINARY_LOOKED_UP:
+        return _CHROME_BINARY
+
+    candidates = [
         os.environ.get("CHROME_BIN"),
         os.environ.get("CHROMIUM_BIN"),
         shutil.which("google-chrome"),
@@ -23,38 +63,20 @@ def html_report_to_pdf(html_text, base_url):
         r"C:\Program Files\Google\Chrome\Application\chrome.exe",
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
     ]
-    chrome = next(
-        (candidate for candidate in chrome_candidates if candidate and Path(candidate).exists()),
+    _CHROME_BINARY = next(
+        (candidate for candidate in candidates if candidate and Path(candidate).exists()),
         None,
     )
-    if chrome:
-        with TemporaryDirectory(prefix="sultaan-report-pdf-") as temp_dir:
-            html_path = Path(temp_dir) / "report.html"
-            pdf_path = Path(temp_dir) / "report.pdf"
-            html_path.write_text(
-                html_text.replace("<head>", f'<head><base href="{base_url}">', 1),
-                encoding="utf-8",
-            )
-            subprocess.run(
-                [
-                    chrome,
-                    "--headless=new",
-                    "--disable-gpu",
-                    "--no-sandbox",
-                    "--no-pdf-header-footer",
-                    f"--print-to-pdf={pdf_path}",
-                    html_path.as_uri(),
-                ],
-                check=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=60,
-            )
-            return pdf_path.read_bytes()
+    _CHROME_BINARY_LOOKED_UP = True
+    return _CHROME_BINARY
 
+
+def _fallback_html_to_pdf(html_text):
+    """Render with xhtml2pdf when Chromium is unavailable or exits early."""
     from xhtml2pdf import pisa
 
     pdf_buffer = BytesIO()
+
     def resolve_asset(uri, _relative_to):
         if uri.startswith("data:"):
             return uri
@@ -82,3 +104,49 @@ def html_report_to_pdf(html_text, base_url):
     if result.err:
         abort(500, description="PDF-ga warbixinta lama abuuri karin.")
     return pdf_buffer.getvalue()
+
+
+def html_report_to_pdf(html_text, base_url):
+    """Render HTML as PDF, preferring Chromium for print CSS fidelity."""
+    chrome = _find_chrome_binary()
+    if chrome:
+        html_text = _localize_static_assets(html_text)
+        with TemporaryDirectory(prefix="sultaan-report-pdf-") as temp_dir:
+            html_path = Path(temp_dir) / "report.html"
+            pdf_path = Path(temp_dir) / "report.pdf"
+            profile_path = Path(temp_dir) / "chrome-profile"
+            html_path.write_text(
+                html_text.replace("<head>", f'<head><base href="{base_url}">', 1),
+                encoding="utf-8",
+            )
+            try:
+                subprocess.run(
+                    [
+                        chrome,
+                        "--headless=new",
+                        "--disable-gpu",
+                        "--disable-dev-shm-usage",
+                        "--disable-background-networking",
+                        "--disable-component-update",
+                        "--disable-default-apps",
+                        "--disable-extensions",
+                        "--no-first-run",
+                        "--no-sandbox",
+                        "--no-pdf-header-footer",
+                        f"--user-data-dir={profile_path}",
+                        f"--print-to-pdf={pdf_path}",
+                        html_path.as_uri(),
+                    ],
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=60,
+                )
+                return pdf_path.read_bytes()
+            except (OSError, subprocess.SubprocessError) as exc:
+                current_app.logger.warning(
+                    "Chromium PDF renderer failed; using xhtml2pdf fallback: %s",
+                    type(exc).__name__,
+                )
+
+    return _fallback_html_to_pdf(html_text)

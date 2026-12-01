@@ -3,8 +3,6 @@
 {% block title %}Seat Arrangement Builder{% endblock %}
 
 {% block extra_css %}
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
 <style>
   :root{
     --bg-deep:#060A1A; --bg-mid:#0B1230;
@@ -344,7 +342,7 @@ function getPhotoUrl(photoPath) {
     if (photoPath) {
         return photoPath.startsWith('http') ? photoPath : `/static/uploads/${photoPath}`;
     }
-    return `https://ui-avatars.com/api/?name=Student&background=random&color=fff&size=92&bold=true`;
+    return "{{ url_for('static', filename='images/student-photo-sample.svg') }}";
 }
 
 function getConfig() {

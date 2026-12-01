@@ -1,4 +1,5 @@
 import io
+from collections import defaultdict
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from types import SimpleNamespace
@@ -34,6 +35,7 @@ from .teacher_analytics import (
     pass_fail_analysis_data,
     performance_trends_data,
     report_summary,
+    _prime_year_classes_for_assignments,
     results_list_data,
     _year_class_for_assignment,
     _filter_cache_key,
@@ -546,6 +548,7 @@ def result_entry():
         for assignment_id, deadline in deadline_labels.items()
     }
 
+    _prime_year_classes_for_assignments(assignments)
     rows = []
     submission = None
     max_score = None
@@ -1249,15 +1252,26 @@ def clubs():
         ClubTeamLeaderAssignment.teacher_id == teacher.id,
         ClubTeamLeaderAssignment.start_date <= today,
         db.or_(ClubTeamLeaderAssignment.end_date.is_(None), ClubTeamLeaderAssignment.end_date > today),
+    ).options(
+        joinedload(ClubTeamLeaderAssignment.team),
+        joinedload(ClubTeamLeaderAssignment.club),
     ).order_by(ClubTeamLeaderAssignment.start_date.desc()).all()
-    teams = []
-    for assignment in assignments:
+    team_ids = {assignment.team_id for assignment in assignments}
+    memberships_by_team = defaultdict(list)
+    if team_ids:
         memberships = ClubTeamMembership.query.filter(
-            ClubTeamMembership.team_id == assignment.team_id,
+            ClubTeamMembership.team_id.in_(team_ids),
             ClubTeamMembership.start_date <= today,
             db.or_(ClubTeamMembership.end_date.is_(None), ClubTeamMembership.end_date > today),
-        ).order_by(ClubTeamMembership.id).all()
-        teams.append({"assignment": assignment, "memberships": memberships})
+        ).options(
+            joinedload(ClubTeamMembership.enrollment),
+        ).order_by(ClubTeamMembership.team_id, ClubTeamMembership.id).all()
+        for membership in memberships:
+            memberships_by_team[membership.team_id].append(membership)
+    teams = [
+        {"assignment": assignment, "memberships": memberships_by_team[assignment.team_id]}
+        for assignment in assignments
+    ]
     record_teacher_visit(teacher, "My Club Teams")
     ctx = _ctx(teacher, {}, "Kooxaha Naadiga", "teacher_portal.clubs")
     ctx["teams"] = teams
@@ -1398,7 +1412,7 @@ def _analytics_filter_rows(teacher):
             continue
         if exam.academic_year_id != year.id:
             continue
-        year_class = _year_class_for_assignment(assignment)
+        year_class = getattr(assignment, "_analytics_year_class", None)
         shift_key = getattr(year_class, "school_shift", None) if year_class else None
         shift_label = {
             "morning": "Gelin Hore",
@@ -1450,13 +1464,42 @@ def analytics_api_data():
         "cls": (request.args.get("cls") or "").strip(),
         "subject": (request.args.get("subject") or "").strip(),
     }
-    assignments = (
+    assignment_query = (
         TeacherResultAssignment.query
         .filter(
             TeacherResultAssignment.teacher_id == teacher.id,
             TeacherResultAssignment.deleted_at.is_(None),
             TeacherResultAssignment.is_active.is_(True),
         )
+    )
+    # Filter before loading submissions and marks.  A teacher can have many
+    # historic assignments, while the analytics screen needs only the scope
+    # currently selected by its filters.
+    if labels["year"]:
+        assignment_query = assignment_query.filter(
+            TeacherResultAssignment.academic_year.has(AcademicYear.name == labels["year"])
+        )
+    if labels["exam"]:
+        assignment_query = assignment_query.filter(
+            TeacherResultAssignment.exam.has(Exam.name == labels["exam"])
+        )
+    if labels["level"]:
+        assignment_query = assignment_query.filter(
+            TeacherResultAssignment.school_class.has(
+                AcademicClass.academic_level.has(AcademicLevel.name == labels["level"])
+            )
+        )
+    if labels["cls"] and labels["cls"] != "Dhammaan":
+        assignment_query = assignment_query.filter(
+            TeacherResultAssignment.school_class.has(AcademicClass.name == labels["cls"])
+        )
+    if labels["subject"] and labels["subject"] != "Dhammaan":
+        assignment_query = assignment_query.filter(
+            TeacherResultAssignment.subject.has(Subject.name == labels["subject"])
+        )
+
+    assignments = (
+        assignment_query
         .options(
             joinedload(TeacherResultAssignment.academic_year),
             joinedload(TeacherResultAssignment.exam),
@@ -1468,13 +1511,14 @@ def analytics_api_data():
         )
         .all()
     )
+    _prime_year_classes_for_assignments(assignments)
     matching = []
     for item in assignments:
         year = item.academic_year
         exam = item.exam
         school_class = item.school_class
         level = getattr(school_class, "academic_level", None) if school_class else None
-        year_class = _year_class_for_assignment(item)
+        year_class = getattr(item, "_analytics_year_class", None)
         shift_label = {"morning": "Gelin Hore", "afternoon": "Gelin Dambe"}.get(
             str(getattr(year_class, "school_shift", None) or "").strip().lower(),
             "Gelin aan la cayimin",

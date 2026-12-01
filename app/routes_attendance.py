@@ -14,6 +14,7 @@ from uuid import uuid4
 
 from . import db
 from .audit import audit
+from .cloudinary_service import cloudinary_thumbnail_url
 from .models import (
     AcademicClass, AcademicLevel, AcademicYear, AcademicYearClass, AcademicYearClassSubjectExclusion,
     AcademicYearLevel, AcademicYearSubject, AttendanceRecord,
@@ -127,6 +128,11 @@ def stored_photo_url(path):
     if value.startswith("uploads/"):
         return url_for("static", filename=value)
     return url_for("static", filename=f"uploads/{value}")
+
+
+def report_photo_url(path):
+    """Keep attendance-PDF portraits small without changing stored photos."""
+    return cloudinary_thumbnail_url(stored_photo_url(path), width=96, height=96)
 
 
 def attendance_student_scope_query(academic_year_id, *, exam=None, level_id=None, class_id=None, section_id=None):
@@ -3746,7 +3752,18 @@ def export_excel():
     if exam_session_id:
         query = query.filter_by(exam_session_id=exam_session_id)
 
-    records = query.order_by(AttendanceRecord.recorded_at.desc()).limit(1000).all()
+    records = (
+        query
+        .options(
+            joinedload(AttendanceRecord.student),
+            joinedload(AttendanceRecord.exam_hall),
+            joinedload(AttendanceRecord.subject),
+            joinedload(AttendanceRecord.marked_by),
+        )
+        .order_by(AttendanceRecord.recorded_at.desc())
+        .limit(1000)
+        .all()
+    )
 
     wb = Workbook()
     ws = wb.active
@@ -3877,7 +3894,7 @@ def _attendance_report_context():
                 })
             report_students.append({
                 "student": student,
-                "photo_url": stored_photo_url(student.photo_path),
+                "photo_url": report_photo_url(student.photo_path),
                 "class_name": placement.get("class_name") or student_row.get("class_name") or "Lama diiwaangelin",
                 "class_color": attendance_class_color(
                     placement.get("class_name") or student_row.get("class_name") or "Lama diiwaangelin"

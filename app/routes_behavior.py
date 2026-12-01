@@ -6034,9 +6034,28 @@ def delete_attendance(record_id):
     ))
 
 
-def _render_attendance_report(enrollment_id, args):
+def _attendance_report_shift(enrollment, session):
+    """Resolve the report's effective shift from class first, then session."""
+    class_shift = getattr(getattr(enrollment, "academic_year_class", None), "school_shift", None)
+    if class_shift not in {"morning", "afternoon"}:
+        class_shift = getattr(session, "applicable_shift", None)
+    return class_shift if class_shift in {"morning", "afternoon"} else None
+
+
+def _render_attendance_report(
+    enrollment_id,
+    args,
+    *,
+    context=None,
+    enrollment=None,
+    attendance_records=None,
+    behavior_events=None,
+    settings=None,
+    active_weekdays=None,
+    status_polarities=None,
+):
     """Render one A4 Attendance page for every month in the selected session."""
-    context = _behavior_context(
+    context = context or _behavior_context(
         args.get("year_id"),
         args.get("level_id"),
         args.get("config_id"),
@@ -6048,23 +6067,19 @@ def _render_attendance_report(enrollment_id, args):
     if not config or not selected_session or context["scope_invalid"]:
         flash("Select a valid Attendance year, configuration, and session first.", "warning")
         return redirect(url_for("behavior.attendance"))
-    try:
-        enrollment = validate_enrollment_scope(config, enrollment_id)
-    except BehaviorValidationError as exc:
-        flash(str(exc), "danger")
-        return redirect(url_for("behavior.attendance", config_id=config.id, session_id=selected_session.id))
+    if enrollment is None:
+        try:
+            enrollment = validate_enrollment_scope(config, enrollment_id)
+        except BehaviorValidationError as exc:
+            flash(str(exc), "danger")
+            return redirect(url_for("behavior.attendance", config_id=config.id, session_id=selected_session.id))
 
-    class_shift = (
-        enrollment.academic_year_class.school_shift
-        if enrollment.academic_year_class else None
-    )
-    if class_shift not in {"morning", "afternoon"}:
-        class_shift = selected_session.applicable_shift
+    class_shift = _attendance_report_shift(enrollment, selected_session)
     school_shift_label = {
         "morning": "Gelinka hore",
         "afternoon": "Gelinka dambe",
     }.get(class_shift, "Lama cayimin")
-    school_shift_key = class_shift if class_shift in {"morning", "afternoon"} else None
+    school_shift_key = class_shift
 
     raw_date = args.get("attendance_date")
     try:
@@ -6072,45 +6087,63 @@ def _render_attendance_report(enrollment_id, args):
     except ValueError:
         report_date = date.today()
 
-    all_session_records = BehaviorAttendanceRecord.query.filter(
-        BehaviorAttendanceRecord.student_enrollment_id == enrollment.id,
-        BehaviorAttendanceRecord.behavior_configuration_id == config.id,
-        BehaviorAttendanceRecord.behavior_session_id == selected_session.id,
-        BehaviorAttendanceRecord.status == "active",
-        BehaviorAttendanceRecord.deleted_at.is_(None),
-    ).order_by(BehaviorAttendanceRecord.attendance_date).all()
+    if attendance_records is None:
+        all_session_records = BehaviorAttendanceRecord.query.filter(
+            BehaviorAttendanceRecord.student_enrollment_id == enrollment.id,
+            BehaviorAttendanceRecord.behavior_configuration_id == config.id,
+            BehaviorAttendanceRecord.behavior_session_id == selected_session.id,
+            BehaviorAttendanceRecord.status == "active",
+            BehaviorAttendanceRecord.deleted_at.is_(None),
+        ).order_by(BehaviorAttendanceRecord.attendance_date).all()
+    else:
+        all_session_records = attendance_records
     try:
-        canonical_score = calculate_session_score(config, selected_session, enrollment)
+        canonical_score = calculate_session_score(
+            config,
+            selected_session,
+            enrollment,
+            behavior_events=behavior_events,
+            attendance_records=all_session_records,
+        )
     except BehaviorValidationError:
         # Keep historical reports printable while preserving the raw detail
         # rows for an administrator to repair the invalid configuration.
         canonical_score = {}
     linked_exam = selected_session.exam or selected_session.exam_type
-    behavior_report = next(
-        (
-            item for item in get_behavior_report_data(enrollment.student, linked_exam)
-            if item.get("configuration_id") == config.id and item.get("session_id") == selected_session.id
-        ),
-        None,
-    ) if linked_exam else None
-    behavior_grade_data = (behavior_report.get("grade") or {}) if behavior_report else {}
+    if attendance_records is not None:
+        behavior_grade_data = (
+            behavior_grade_for_score(selected_session, canonical_score["final_score"])
+            if canonical_score.get("final_score") is not None else {}
+        )
+        behavior_report = {"percentage": canonical_score.get("percentage")}
+    else:
+        behavior_report = next(
+            (
+                item for item in get_behavior_report_data(enrollment.student, linked_exam)
+                if item.get("configuration_id") == config.id and item.get("session_id") == selected_session.id
+            ),
+            None,
+        ) if linked_exam else None
+        behavior_grade_data = (behavior_report.get("grade") or {}) if behavior_report else {}
     behavior_grade = behavior_grade_data.get("grade") or "N/A"
 
-    active_weekdays = {
-        item.weekday
-        for item in attendance_days(
-            config,
-            academic_year_level_id=context["selected_level"].id if context["selected_level"] else None,
-            school_shift=school_shift_key,
-        )
-        if item.is_active
-    }
+    if active_weekdays is None:
+        active_weekdays = {
+            item.weekday
+            for item in attendance_days(
+                config,
+                academic_year_level_id=context["selected_level"].id if context["selected_level"] else None,
+                school_shift=school_shift_key,
+            )
+            if item.is_active
+        }
     status_keys = {"present", "late", "absent", "excused", "official_leave", SCHOOL_CLOSURE_STATUS_KEY}
-    status_polarities = {
-        item.key: item.polarity
-        for item in attendance_statuses(config, active_only=False)
-        if item.key in status_keys
-    }
+    if status_polarities is None:
+        status_polarities = {
+            item.key: item.polarity
+            for item in attendance_statuses(config, active_only=False)
+            if item.key in status_keys
+        }
     somali_weekdays = {0: "Isniin", 1: "Talaada", 2: "Arbaca", 3: "Khamiis", 4: "Jumca", 5: "Sabti", 6: "Axad"}
     aliases = {
         "joogid": "present",
@@ -6311,7 +6344,7 @@ def _render_attendance_report(enrollment_id, args):
     monthly_reports = [build_month(date(year, month, 1)) for year, month in month_keys]
     return render_template(
         "admin/behavior/attendance_report.html",
-        settings=get_settings(),
+        settings=settings if settings is not None else get_settings(),
         config=config,
         session=selected_session,
         enrollment=enrollment,
@@ -6425,8 +6458,86 @@ def attendance_reports():
             flash("Ardey firfircoon lagama helin baaxaddan.", "warning")
         else:
             try:
+                # A bulk PDF used to call the complete single-student report
+                # path once per enrollment.  That repeated the same scope
+                # lookups and issued independent event/attendance queries for
+                # every student.  Read the shared ledger once, then hand each
+                # report only the rows that belong to that enrollment.
+                enrollment_ids = [item.id for item in enrollments]
+                attendance_by_enrollment = defaultdict(list)
+                for record in (
+                    BehaviorAttendanceRecord.query.filter(
+                        BehaviorAttendanceRecord.behavior_configuration_id == config.id,
+                        BehaviorAttendanceRecord.behavior_session_id == selected_session.id,
+                        BehaviorAttendanceRecord.student_enrollment_id.in_(enrollment_ids),
+                        BehaviorAttendanceRecord.status == "active",
+                        BehaviorAttendanceRecord.deleted_at.is_(None),
+                    )
+                    .order_by(
+                        BehaviorAttendanceRecord.student_enrollment_id.asc(),
+                        BehaviorAttendanceRecord.attendance_date.asc(),
+                        BehaviorAttendanceRecord.id.asc(),
+                    )
+                    .all()
+                ):
+                    attendance_by_enrollment[record.student_enrollment_id].append(record)
+
+                events_by_enrollment = defaultdict(list)
+                for event in (
+                    BehaviorEvent.query.filter(
+                        BehaviorEvent.behavior_configuration_id == config.id,
+                        BehaviorEvent.behavior_session_id == selected_session.id,
+                        BehaviorEvent.student_enrollment_id.in_(enrollment_ids),
+                        BehaviorEvent.status == "active",
+                    )
+                    .order_by(
+                        BehaviorEvent.student_enrollment_id.asc(),
+                        BehaviorEvent.occurred_at.asc(),
+                        BehaviorEvent.id.asc(),
+                    )
+                    .all()
+                ):
+                    events_by_enrollment[event.student_enrollment_id].append(event)
+
+                status_keys = {
+                    "present", "late", "absent", "excused", "official_leave",
+                    SCHOOL_CLOSURE_STATUS_KEY,
+                }
+                status_polarities = {
+                    item.key: item.polarity
+                    for item in attendance_statuses(config, active_only=False)
+                    if item.key in status_keys
+                }
+                active_weekdays_by_shift = {}
+                for enrollment in enrollments:
+                    school_shift = _attendance_report_shift(enrollment, selected_session)
+                    if school_shift in active_weekdays_by_shift:
+                        continue
+                    active_weekdays_by_shift[school_shift] = {
+                        item.weekday
+                        for item in attendance_days(
+                            config,
+                            academic_year_level_id=selected_level.id,
+                            school_shift=school_shift,
+                        )
+                        if item.is_active
+                    }
+
+                settings = get_settings()
                 report_documents = [
-                    _render_attendance_report(enrollment.id, request.args)
+                    _render_attendance_report(
+                        enrollment.id,
+                        request.args,
+                        context=context,
+                        enrollment=enrollment,
+                        attendance_records=attendance_by_enrollment[enrollment.id],
+                        behavior_events=events_by_enrollment[enrollment.id],
+                        settings=settings,
+                        active_weekdays=active_weekdays_by_shift[
+                            _attendance_report_shift(enrollment, selected_session)
+                        ],
+                        status_polarities=status_polarities,
+                    )
                     for enrollment in enrollments
                 ]
                 combined_html = _combine_attendance_report_html(report_documents)

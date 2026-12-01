@@ -10,7 +10,9 @@ from pathlib import Path
 import json
 from types import SimpleNamespace
 
+from flask import g, has_request_context, request
 from sqlalchemy import and_, or_, select
+from sqlalchemy.orm import selectinload
 
 from . import db
 from .models import (
@@ -29,11 +31,33 @@ from .models import (
 )
 
 
+def _read_cache():
+    """Return a request-local cache for repeat hierarchy reads on GET pages."""
+    if not has_request_context() or request.method not in {"GET", "HEAD"}:
+        return None
+    cache = getattr(g, "_academic_hierarchy_read_cache", None)
+    if cache is None:
+        cache = {}
+        g._academic_hierarchy_read_cache = cache
+    return cache
+
+
 def year_levels(year_id, active_only=True):
+    cache = _read_cache()
+    cache_key = ("levels", year_id, bool(active_only))
+    if cache is not None and cache_key in cache:
+        return cache[cache_key]
     query = AcademicYearLevel.query.filter_by(academic_year_id=year_id)
     if active_only:
         query = query.filter_by(is_active=True)
-    return query.order_by(AcademicYearLevel.sort_order, AcademicYearLevel.name, AcademicYearLevel.id).all()
+    rows = (
+        query.options(selectinload(AcademicYearLevel.legacy_level))
+        .order_by(AcademicYearLevel.sort_order, AcademicYearLevel.name, AcademicYearLevel.id)
+        .all()
+    )
+    if cache is not None:
+        cache[cache_key] = rows
+    return rows
 
 
 def year_level_options(year_id, active_only=True):
@@ -65,10 +89,21 @@ def year_level_options(year_id, active_only=True):
 
 
 def year_classes(year_level_id, active_only=True):
+    cache = _read_cache()
+    cache_key = ("classes", year_level_id, bool(active_only))
+    if cache is not None and cache_key in cache:
+        return cache[cache_key]
     query = AcademicYearClass.query.filter_by(academic_year_level_id=year_level_id)
     if active_only:
         query = query.filter_by(is_active=True)
-    return query.order_by(AcademicYearClass.sort_order, AcademicYearClass.name, AcademicYearClass.id).all()
+    rows = (
+        query.options(selectinload(AcademicYearClass.legacy_class))
+        .order_by(AcademicYearClass.sort_order, AcademicYearClass.name, AcademicYearClass.id)
+        .all()
+    )
+    if cache is not None:
+        cache[cache_key] = rows
+    return rows
 
 
 def year_classes_for_year(year_id, year_level_id, active_only=True):
@@ -86,6 +121,17 @@ def year_subjects(
     subject_kind=None,
     academic_year_class_id=None,
 ):
+    cache = _read_cache()
+    cache_key = (
+        "subjects",
+        year_id,
+        year_level_id,
+        bool(active_only),
+        subject_kind,
+        academic_year_class_id,
+    )
+    if cache is not None and cache_key in cache:
+        return cache[cache_key]
     query = AcademicYearSubject.query.filter_by(academic_year_id=year_id)
     if year_level_id:
         query = query.filter_by(academic_year_level_id=year_level_id)
@@ -105,13 +151,22 @@ def year_subjects(
             .first()
         )
         if not year_class or (year_level_id and year_class.academic_year_level_id != year_level_id):
+            if cache is not None:
+                cache[cache_key] = []
             return []
         query = query.filter(AcademicYearSubject.academic_year_level_id == year_class.academic_year_level_id)
         excluded_ids = select(AcademicYearClassSubjectExclusion.academic_year_subject_id).filter_by(
             academic_year_class_id=year_class.id
         )
         query = query.filter(~AcademicYearSubject.id.in_(excluded_ids))
-    return query.order_by(AcademicYearSubject.sort_order, AcademicYearSubject.name, AcademicYearSubject.id).all()
+    rows = query.order_by(
+        AcademicYearSubject.sort_order,
+        AcademicYearSubject.name,
+        AcademicYearSubject.id,
+    ).all()
+    if cache is not None:
+        cache[cache_key] = rows
+    return rows
 
 
 def year_subjects_for_class_scope(
@@ -179,10 +234,17 @@ def validate_year_level(year_id, year_level_id):
     """Return a year-level only when it belongs to the selected year."""
     if not year_id or not year_level_id:
         return None
-    return AcademicYearLevel.query.filter_by(
+    cache = _read_cache()
+    cache_key = ("validate_level", year_id, year_level_id)
+    if cache is not None and cache_key in cache:
+        return cache[cache_key]
+    row = AcademicYearLevel.query.filter_by(
         id=year_level_id,
         academic_year_id=year_id,
     ).first()
+    if cache is not None:
+        cache[cache_key] = row
+    return row
 
 
 def validate_year_subject(year_id, year_level_id):
