@@ -7,7 +7,7 @@ from tempfile import NamedTemporaryFile
 from datetime import date, datetime
 from types import SimpleNamespace
 
-from flask import Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request, send_file, session, url_for
+from flask import Blueprint, abort, current_app, flash, g, has_request_context, jsonify, redirect, render_template, request, send_file, session, url_for
 from flask_login import current_user, login_required
 from openpyxl import Workbook
 from openpyxl.styles import PatternFill, Font
@@ -557,6 +557,47 @@ def _year_placement_cache(students, academic_year_id):
         if key not in placements:
             placements[key] = resolve_student_academic_context(student, academic_year_id)
     return placements
+
+
+def _results_dashboard_cache(exam):
+    """Share the expensive read-only dashboard snapshot within one request."""
+    if has_request_context():
+        cache = getattr(g, "_results_dashboard_cache", None)
+        if cache is None:
+            cache = {}
+            g._results_dashboard_cache = cache
+    else:
+        cache = {}
+
+    cache_key = (exam.id, exam.academic_year_id)
+    if cache_key not in cache:
+        students = students_for_scope_query(
+            exam.academic_year_id,
+            exam=exam,
+        ).all()
+        student_ids = [student.id for student in students]
+        published_results = set()
+        if student_ids:
+            published_results = set(
+                Result.query.with_entities(
+                    Result.student_id,
+                    Result.subject_id,
+                )
+                .filter(
+                    Result.exam_id == exam.id,
+                    Result.student_id.in_(student_ids),
+                    Result.is_published.is_(True),
+                )
+                .all()
+            )
+
+        cache[cache_key] = {
+            "students": students,
+            "placement_cache": _year_placement_cache(students, exam.academic_year_id),
+            "offering_cache": {},
+            "published_results": published_results,
+        }
+    return cache[cache_key]
 
 
 def _student_exam_subject_ids(student, exam, *, scoped_subject_ids=None, placement_cache=None, offering_cache=None):
@@ -7233,9 +7274,8 @@ def workbook_response(workbook, filename):
 
 def build_dashboard_stats(exam):
     """Build statistics for the dashboard"""
-    students_query = students_for_scope_query(exam.academic_year_id, exam=exam)
-    students = students_query.all()
-    student_ids = [student.id for student in students]
+    dashboard_cache = _results_dashboard_cache(exam)
+    students = dashboard_cache["students"]
     total_students = len(students)
 
     subjects = subjects_for_scope(exam)
@@ -7245,8 +7285,8 @@ def build_dashboard_stats(exam):
         if exam.academic_level_id or exam.academic_class_id
         else None
     )
-    placement_cache = _year_placement_cache(students, exam.academic_year_id)
-    offering_cache = {}
+    placement_cache = dashboard_cache["placement_cache"]
+    offering_cache = dashboard_cache["offering_cache"]
     applicable_subjects = {
         student.id: _student_exam_subject_ids(
             student,
@@ -7260,20 +7300,10 @@ def build_dashboard_stats(exam):
     offered_subject_ids = set().union(*applicable_subjects.values()) if applicable_subjects else set()
     total_subjects = len(offered_subject_ids)
     expected_results = sum(len(subject_ids) for subject_ids in applicable_subjects.values())
-    actual_results = 0
-    if student_ids:
-        published_results = Result.query.with_entities(
-            Result.student_id,
-            Result.subject_id,
-        ).filter(
-            Result.exam_id == exam.id,
-            Result.student_id.in_(student_ids),
-            Result.is_published.is_(True),
-        ).all()
-        actual_results = sum(
-            1 for student_id, subject_id in published_results
-            if subject_id in applicable_subjects.get(student_id, set())
-        )
+    actual_results = sum(
+        1 for student_id, subject_id in dashboard_cache["published_results"]
+        if subject_id in applicable_subjects.get(student_id, set())
+    )
     completion_percentage = round((actual_results / expected_results * 100), 2) if expected_results > 0 else 0
     
     # Get active classes
@@ -7428,8 +7458,9 @@ def build_single_class_card(exam, academic_level=None, academic_class=None, sect
         label = "All Students"
         student_query = students_for_scope_query(exam.academic_year_id)
     
+    dashboard_cache = _results_dashboard_cache(exam)
     students = student_query.all()
-    student_ids = [student.id for student in students]
+    student_ids = {student.id for student in students}
     student_count = len(students)
 
     if students:
@@ -7442,8 +7473,8 @@ def build_single_class_card(exam, academic_level=None, academic_class=None, sect
         # a class/level card stays constrained to its configured subjects.
         subject_scope_is_explicit = bool(academic_level or academic_class)
         scoped_subject_ids = {subject.id for subject in subjects} if subject_scope_is_explicit else None
-        placement_cache = _year_placement_cache(students, exam.academic_year_id)
-        offering_cache = {}
+        placement_cache = dashboard_cache["placement_cache"]
+        offering_cache = dashboard_cache["offering_cache"]
         applicable_subjects = {
             student.id: _student_exam_subject_ids(
                 student,
@@ -7455,16 +7486,9 @@ def build_single_class_card(exam, academic_level=None, academic_class=None, sect
             for student in students
         }
         expected = sum(len(subject_ids) for subject_ids in applicable_subjects.values())
-        published_results = Result.query.with_entities(
-            Result.student_id,
-            Result.subject_id,
-        ).filter(
-            Result.exam_id == exam.id,
-            Result.student_id.in_(student_ids),
-            Result.is_published.is_(True),
-        ).all()
         actual = sum(
-            1 for student_id, subject_id in published_results
+            1 for student_id, subject_id in dashboard_cache["published_results"]
+            if student_id in student_ids
             if subject_id in applicable_subjects.get(student_id, set())
         )
         completion = round((actual / expected * 100), 2) if expected > 0 else 0
