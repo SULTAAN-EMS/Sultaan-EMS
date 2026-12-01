@@ -150,9 +150,19 @@
   }
 
   function finishNavigationWhenReady() {
-    var finish = function () { window.setTimeout(hideLoader, 0); };
-    if (document.readyState === 'complete') finish();
-    else window.addEventListener('load', finish, { once: true });
+    // Do not keep the whole admin page behind the overlay while a secondary
+    // image or non-critical asset is still loading. DOMContentLoaded means the
+    // server-rendered shell and blocking styles are ready for interaction.
+    var finish = function () {
+      window.requestAnimationFrame(function () {
+        window.setTimeout(hideLoader, 0);
+      });
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', finish, { once: true });
+    } else {
+      finish();
+    }
   }
 
   function shouldShowNavigationLoader(event, link) {
