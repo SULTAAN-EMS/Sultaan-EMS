@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="so">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xaqiijinta Kaadhka Ku-meel-gaadhka ah</title>
+  <style>
+    :root{--navy:#0b2552;--blue:#1b66d1;--gold:#dcae39;--ink:#15233f;--muted:#66758b;--line:#d7e0ec;--sky:#f3f7fc;--green:#087a59;--red:#b4232f}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;padding:24px;background:linear-gradient(145deg,#eaf2fb,#fff 52%,#eef5ff);font-family:Inter,Segoe UI,Arial,sans-serif;color:var(--ink)}
+    .shell{width:min(760px,100%);margin:auto;background:#fff;border:1px solid var(--line);border-top:6px solid var(--gold);border-radius:18px;overflow:hidden;box-shadow:0 24px 70px rgba(14,42,88,.14)}
+    .header{display:flex;align-items:center;gap:14px;padding:20px 24px;background:linear-gradient(110deg,var(--navy),#174b94);color:#fff}.logo{width:56px;height:56px;display:grid;place-items:center;flex:none;border:2px solid #fff;border-radius:12px;padding:5px;background:#fff;overflow:hidden}.logo img{width:100%;height:100%;object-fit:contain}.header h1{margin:0;font-size:1.05rem;letter-spacing:.4px}.header p{margin:4px 0 0;color:#d8e6ff;font-size:.76rem}
+    .content{padding:24px}.status{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;background:#e5f7ef;color:var(--green);font-weight:800;font-size:.8rem}.status.expired{background:#fff0f1;color:var(--red)}h2{margin:16px 0 5px;color:var(--navy);font-size:1.55rem} .intro{margin:0;color:var(--muted);line-height:1.5}
+    .identity{display:grid;grid-template-columns:92px 1fr;gap:16px;align-items:center;margin-top:22px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--sky)}.photo{width:92px;height:112px;border:1px solid #bfd0e5;border-radius:10px;background:#fff;display:grid;place-items:center;overflow:hidden;color:#8ba0b9}.photo img{width:100%;height:100%;object-fit:cover}.photo svg{width:34px;height:34px}.name{margin:0 0 5px;font-size:1.15rem}.id{margin:0;color:var(--blue);font-weight:800;letter-spacing:.5px}.details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}.detail{padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}.detail span{display:block;color:var(--muted);font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.35px}.detail b{display:block;margin-top:4px;font-size:.9rem}.notice{margin-top:18px;padding:13px 15px;border-left:4px solid var(--blue);border-radius:9px;background:#eef5ff;color:#294c7d;line-height:1.5;font-size:.82rem}.footer{padding:12px 24px;background:var(--navy);color:#d8e6ff;text-align:center;font-size:.7rem}@media(max-width:560px){body{padding:10px}.header,.content{padding:18px}.identity{grid-template-columns:1fr;text-align:center}.photo{margin:auto}.details{grid-template-columns:1fr}.header{align-items:flex-start}.header h1{font-size:.94rem}}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="header">
+      <div class="logo"><img src="{{ asset_url(logo_path) if logo_path else url_for('static', filename='images/taysiir-school-icon-512.png') }}" alt="Logo dugsiga"></div>
+      <div><h1>{{ school_display_name }}</h1><p>Xaqiijinta warqadda kaadhka ku-meel-gaadhka ah</p></div>
+    </header>
+    <section class="content">
+      {% if verified %}
+        <div class="status{% if expired %} expired{% endif %}"><span aria-hidden="true">{% if expired %}!</span>{% else %}✓</span>{% endif %} {% if expired %}Kaadhku wuu dhacay{% else %}Kaadhku waa la xaqiijiyey{% endif %}</div>
+        <h2>Kaadh Ku-meel-gaadh ah</h2>
+        <p class="intro">Warqaddan waxaa loo sameeyey beddelka kaadhka aqoonsiga ee ardayga lumay.</p>
+        <div class="identity">
+          <div class="photo">{% if student_photo_url %}<img src="{{ student_photo_url }}" alt="Sawirka {{ student.full_name }}">{% else %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>{% endif %}</div>
+          <div><h3 class="name">{{ student.full_name }}</h3><p class="id">{{ student.student_code }}</p></div>
+        </div>
+        <div class="details">
+          <div class="detail"><span>Fasalka / Heerka</span><b>{{ placement.get('class_name') or '-' }} / {{ placement.get('level_name') or '-' }}</b></div>
+          <div class="detail"><span>Gelinka</span><b>{{ placement.get('school_shift') or '-' }}</b></div>
+          <div class="detail"><span>Lambarka warqadda</span><b>{{ temporary_number or '-' }}</b></div>
+          <div class="detail"><span>Ansax ilaa</span><b>{{ valid_until }}</b></div>
+          {% if exam %}<div class="detail"><span>Imtixaan / adeeg</span><b>{{ exam.name }}</b></div>{% endif %}
+          <div class="detail"><span>Taariikhda bixinta</span><b>{{ issue_date }}</b></div>
+        </div>
+        <div class="notice">Xaqiijintani waxay ku salaysan tahay xogta saxeexan ee QR-ka. Warqaddu waa ku-meel-gaadh, waxaana ansaxnimadeeda dhammeystiraya shaabadda iyo saxiixa maamulka.</div>
+      {% else %}
+        <div class="status expired">Xaqiijintu ma shaqaynayso</div><h2>QR code aan sax ahayn</h2><p class="intro">QR-kan waa dhacay ama xogtiisa lama xaqiijin karo. Fadlan la xiriir maamulka dugsiga.</p>
+      {% endif %}
+    </section>
+    <footer class="footer">{{ school_display_name }} · SULTAAN EMS</footer>
+  </main>
+</body>
+</html>

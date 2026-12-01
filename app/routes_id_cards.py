@@ -3,7 +3,7 @@ import calendar
 import json
 import re
 import threading
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from io import BytesIO
 from tempfile import NamedTemporaryFile
 from pathlib import Path
@@ -22,10 +22,14 @@ from .models import AcademicClass, AcademicLevel, AcademicSection, AcademicYear,
 from .permissions import enforce_endpoint_permission
 from .enrollment_service import EnrollmentValidationError, resolve_student_placements, student_enrollment_legacy_scope_query, student_enrollment_scope_query
 from .services import get_settings
-from .verification import id_card_qr_payload
+from .verification import id_card_qr_payload, temporary_card_qr_payload
 
 id_cards_bp = Blueprint("admin_id_cards", __name__)
 SCHOOL_TIMEZONE = ZoneInfo("Africa/Mogadishu")
+_ENGLISH_MONTHS = (
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+)
 _ID_CARD_SCHEMA_LOCK = threading.Lock()
 _ID_CARD_SCHEMA_READY = False
 
@@ -89,6 +93,11 @@ def school_today():
 
 def school_now():
     return datetime.now(SCHOOL_TIMEZONE)
+
+
+def format_temporary_card_date(value):
+    parsed = value if isinstance(value, date) else date.fromisoformat(str(value)[:10])
+    return f"{_ENGLISH_MONTHS[parsed.month - 1]} {parsed.day:02d}, {parsed.year}"
 
 
 def parse_school_datetime(value):
@@ -470,6 +479,7 @@ def appointment_letter(student_id):
         for row in statement.get("invoices", [])
         if getattr(row.get("invoice"), "invoice_number", None)
     )
+
     receipt_numbers = ", ".join(
         str(payment.receipt_number)
         for payment in statement.get("payments", [])
@@ -517,6 +527,117 @@ def appointment_letter(student_id):
     )
 
 
+@id_cards_bp.route("/temporary-card/<int:student_id>", methods=["GET"])
+def temporary_card(student_id):
+    """Render the printable temporary replacement card for a lost ID card."""
+    student = db.session.get(Student, student_id) or abort(404)
+    school = getattr(g, "active_school", None)
+    school_id = getattr(school, "id", None)
+    student_school_id = getattr(student, "school_id", None)
+    if school_id and student_school_id and student_school_id != school_id:
+        abort(404)
+
+    year_id = int_or_none(request.args.get("year_id")) or student.academic_year_id
+    academic_year = db.session.get(AcademicYear, year_id) if year_id else None
+    if not academic_year:
+        academic_year = AcademicYear.query.filter_by(is_current=True).first()
+    if not academic_year:
+        abort(404)
+    academic_year_school_id = getattr(academic_year, "school_id", None)
+    if school_id and academic_year_school_id and academic_year_school_id != school_id:
+        abort(404)
+
+    exam_id = int_or_none(request.args.get("exam_id"))
+    selected_exam = db.session.get(Exam, exam_id) if exam_id else None
+    if selected_exam and (
+        not selected_exam.is_active
+        or selected_exam.academic_year_id != academic_year.id
+        or (
+            school_id
+            and getattr(selected_exam, "school_id", None) not in (None, school_id)
+        )
+    ):
+        selected_exam = None
+
+    placement = resolve_student_placements([(student, academic_year.id)]).get(
+        (student.id, academic_year.id), {}
+    )
+    class_level_label = " / ".join(
+        value for value in (placement.get("class_name"), placement.get("level_name")) if value
+    ) or student.level or student.section or "-"
+    class_shift = getattr(
+        getattr(placement.get("enrollment"), "academic_year_class", None),
+        "school_shift",
+        "",
+    )
+    shift_label = {
+        "morning": "Subax / Gelin Hore",
+        "afternoon": "Galab / Gelin Dambe",
+    }.get(class_shift, "Aan la cayimin")
+    issue_date = request.args.get("issue_date") or school_today().isoformat()
+    try:
+        issue_date = date.fromisoformat(issue_date).isoformat()
+    except (TypeError, ValueError):
+        issue_date = school_today().isoformat()
+    issue_at_value = request.args.get("issue_at")
+    try:
+        issue_at = datetime.fromisoformat(issue_at_value) if issue_at_value else school_now()
+    except (TypeError, ValueError):
+        issue_at = school_now()
+    if issue_at.tzinfo is None:
+        issue_at = issue_at.replace(tzinfo=SCHOOL_TIMEZONE)
+    else:
+        issue_at = issue_at.astimezone(SCHOOL_TIMEZONE)
+    valid_until = request.args.get("valid_until") or (
+        school_today() + timedelta(days=14)
+    ).isoformat()
+    try:
+        valid_until = date.fromisoformat(valid_until).isoformat()
+    except (TypeError, ValueError):
+        valid_until = (school_today() + timedelta(days=14)).isoformat()
+    issue_date_label = (
+        f"{format_temporary_card_date(issue_at.date())} · {issue_at.strftime('%I:%M:%S %p')}"
+    )
+    valid_until_label = format_temporary_card_date(valid_until)
+    settings = get_settings()
+    school_display_name = (
+        settings.get("school_name_so")
+        or settings.get("school_name")
+        or getattr(school, "name", None)
+        or "DUGSIYADA CAALAMIGA AH EE TAYSIIR (TIS)"
+    )
+    logo_path = settings.get("logo_path") or settings.get("admin_logo_path")
+    temporary_number = (
+        request.args.get("number")
+        or f"TMP-{student.student_code or student.id}-{issue_date.replace('-', '')}"
+    )
+    temporary_qr = temporary_card_qr_payload(
+        student=student,
+        academic_year_id=academic_year.id,
+        exam_id=selected_exam.id if selected_exam else None,
+        temporary_number=temporary_number,
+        issue_date=issue_date,
+        valid_until=valid_until,
+    )
+    return render_template(
+        "admin/id_card_temporary.html",
+        school=school,
+        settings=settings,
+        student=student,
+        academic_year=academic_year,
+        selected_exam=selected_exam,
+        placement=placement,
+        class_level_label=class_level_label,
+        shift_label=shift_label,
+        issue_date=issue_date,
+        issue_date_label=issue_date_label,
+        valid_until=valid_until,
+        valid_until_label=valid_until_label,
+        temporary_number=temporary_number,
+        temporary_qr=temporary_qr,
+        school_display_name=school_display_name,
+        logo_path=logo_path,
+    )
 @id_cards_bp.route("/generate/<int:student_id>", methods=["POST"])
 def generate(student_id):
     student = db.session.get(Student, student_id) or abort(404)

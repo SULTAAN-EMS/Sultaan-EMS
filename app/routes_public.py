@@ -28,7 +28,7 @@ from .enrollment_service import (
     get_enrollment_for_student_year,
     resolve_student_academic_context,
 )
-from .verification import verification_payload
+from .verification import decode_temporary_card_qr, verification_payload
 from .import_wizard import normalize_student_phone
 from .student_identity import find_student_by_code
 from .student_portal_access import (
@@ -1766,6 +1766,57 @@ def verify_report(token):
         result=payload,
         verification=record,
         student_photo_url=_protected_student_photo_url(record.student, context="report", access_token=token),
+    )
+
+
+@public_bp.route("/temporary-card/verify/<token>")
+def verify_temporary_card(token):
+    """Show the public verification page for a signed temporary-card QR."""
+    payload = decode_temporary_card_qr(token)
+    settings = get_settings()
+    if not payload:
+        return render_template(
+            "temporary_card_verify.html",
+            settings=settings,
+            verified=False,
+            school_display_name=settings.get("school_name_so") or settings.get("school_name") or "TAYSIIR INTERNATIONAL SCHOOL",
+        ), 404
+
+    student = db.session.get(Student, payload.get("student_id"))
+    academic_year = db.session.get(AcademicYear, payload.get("academic_year_id"))
+    if not student or not academic_year:
+        return render_template(
+            "temporary_card_verify.html",
+            settings=settings,
+            verified=False,
+            school_display_name=settings.get("school_name_so") or settings.get("school_name") or "TAYSIIR INTERNATIONAL SCHOOL",
+        ), 404
+
+    valid_until = str(payload.get("valid_until") or "")
+    expired = False
+    try:
+        expired = date.today() > date.fromisoformat(valid_until)
+    except ValueError:
+        expired = True
+
+    placement = resolve_student_academic_context(student, academic_year.id) or {}
+    exam = db.session.get(Exam, payload.get("exam_id")) if payload.get("exam_id") else None
+    logo_path = settings.get("logo_path") or settings.get("admin_logo_path")
+    return render_template(
+        "temporary_card_verify.html",
+        settings=settings,
+        verified=True,
+        expired=expired,
+        student=student,
+        academic_year=academic_year,
+        exam=exam,
+        placement=placement,
+        issue_date=payload.get("issue_date"),
+        valid_until=valid_until,
+        temporary_number=payload.get("temporary_number"),
+        school_display_name=settings.get("school_name_so") or settings.get("school_name") or "TAYSIIR INTERNATIONAL SCHOOL",
+        logo_path=logo_path,
+        student_photo_url=_protected_student_photo_url(student, context="scan"),
     )
 
 

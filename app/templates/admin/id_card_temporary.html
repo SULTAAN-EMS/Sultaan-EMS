@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="so">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/all.min.css') }}">
+<title>Warqad Ku-meel-gaadh ah – Kaadh Lumay</title>
+<style>
+:root{--navy:#0b2a72;--blue:#1d4ed8;--sky:#e8f0ff;--ink:#0f1b3d;--muted:#64708f;--line:#c9d3ec;--red:#d62839;--gold:#c8962b;font-family:"Segoe UI","Noto Sans",system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:#e9eef9;color:var(--ink);padding:20px}
+.toolbar{max-width:794px;margin:0 auto 16px;display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.toolbar p{margin:0;font-size:.85rem;color:var(--muted)}
+.btn{border:0;cursor:pointer;font:inherit;font-weight:700;color:#fff;background:linear-gradient(135deg,var(--navy),var(--blue));padding:11px 20px;border-radius:11px;display:inline-flex;gap:8px;align-items:center;box-shadow:0 8px 18px -8px rgba(29,78,216,.7);transition:transform .15s}
+.btn:hover{transform:translateY(-2px)}
+.btn svg{width:18px;height:18px}
+.sheet{width:794px;max-width:100%;margin:auto;background:#fff;border-radius:14px;box-shadow:0 20px 50px -25px rgba(11,42,114,.5);padding:26px;animation:up .6s both}
+@keyframes up{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.card{position:relative;border:2px solid var(--navy);border-radius:16px;overflow:hidden;background:#fff}
+.card::before{content:"KU MEEL GAADH";position:absolute;inset:0;display:grid;place-items:center;font-size:92px;font-weight:900;letter-spacing:6px;color:rgba(11,42,114,.045);transform:rotate(-24deg);pointer-events:none;white-space:nowrap}
+.head{background:linear-gradient(120deg,var(--navy),var(--blue));color:#fff;padding:16px 22px;display:flex;align-items:center;gap:16px}
+.logo{width:58px;height:58px;border-radius:50%;background:#fff;display:grid;place-items:center;flex:none;border:3px solid var(--gold);overflow:hidden;padding:5px}
+.logo img{width:100%;height:100%;object-fit:contain;display:block}
+.head h1{margin:0;font-size:1.05rem;letter-spacing:.5px}.head p{margin:3px 0 0;font-size:.78rem;opacity:.85}
+.ribbon{margin-inline-start:auto;text-align:center;background:var(--gold);color:#3a2a00;font-weight:800;font-size:.72rem;padding:6px 12px;border-radius:8px;line-height:1.3}.ribbon b{display:block;font-size:.95rem}
+.title{text-align:center;padding:14px 20px 6px}.title h2{margin:0;font-size:1.35rem;color:var(--navy);letter-spacing:.5px}.title span{display:inline-block;margin-top:6px;padding:3px 14px;border-radius:99px;background:#fff1f3;color:var(--red);font-size:.78rem;font-weight:700}
+.body{display:grid;grid-template-columns:1fr 150px;gap:20px;padding:12px 22px 18px;position:relative}.fields{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px;align-content:start}.f.full{grid-column:1/-1}.f{display:flex;flex-direction:column;gap:3px}.f label{display:flex;align-items:center;gap:6px;font-size:.7rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}.f label .field-icon{width:14px;flex:none;text-align:center;color:var(--blue);font-size:.78rem}.f input,.f select{font:inherit;font-weight:700;color:var(--ink);border:0;border-bottom:1.5px dashed var(--line);padding:5px 2px;background:transparent;border-radius:0;width:100%}.f input:focus,.f select:focus{outline:none;border-bottom:1.5px solid var(--blue);background:var(--sky)}.f select{appearance:none}
+.side{display:flex;flex-direction:column;align-items:center;gap:12px}.photo{width:130px;height:156px;border:2px dashed var(--line);border-radius:10px;display:grid;place-items:center;text-align:center;font-size:.7rem;color:var(--muted);background:var(--sky);overflow:hidden}.photo img{width:100%;height:100%;object-fit:cover;display:block}.photo svg{width:38px;height:38px;opacity:.5;display:block;margin:0 auto 4px}
+.qr{width:92px;height:92px;border:1px solid var(--line);border-radius:8px;padding:6px;display:grid;place-items:center;background:#fff}.qr img{display:block;width:100%;height:100%;object-fit:contain;image-rendering:auto}.serial{text-align:center;font-size:.68rem;color:var(--muted)}.serial b{display:block;font-size:.9rem;color:var(--red);letter-spacing:1px}
+.notes{margin:0 22px 14px;padding:12px 16px;background:var(--sky);border-inline-start:4px solid var(--blue);border-radius:10px;font-size:.78rem;line-height:1.55}.notes h3{margin:0 0 4px;font-size:.8rem;color:var(--navy)}.notes ol{margin:0;padding-inline-start:18px}
+.sign{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;padding:6px 22px 18px;text-align:center}.sign div{border-top:1.5px solid var(--ink);padding-top:5px;font-size:.72rem;font-weight:600;color:var(--muted);min-height:54px;display:flex;align-items:flex-end;justify-content:center}.stamp{border:2px dashed var(--line)!important;border-radius:50%!important;width:84px;height:84px;margin:auto;align-items:center!important;justify-content:center!important;border-top:2px dashed var(--line)}
+.foot{background:var(--navy);color:#cfe0ff;font-size:.68rem;text-align:center;padding:6px}.cut{display:flex;align-items:center;gap:10px;margin:18px 0;color:var(--muted);font-size:.72rem}.cut::before,.cut::after{content:"";flex:1;border-top:2px dashed var(--line)}
+.stub{border:1.5px solid var(--line);border-radius:12px;padding:12px 18px;display:grid;grid-template-columns:auto 1fr auto;gap:18px;align-items:center;font-size:.82rem}.stub h4{margin:0;color:var(--navy);font-size:.9rem}.stub .row{display:flex;gap:14px;flex-wrap:wrap}.stub .row span{color:var(--muted)}.stub .row b{color:var(--ink)}.stub .sg{width:130px;border-top:1.5px solid var(--ink);text-align:center;font-size:.68rem;color:var(--muted);padding-top:4px;margin-top:26px}
+@media (max-width:640px){body{padding:10px}.body{grid-template-columns:1fr}.side{flex-direction:row;justify-content:center}.sign{grid-template-columns:1fr}.stub{grid-template-columns:1fr}.head{flex-wrap:wrap}.ribbon{margin:0}.sheet{padding:12px}.fields{gap:11px 12px}.title h2{font-size:1.1rem}}
+@media print{@page{size:A4;margin:10mm}body{background:#fff;padding:0}.toolbar{display:none}.sheet{box-shadow:none;padding:0;border-radius:0;width:100%;animation:none}.f input,.f select{border-bottom:1px solid #999;background:none!important}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<div class="toolbar"><p>Warqad ku-meel-gaadh ah oo loogu beddelayo kaadhka aqoonsiga ee lumay.</p><button class="btn" type="button" onclick="window.print()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7"/></svg>Daabac</button></div>
+<main class="sheet">
+  <div class="card">
+    <div class="head">
+      <div class="logo"><img src="{{ asset_url(logo_path) if logo_path else url_for('static', filename='images/taysiir-school-icon-512.png') }}" alt="{{ school_display_name }} logo" decoding="async"></div>
+      <div><h1>{{ school_display_name }}</h1><p>Taysiir International Schools · XAFIISKA IMTIXAANNADA DUGSIGA</p></div>
+      <div class="ribbon">Sannad-dugsiyeedka<b>{{ academic_year.name }}</b></div>
+    </div>
+    <div class="title"><h2>WARQAD KU-MEEL-GAADH AH</h2><span>Beddelka kaadhka aqoonsiga ee lumay</span></div>
+    <div class="body">
+      <div class="fields">
+        <div class="f full"><label><i class="fa-solid fa-user field-icon" aria-hidden="true"></i>Magaca oo dhan ee ardayga</label><input type="text" value="{{ student.full_name }}"></div>
+        <div class="f"><label><i class="fa-solid fa-id-card field-icon" aria-hidden="true"></i>Lambarka ardayga (ID)</label><input type="text" value="{{ student.student_code or '-' }}"></div>
+        <div class="f"><label><i class="fa-solid fa-graduation-cap field-icon" aria-hidden="true"></i>Fasalka</label><input type="text" value="{{ placement.get('class_name') or '-' }}"></div>
+        <div class="f"><label><i class="fa-solid fa-layer-group field-icon" aria-hidden="true"></i>Heerka</label><input type="text" value="{{ placement.get('level_name') or student.level or '-' }}"></div>
+        <div class="f"><label><i class="fa-solid fa-clock field-icon" aria-hidden="true"></i>Gelinka</label><input type="text" value="{{ shift_label }}"></div>
+        <div class="f"><label><i class="fa-solid fa-calendar-days field-icon" aria-hidden="true"></i>Taariikhda bixinta</label><input type="text" id="d1" value="{{ issue_date_label }}" readonly></div>
+        <div class="f"><label><i class="fa-solid fa-calendar-check field-icon" aria-hidden="true"></i>Ansax ilaa</label><input type="text" id="d2" value="{{ valid_until_label }}" readonly></div>
+        <div class="f full"><label for="reason"><i class="fa-solid fa-triangle-exclamation field-icon" aria-hidden="true"></i>Sababta</label><input id="reason" name="reason" type="text" list="reason-options" value="Kaadhka waa lumay" autocomplete="off" spellcheck="false" aria-label="Sababta kaadhka ku-meel-gaadhka ah"></div>
+        <datalist id="reason-options"><option value="Kaadhka waa lumay"></option><option value="Kaadhka waa xumaaday"></option><option value="Kaadhka lama helin"></option></datalist>
+        <div class="f full"><label><i class="fa-solid fa-file-lines field-icon" aria-hidden="true"></i>Imtixaanka / adeegga la oggolaaday</label><input type="text" value="{{ selected_exam.name if selected_exam else 'Kaadh ku-meel-gaadh' }}"></div>
+      </div>
+      <div class="side">
+        <div class="photo">{% if student.photo_path %}<img src="{{ asset_url(student.photo_path) }}" alt="Sawirka {{ student.full_name }}" decoding="async">{% else %}<div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Meesha sawirka<br>(3×4 cm)</div>{% endif %}</div>
+        <a class="qr" href="{{ temporary_qr.url }}" target="_blank" rel="noopener" aria-label="Fur xaqiijinta kaadhka ku-meel-gaadhka ah"><img src="{{ temporary_qr.qr_code }}" alt="QR xaqiijinta kaadhka ku-meel-gaadhka ah"></a>
+        <div class="serial">Lambarka warqadda<b id="serial">{{ temporary_number }}</b></div>
+      </div>
+    </div>
+    <div class="notes"><h3>Xeerarka warqaddan</h3><ol><li>Warqaddan waa <b>ku-meel-gaadh</b>; waxaa la isticmaalayaa ilaa kaadh cusub laga helayo.</li><li>Waa in la tusaa mas'uulka/ilaaliyaha, marka la gelayo fasal imtixaanka.</li><li>Waxay ansax tahay oo keliya marka ay leedahay <b>shaabadda iyo saxeexa</b> xafiiska imtixaannada.</li><li>Warqaddan ma beddelayso kaadhka rasmiga ah; kaadhka cusub ayaa lagu beddeli doonaa.</li></ol></div>
+    <div class="sign"><div>Saxiixa ardayga / waalidka</div><div class="stamp">Shaabadda</div><div>Saxiixa maamulka</div></div>
+    <div class="foot">© SULTAAN EMS · {{ academic_year.name }} · Lambarka: {{ temporary_number }}</div>
+  </div>
+  <div class="cut">✂ Halkan ka jar – koobiga maamulka</div>
+  <div class="stub"><h4>Koobiga<br>Maamulka</h4><div class="row"><div><span>Lambarka:</span> <b>{{ temporary_number }}</b></div><div><span>Ardayga:</span> <b>{{ student.full_name }}</b></div><div><span>ID:</span> <b>{{ student.student_code or '-' }}</b></div><div><span>Fasalka:</span> <b>{{ placement.get('class_name') or '-' }}</b></div><div><span>Taariikhda:</span> <b>{{ issue_date }}</b></div></div><div class="sg">Saxiixa qaataha</div></div>
+</main>
+</body>
+</html>
