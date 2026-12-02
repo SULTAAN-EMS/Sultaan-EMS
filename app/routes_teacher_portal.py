@@ -13,6 +13,7 @@ from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from sqlalchemy import or_
 from sqlalchemy.orm import joinedload, selectinload
 
 from . import db
@@ -74,6 +75,8 @@ from .teacher_services import (
 from .services import load_grade_scale_cache, resolve_subject_max_score
 from .routes_advanced_results import students_for_scope_query, _year_scope_ids_from_legacy
 from .exam_attendance_guard import attendance_score_block_message, exam_attendance_for_students
+from .teacher_notifications import TeacherAnnouncement, TeacherAnnouncementRead, TeacherAnnouncementTarget
+from .tenant_context import current_school_id
 
 teacher_portal_bp = Blueprint("teacher_portal", __name__)
 
@@ -532,6 +535,115 @@ def dashboard():
     if teacher_requires_password_change():
         return redirect(url_for("teacher_portal.change_password"))
     return redirect(url_for("teacher_portal.result_entry", **request.args))
+
+
+def _teacher_notification_school_id(teacher):
+    return getattr(teacher, "school_id", None) or current_school_id()
+
+
+def _teacher_can_receive_announcement(announcement, teacher_id):
+    if not announcement or announcement.audience == "all":
+        return announcement is not None
+    return db.session.query(TeacherAnnouncementTarget.id).filter(
+        TeacherAnnouncementTarget.announcement_id == announcement.id,
+        TeacherAnnouncementTarget.teacher_id == teacher_id,
+    ).first() is not None
+
+
+def _teacher_visible_announcements(teacher):
+    school_id = _teacher_notification_school_id(teacher)
+    if not school_id:
+        return []
+    now = datetime.utcnow()
+    announcements = TeacherAnnouncement.query.filter(
+        TeacherAnnouncement.school_id == school_id,
+        TeacherAnnouncement.is_active.is_(True),
+        or_(TeacherAnnouncement.starts_at.is_(None), TeacherAnnouncement.starts_at <= now),
+        or_(TeacherAnnouncement.expires_at.is_(None), TeacherAnnouncement.expires_at > now),
+    ).order_by(TeacherAnnouncement.created_at.desc()).limit(25).all()
+    if not announcements:
+        return []
+    announcement_ids = [item.id for item in announcements]
+    targeted_ids = {
+        row[0]
+        for row in db.session.query(TeacherAnnouncementTarget.announcement_id)
+        .filter(
+            TeacherAnnouncementTarget.teacher_id == teacher.id,
+            TeacherAnnouncementTarget.announcement_id.in_(announcement_ids),
+        )
+        .all()
+    }
+    reads = {
+        row.announcement_id: row
+        for row in TeacherAnnouncementRead.query.filter(
+            TeacherAnnouncementRead.teacher_id == teacher.id,
+            TeacherAnnouncementRead.announcement_id.in_(announcement_ids),
+        ).all()
+    }
+    visible = []
+    for item in announcements:
+        if item.audience == "selected" and item.id not in targeted_ids:
+            continue
+        read = reads.get(item.id)
+        if read and (read.dismissed_at or read.read_at):
+            continue
+        visible.append({
+            "id": item.id,
+            "title": item.title,
+            "message": item.message,
+            "show_popup": bool(item.show_popup),
+            "send_device": bool(item.send_device),
+            "created_at": (item.created_at or now).replace(tzinfo=ZoneInfo("UTC")).isoformat(),
+        })
+    return visible
+
+
+@teacher_portal_bp.get("/notifications/feed")
+@teacher_login_required
+def teacher_notifications_feed():
+    teacher = get_current_teacher()
+    response = jsonify({"announcements": _teacher_visible_announcements(teacher)})
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+    return response
+
+
+def _record_teacher_notification_read(announcement_id, *, dismissed=False):
+    teacher = get_current_teacher()
+    school_id = _teacher_notification_school_id(teacher)
+    announcement = TeacherAnnouncement.query.filter(
+        TeacherAnnouncement.id == announcement_id,
+        TeacherAnnouncement.school_id == school_id,
+    ).first_or_404()
+    if not _teacher_can_receive_announcement(announcement, teacher.id):
+        abort(404)
+    record = TeacherAnnouncementRead.query.filter_by(
+        announcement_id=announcement.id,
+        teacher_id=teacher.id,
+    ).first()
+    if not record:
+        record = TeacherAnnouncementRead(
+            announcement_id=announcement.id,
+            teacher_id=teacher.id,
+        )
+        db.session.add(record)
+    now = datetime.utcnow()
+    record.read_at = record.read_at or now
+    if dismissed:
+        record.dismissed_at = now
+    db.session.commit()
+    return jsonify({"ok": True})
+
+
+@teacher_portal_bp.post("/notifications/<int:announcement_id>/read")
+@teacher_login_required
+def mark_teacher_notification_read(announcement_id):
+    return _record_teacher_notification_read(announcement_id)
+
+
+@teacher_portal_bp.post("/notifications/<int:announcement_id>/dismiss")
+@teacher_login_required
+def dismiss_teacher_notification(announcement_id):
+    return _record_teacher_notification_read(announcement_id, dismissed=True)
 
 
 @teacher_portal_bp.route("/result-entry")

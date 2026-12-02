@@ -1,0 +1,61 @@
+{% extends "admin/base.html" %}
+{% block body_class %}{{ super() }} teacher-notifications-body{% endblock %}
+{% block title %}Ogeysiisyada Macallimiinta{% endblock %}
+{% block page_title %}Ogeysiisyada Macallimiinta{% endblock %}
+{% block admin_content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-notifications.css', v='teacher-notifications-20261202-5') }}">
+<main class="teacher-notifications-page">
+  <header class="tn-hero">
+    <div class="tn-hero-copy">
+      <span class="tn-eyebrow"><i class="fa-solid fa-bell" aria-hidden="true"></i> WAAXDA MACALLIMIINTA</span>
+      <h1>Ogeysiisyada macallimiinta</h1>
+    </div>
+    <a class="tn-back" href="{{ url_for('admin_teachers.result_entry_setup') }}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Ku noqo xilsaarista</a>
+  </header>
+
+  <section class="tn-stats" aria-label="Soo koobidda ogeysiisyada">
+    <article class="tn-stat tn-stat--active"><span class="tn-stat-icon"><i class="fa-solid fa-bell" aria-hidden="true"></i></span><div><small>Ogeysiisyo firfircoon</small><strong>{{ active_count }}</strong></div></article>
+    <article class="tn-stat tn-stat--total"><span class="tn-stat-icon"><i class="fa-solid fa-layer-group" aria-hidden="true"></i></span><div><small>Wadarta kaydsan</small><strong>{{ total_count }}</strong></div></article>
+    <article class="tn-stat tn-stat--teachers"><span class="tn-stat-icon"><i class="fa-solid fa-chalkboard-user" aria-hidden="true"></i></span><div><small>Macallimiin firfircoon</small><strong>{{ teachers|length }}</strong></div></article>
+  </section>
+
+  <section class="tn-panel tn-compose" aria-labelledby="tn-compose-title">
+    <div class="tn-panel-heading"><span class="tn-panel-icon tn-panel-icon--compose"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></span><div><h2 id="tn-compose-title">Samee ogeysiis cusub</h2></div></div>
+    <form method="post" class="tn-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="tn-field tn-field--wide"><span>Ciwaanka fariinta</span><input name="title" maxlength="180" required placeholder="Tusaale: Jadwalka gudbinta natiijooyinka"></label>
+      <label class="tn-field tn-field--wide"><span>Fariinta ogeysiiska</span><textarea name="message" maxlength="5000" rows="5" required placeholder="Qor fariinta aad rabto in macallimiintu helaan..."></textarea></label>
+      <fieldset class="tn-audience"><legend>Cidda loo dirayo</legend><label class="tn-choice"><input type="radio" name="audience" value="all" checked><span><i class="fa-solid fa-users" aria-hidden="true"></i><b>Dhammaan macallimiinta</b></span></label><label class="tn-choice"><input type="radio" name="audience" value="selected"><span><i class="fa-solid fa-user-check" aria-hidden="true"></i><b>Macallimiin gaar ah</b></span></label></fieldset>
+      <div class="tn-targets" id="tn-targets" hidden><div class="tn-targets-heading"><strong>Xulo macallimiinta</strong><button type="button" id="tn-select-all">Dhammaan xulo</button></div><div class="tn-target-grid">{% for teacher in teachers %}<label class="tn-target"><input type="checkbox" name="teacher_ids" value="{{ teacher.id }}"><span><b>{{ teacher.full_name }}</b><small>{{ teacher.teacher_code }}</small></span></label>{% endfor %}</div></div>
+      <div class="tn-schedule"><label class="tn-field"><span>Bilowga <small>(ikhtiyaari)</small></span><input type="datetime-local" name="starts_at"></label><label class="tn-field"><span>Dhammaadka <small>(ikhtiyaari)</small></span><input type="datetime-local" name="expires_at"></label></div>
+      <div class="tn-options"><label class="tn-toggle"><input type="checkbox" name="show_popup" checked><span class="tn-toggle-ui"></span><span><b>Popup center-ka</b></span></label><label class="tn-toggle"><input type="checkbox" name="send_device" checked><span class="tn-toggle-ui"></span><span><b>Device notification</b></span></label><label class="tn-toggle"><input type="checkbox" name="is_active" checked><span class="tn-toggle-ui"></span><span><b>Hadda shid</b></span></label></div>
+      <div class="tn-form-actions"><button class="tn-primary" type="submit"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Dir ogeysiiska</button></div>
+    </form>
+  </section>
+
+  <section class="tn-panel" aria-labelledby="tn-list-title">
+    <div class="tn-panel-heading tn-panel-heading--list"><span class="tn-panel-icon tn-panel-icon--list"><i class="fa-solid fa-inbox" aria-hidden="true"></i></span><div><h2 id="tn-list-title">Ogeysiisyadii la kaydiyey</h2></div></div>
+    <div class="tn-list">
+      {% for item in announcements %}
+      <article class="tn-announcement {{ 'is-on' if item.is_active else 'is-off' }}">
+        <div class="tn-announcement-status"><span class="tn-status-dot"></span><span>{{ 'Shidan' if item.is_active else 'Daman' }}</span></div>
+        <div class="tn-announcement-content"><h3>{{ item.title }}</h3><p>{{ item.message }}</p><div class="tn-announcement-meta"><span><i class="fa-solid fa-users" aria-hidden="true"></i> {{ 'Dhammaan macallimiinta' if item.audience == 'all' else (target_counts.get(item.id, 0) ~ ' macallin') }}</span>{% if item.show_popup %}<span><i class="fa-solid fa-window-maximize" aria-hidden="true"></i> Popup</span>{% endif %}{% if item.send_device %}<span><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i> Device</span>{% endif %}<span><i class="fa-regular fa-clock" aria-hidden="true"></i> {{ announcement_time_labels[item.id] }}</span></div></div>
+        <form method="post" action="{{ url_for('admin_teachers.toggle_teacher_notification', announcement_id=item.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="tn-toggle-action {{ 'is-off' if item.is_active else 'is-on' }}" type="submit"><i class="fa-solid {{ 'fa-pause' if item.is_active else 'fa-play' }}" aria-hidden="true"></i> {{ 'Dami' if item.is_active else 'Shid' }}</button></form>
+      </article>
+      {% else %}<div class="tn-empty"><i class="fa-regular fa-bell-slash" aria-hidden="true"></i><strong>Weli ogeysiis lama sameyn</strong><span>Fariinta ugu horreysa waxaad ka samayn kartaa foomka kore.</span></div>{% endfor %}
+    </div>
+  </section>
+</main>
+<script>
+  (() => {
+    const targets = document.getElementById('tn-targets');
+    const radios = [...document.querySelectorAll('input[name="audience"]')];
+    const sync = () => { targets.hidden = document.querySelector('input[name="audience"]:checked')?.value !== 'selected'; };
+    radios.forEach((radio) => radio.addEventListener('change', sync));
+    document.getElementById('tn-select-all')?.addEventListener('click', () => {
+      document.querySelectorAll('input[name="teacher_ids"]').forEach((input) => { input.checked = true; });
+    });
+    sync();
+  })();
+</script>
+{% endblock %}

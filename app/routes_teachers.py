@@ -38,6 +38,8 @@ from .academic_hierarchy import is_year_subject_available_for_class
 from .services import resolve_subject_max_score
 from .teacher_result_history import record_teacher_result_event
 from .exam_attendance_guard import exam_attendance_for_students
+from .teacher_notifications import TeacherAnnouncement, TeacherAnnouncementRead, TeacherAnnouncementTarget
+from .tenant_context import current_school_id
 
 teachers_bp = Blueprint("admin_teachers", __name__)
 
@@ -382,6 +384,157 @@ def _teacher_profile_scopes(teacher):
 @login_required
 def require_login():
     enforce_endpoint_permission()
+
+
+def _parse_teacher_announcement_datetime(raw_value):
+    """Convert the admin's local datetime input to the app's UTC-naive format."""
+    raw_value = (raw_value or "").strip()
+    if not raw_value:
+        return None
+    try:
+        value = datetime.fromisoformat(raw_value)
+    except ValueError:
+        return False
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=ZoneInfo("Africa/Mogadishu"))
+    return value.astimezone(ZoneInfo("UTC")).replace(tzinfo=None)
+
+
+def _teacher_announcement_scope_filter(query, school_id):
+    return query.filter(TeacherAnnouncement.school_id == school_id)
+
+
+@teachers_bp.route("/notifications", methods=["GET", "POST"])
+def teacher_notifications():
+    """Manage school-scoped announcements delivered to the teacher portal."""
+    school_id = current_school_id()
+    if not school_id:
+        abort(403, description="Akoonka maamulka kuma xirna dugsi firfircoon.")
+
+    if request.method == "POST":
+        title = request.form.get("title", "").strip()[:180]
+        message = request.form.get("message", "").strip()[:5000]
+        audience = request.form.get("audience", "all").strip().lower()
+        selected_ids = {
+            int(value)
+            for value in request.form.getlist("teacher_ids")
+            if str(value).isdigit()
+        }
+        starts_at = _parse_teacher_announcement_datetime(request.form.get("starts_at"))
+        expires_at = _parse_teacher_announcement_datetime(request.form.get("expires_at"))
+        if not title or not message:
+            flash("Geli cinwaanka iyo fariinta ogeysiiska.", "danger")
+            return redirect(url_for("admin_teachers.teacher_notifications"))
+        if audience not in {"all", "selected"}:
+            flash("Doorashada cidda ogeysiiska loo dirayo ma saxna.", "danger")
+            return redirect(url_for("admin_teachers.teacher_notifications"))
+        if starts_at is False or expires_at is False:
+            flash("Taariikhda bilowga ama dhammaadka ma saxna.", "danger")
+            return redirect(url_for("admin_teachers.teacher_notifications"))
+        if starts_at and expires_at and expires_at <= starts_at:
+            flash("Waqtiga dhammaadku waa inuu ka dambeeyaa waqtiga bilowga.", "danger")
+            return redirect(url_for("admin_teachers.teacher_notifications"))
+
+        active_teachers = Teacher.query.filter(
+            Teacher.school_id == school_id,
+            Teacher.is_active.is_(True),
+            Teacher.employment_status == "Active",
+        ).all()
+        active_by_id = {teacher.id: teacher for teacher in active_teachers}
+        if audience == "selected":
+            selected_ids &= set(active_by_id)
+            if not selected_ids:
+                flash("Xulo ugu yaraan hal macallin marka ogeysiisku gaar yahay.", "danger")
+                return redirect(url_for("admin_teachers.teacher_notifications"))
+        else:
+            selected_ids = set()
+
+        announcement = TeacherAnnouncement(
+            school_id=school_id,
+            created_by_id=current_user.id,
+            title=title,
+            message=message,
+            audience=audience,
+            show_popup=request.form.get("show_popup") == "on",
+            send_device=request.form.get("send_device") == "on",
+            is_active=request.form.get("is_active") == "on",
+            starts_at=starts_at,
+            expires_at=expires_at,
+            published_at=datetime.utcnow() if request.form.get("is_active") == "on" else None,
+        )
+        db.session.add(announcement)
+        db.session.flush()
+        db.session.add_all(
+            TeacherAnnouncementTarget(announcement_id=announcement.id, teacher_id=teacher_id)
+            for teacher_id in sorted(selected_ids)
+        )
+        audit(
+            "Teacher Announcement",
+            f"Created announcement '{title}' for {'all active teachers' if audience == 'all' else f'{len(selected_ids)} selected teachers'}",
+        )
+        db.session.commit()
+        flash("Ogeysiiska si guul leh ayaa loo kaydiyey.", "success")
+        return redirect(url_for("admin_teachers.teacher_notifications"))
+
+    teachers = Teacher.query.filter(
+        Teacher.school_id == school_id,
+        Teacher.is_active.is_(True),
+        Teacher.employment_status == "Active",
+    ).order_by(Teacher.full_name.asc()).all()
+    announcements = _teacher_announcement_scope_filter(
+        TeacherAnnouncement.query,
+        school_id,
+    ).order_by(TeacherAnnouncement.created_at.desc()).limit(100).all()
+    announcement_ids = [item.id for item in announcements]
+    target_counts = {}
+    if announcement_ids:
+        target_counts = dict(
+            db.session.query(
+                TeacherAnnouncementTarget.announcement_id,
+                func.count(TeacherAnnouncementTarget.id),
+            )
+            .filter(TeacherAnnouncementTarget.announcement_id.in_(announcement_ids))
+            .group_by(TeacherAnnouncementTarget.announcement_id)
+            .all()
+        )
+    announcement_time_labels = {}
+    for item in announcements:
+        local_time = (item.created_at or datetime.utcnow()).replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo("Africa/Mogadishu"))
+        announcement_time_labels[item.id] = local_time.strftime("%B %d, %Y · %I:%M %p")
+
+    now = datetime.utcnow()
+    active_count = sum(
+        1 for item in announcements
+        if item.is_active and (not item.starts_at or item.starts_at <= now) and (not item.expires_at or item.expires_at > now)
+    )
+    return render_template(
+        "admin/teachers/notifications.html",
+        teachers=teachers,
+        announcements=announcements,
+        target_counts=target_counts,
+        announcement_time_labels=announcement_time_labels,
+        active_count=active_count,
+        total_count=len(announcements),
+    )
+
+
+@teachers_bp.post("/notifications/<int:announcement_id>/toggle")
+def toggle_teacher_notification(announcement_id):
+    school_id = current_school_id()
+    announcement = _teacher_announcement_scope_filter(
+        TeacherAnnouncement.query,
+        school_id,
+    ).filter(TeacherAnnouncement.id == announcement_id).first_or_404()
+    announcement.is_active = not announcement.is_active
+    if announcement.is_active and not announcement.published_at:
+        announcement.published_at = datetime.utcnow()
+    audit(
+        "Teacher Announcement",
+        f"{'Activated' if announcement.is_active else 'Deactivated'} announcement '{announcement.title}'",
+    )
+    db.session.commit()
+    flash("Xaaladda ogeysiiska waa la cusboonaysiiyey.", "success")
+    return redirect(url_for("admin_teachers.teacher_notifications"))
 
 
 @teachers_bp.route("/")
@@ -1557,6 +1710,16 @@ def result_entry_setup():
                 and subject_available
             ),
         }
+    announcement_school_id = current_school_id()
+    announcement_now = datetime.utcnow()
+    teacher_announcement_summary = {
+        "active": TeacherAnnouncement.query.filter(
+            TeacherAnnouncement.school_id == announcement_school_id,
+            TeacherAnnouncement.is_active.is_(True),
+            or_(TeacherAnnouncement.starts_at.is_(None), TeacherAnnouncement.starts_at <= announcement_now),
+            or_(TeacherAnnouncement.expires_at.is_(None), TeacherAnnouncement.expires_at > announcement_now),
+        ).count() if announcement_school_id else 0,
+    }
     return render_template(
         "admin/teachers/result_entry_setup.html",
         assignments=assignments, teachers=teachers, unlinked_staff_users=unlinked_staff_users,
@@ -1591,6 +1754,7 @@ def result_entry_setup():
         selected_filter_exam=selected_filter_exam,
         selected_filter_year_id=selected_filter_year_id,
         selected_filter_exam_id=selected_filter_exam_id,
+        teacher_announcement_summary=teacher_announcement_summary,
     )
 
 

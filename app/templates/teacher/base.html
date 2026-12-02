@@ -3,6 +3,7 @@
 {% block title %}{% block teacher_title %}{{ page_title }}{% endblock %} | SULTAAN EMS{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-dashboard.css', v='teacher-brand-center-20261028') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-announcement.css', v='teacher-announcement-20261202-1') }}">
 <header class="teacher-portal-bar{% if active_endpoint == 'teacher_portal.result_entry' %} teacher-portal-bar--result-entry{% endif %}">
   <a class="teacher-brand" href="{{ url_for('teacher_portal.result_entry') }}" aria-label="{{ ui_settings.school_name or 'Taysiir International Schools' }} - Portalka Macallinka">
     <span class="brand-logo" aria-hidden="true">
@@ -35,6 +36,21 @@
     <button type="submit" class="icon-btn teacher-back-login" title="Dib-u-noqo" aria-label="Dib-u-noqo, kuna noqo gelitaanka macallinka"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></button>
   </form>
 </header>
+<div id="teacher-announcement-shell" class="teacher-announcement-shell" hidden
+     data-feed-url="{{ url_for('teacher_portal.teacher_notifications_feed') }}"
+     data-read-base="{{ url_for('teacher_portal.mark_teacher_notification_read', announcement_id=0) }}"
+     data-dismiss-base="{{ url_for('teacher_portal.dismiss_teacher_notification', announcement_id=0) }}"
+     data-csrf-token="{{ csrf_token() }}">
+  <div class="teacher-announcement-backdrop" data-announcement-close>
+    <section class="teacher-announcement-modal" role="dialog" aria-modal="true" aria-labelledby="teacher-announcement-title">
+      <div class="teacher-announcement-topline"><span class="teacher-announcement-mark"><i class="fa-solid fa-bell" aria-hidden="true"></i></span><span class="teacher-announcement-label">OGEYSIISKA XAFIISKA IMTIXAANNADA</span><button type="button" class="teacher-announcement-close" data-announcement-close aria-label="Xir ogeysiiska"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+      <h2 id="teacher-announcement-title"></h2>
+      <p id="teacher-announcement-message"></p>
+      <div class="teacher-announcement-meta"><i class="fa-regular fa-clock" aria-hidden="true"></i><span id="teacher-announcement-time"></span></div>
+      <div class="teacher-announcement-actions"><button type="button" class="teacher-announcement-enable" id="teacher-announcement-enable" hidden><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i> Oggolow device notifications</button><button type="button" class="teacher-announcement-read" id="teacher-announcement-read"><i class="fa-solid fa-check" aria-hidden="true"></i> Waan akhriyey</button></div>
+    </section>
+  </div>
+</div>
 <main class="teacher-main{% if active_endpoint == 'teacher_portal.result_entry' %} teacher-main-results{% endif %}">
   {% if active_endpoint != 'teacher_portal.result_entry' %}<header class="teacher-top glass-card">
     <div class="teacher-top-main">
@@ -54,6 +70,15 @@
   {% block teacher_filters %}{% include "teacher/_filters.html" %}{% endblock %}
   {% block teacher_content %}{% endblock %}
 </main>
-{% if active_endpoint != 'teacher_portal.result_entry' %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>{% endif %}
+{% set teacher_chart_endpoints = [
+  'teacher_portal.trends',
+  'teacher_portal.subject_analysis',
+  'teacher_portal.student_analysis',
+  'teacher_portal.grades',
+  'teacher_portal.exam_analysis',
+  'teacher_portal.comparison'
+] %}
+{% if active_endpoint in teacher_chart_endpoints %}<script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js', v='4.4.1') }}"></script>{% endif %}
 <script src="{{ url_for('static', filename='js/teacher-dashboard.js') }}"></script>
+<script src="{{ url_for('static', filename='js/teacher-announcements.js', v='teacher-announcements-20261202-1') }}"></script>
 {% endblock %}
