@@ -39,7 +39,6 @@ from .services import resolve_subject_max_score
 from .teacher_result_history import record_teacher_result_event
 from .exam_attendance_guard import exam_attendance_for_students
 from .teacher_notifications import TeacherAnnouncement, TeacherAnnouncementRead, TeacherAnnouncementTarget
-from .tenant_context import current_school_id
 
 teachers_bp = Blueprint("admin_teachers", __name__)
 
@@ -401,15 +400,19 @@ def _parse_teacher_announcement_datetime(raw_value):
 
 
 def _teacher_announcement_scope_filter(query, school_id):
-    return query.filter(TeacherAnnouncement.school_id == school_id)
+    return query.filter(
+        TeacherAnnouncement.school_id.is_(None)
+        if school_id is None
+        else TeacherAnnouncement.school_id == school_id
+    )
 
 
 @teachers_bp.route("/notifications", methods=["GET", "POST"])
 def teacher_notifications():
     """Manage school-scoped announcements delivered to the teacher portal."""
-    school_id = current_school_id()
-    if not school_id:
-        abort(403, description="Akoonka maamulka kuma xirna dugsi firfircoon.")
+    # The current production deployment is single-school.  Keep the nullable
+    # scope ready for a later multi-school rollout without requiring its models.
+    school_id = None
 
     if request.method == "POST":
         title = request.form.get("title", "").strip()[:180]
@@ -436,7 +439,6 @@ def teacher_notifications():
             return redirect(url_for("admin_teachers.teacher_notifications"))
 
         active_teachers = Teacher.query.filter(
-            Teacher.school_id == school_id,
             Teacher.is_active.is_(True),
             Teacher.employment_status == "Active",
         ).all()
@@ -477,7 +479,6 @@ def teacher_notifications():
         return redirect(url_for("admin_teachers.teacher_notifications"))
 
     teachers = Teacher.query.filter(
-        Teacher.school_id == school_id,
         Teacher.is_active.is_(True),
         Teacher.employment_status == "Active",
     ).order_by(Teacher.full_name.asc()).all()
@@ -520,7 +521,7 @@ def teacher_notifications():
 
 @teachers_bp.post("/notifications/<int:announcement_id>/toggle")
 def toggle_teacher_notification(announcement_id):
-    school_id = current_school_id()
+    school_id = None
     announcement = _teacher_announcement_scope_filter(
         TeacherAnnouncement.query,
         school_id,

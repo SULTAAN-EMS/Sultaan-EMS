@@ -76,7 +76,6 @@ from .services import load_grade_scale_cache, resolve_subject_max_score
 from .routes_advanced_results import students_for_scope_query, _year_scope_ids_from_legacy
 from .exam_attendance_guard import attendance_score_block_message, exam_attendance_for_students
 from .teacher_notifications import TeacherAnnouncement, TeacherAnnouncementRead, TeacherAnnouncementTarget
-from .tenant_context import current_school_id
 
 teacher_portal_bp = Blueprint("teacher_portal", __name__)
 
@@ -538,7 +537,7 @@ def dashboard():
 
 
 def _teacher_notification_school_id(teacher):
-    return getattr(teacher, "school_id", None) or current_school_id()
+    return getattr(teacher, "school_id", None)
 
 
 def _teacher_can_receive_announcement(announcement, teacher_id):

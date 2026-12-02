@@ -9,12 +9,10 @@ class TeacherAnnouncement(db.Model):
     __tablename__ = "teacher_announcements"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(
-        db.Integer,
-        db.ForeignKey("schools.id", ondelete="RESTRICT"),
-        nullable=True,
-        index=True,
-    )
+    # Keep this optional for the current single-school deployment.  A future
+    # tenant migration can populate it without making the announcement feature
+    # depend on tenant-only models during application startup.
+    school_id = db.Column(db.Integer, nullable=True, index=True)
     created_by_id = db.Column(
         db.Integer,
         db.ForeignKey("users.id", ondelete="SET NULL"),
