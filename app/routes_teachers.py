@@ -1711,7 +1711,7 @@ def result_entry_setup():
                 and subject_available
             ),
         }
-    announcement_school_id = current_school_id()
+    announcement_school_id = None
     announcement_now = datetime.utcnow()
     teacher_announcement_summary = {
         "active": TeacherAnnouncement.query.filter(
