@@ -13,66 +13,73 @@ from flask_login import current_user
 from sqlalchemy import event, func, or_
 from sqlalchemy.orm import Session, with_loader_criteria
 
-from .models import (
-    AcademicYearClass,
-    AcademicYearClassSubjectExclusion,
-    AcademicYearLevel,
-    AcademicYearLevelAttendanceDay,
-    AcademicYearLevelShiftAttendanceDay,
-    AcademicYearSubject,
-    AcademicYear,
-    AttendanceRecord,
-    BehaviorConfiguration,
-    BehaviorAttendanceRecord,
-    BehaviorEvent,
-    BehaviorSession,
-    Exam,
-    ExamSession,
-    ExamType,
-    IdCardIssue,
-    IncidentReport,
-    Result,
-    School,
-    SchoolMembership,
-    SchoolSetting,
-    StudentComplaint,
-    StudentFeedback,
-    FinanceAccount,
-    FinanceAuditEvent,
-    FinanceFeeItem,
-    FinanceFeeSchedule,
-    FinanceInvoice,
-    FinanceInvoiceAdjustment,
-    FinanceInvoiceLine,
-    FinanceJournal,
-    FinanceJournalLine,
-    FinancePayment,
-    FinancePaymentAllocation,
-    FinancePaymentRefund,
-    FinancePaymentRefundAllocation,
-    FinancePeriod,
-    FinancePostingProfile,
-    Student,
-    StudentEnrollment,
-    StudentEnrollmentMovement,
-    StudentPortalAccessCode,
-    StudentPortalAccessPolicy,
-    Subject,
-    Teacher,
-    TeacherResultAssignment,
-    TeacherResultSubmission,
-    ExamHall,
-    ExamHallEnrollment,
-    ExamHallSubject,
-    ExamHallVersion,
-    ExamSessionSubject,
-    SeatMixerAssignment,
+from . import models as _models
+
+
+# The tenant boundary is shared by the legacy single-school release and the
+# later multi-school/finance release.  Keep model imports optional so a
+# production deploy can boot while those later schema models are rolled out.
+_MODEL_NAMES = (
+    "AcademicYearClass",
+    "AcademicYearClassSubjectExclusion",
+    "AcademicYearLevel",
+    "AcademicYearLevelAttendanceDay",
+    "AcademicYearLevelShiftAttendanceDay",
+    "AcademicYearSubject",
+    "AcademicYear",
+    "AttendanceRecord",
+    "BehaviorConfiguration",
+    "BehaviorAttendanceRecord",
+    "BehaviorEvent",
+    "BehaviorSession",
+    "Exam",
+    "ExamSession",
+    "ExamType",
+    "IdCardIssue",
+    "IncidentReport",
+    "Result",
+    "School",
+    "SchoolMembership",
+    "SchoolSetting",
+    "StudentComplaint",
+    "StudentFeedback",
+    "FinanceAccount",
+    "FinanceAuditEvent",
+    "FinanceFeeItem",
+    "FinanceFeeSchedule",
+    "FinanceInvoice",
+    "FinanceInvoiceAdjustment",
+    "FinanceInvoiceLine",
+    "FinanceJournal",
+    "FinanceJournalLine",
+    "FinancePayment",
+    "FinancePaymentAllocation",
+    "FinancePaymentRefund",
+    "FinancePaymentRefundAllocation",
+    "FinancePeriod",
+    "FinancePostingProfile",
+    "Student",
+    "StudentEnrollment",
+    "StudentEnrollmentMovement",
+    "StudentPortalAccessCode",
+    "StudentPortalAccessPolicy",
+    "Subject",
+    "Teacher",
+    "TeacherResultAssignment",
+    "TeacherResultSubmission",
+    "ExamHall",
+    "ExamHallEnrollment",
+    "ExamHallSubject",
+    "ExamHallVersion",
+    "ExamSessionSubject",
+    "SeatMixerAssignment",
 )
+globals().update({name: getattr(_models, name, None) for name in _MODEL_NAMES})
 
 
 ACTIVE_SCHOOL_SESSION_KEY = "active_school_id"
 PUBLIC_SCHOOL_SESSION_KEY = "public_school_id"
-TENANT_SCOPED_MODELS = (
+TENANT_SCOPED_MODELS = tuple(model for model in (
     AcademicYear,
     AcademicYearLevel,
     AcademicYearClass,
@@ -124,7 +131,7 @@ TENANT_SCOPED_MODELS = (
     FinancePaymentRefundAllocation,
     FinancePeriod,
     FinancePostingProfile,
-)
+) if model is not None)
 _TENANT_EVENTS_INSTALLED = False
 
 
@@ -202,6 +209,8 @@ def _is_platform_owner(user=None):
 
 def accessible_schools(user=None):
     """Return active schools visible to the signed-in account."""
+    if School is None:
+        return []
     user = user or current_user
     if not user or not user.is_authenticated:
         return []
@@ -222,6 +231,8 @@ def accessible_schools(user=None):
 
 def school_for_user(school_id, user=None):
     """Resolve a school only when the account is allowed to access it."""
+    if School is None:
+        return None
     user = user or current_user
     if not school_id or not user or not user.is_authenticated:
         return None
@@ -271,6 +282,8 @@ def active_school(user=None):
 
 def school_membership_for_user(school_id=None, user=None):
     """Return the active membership for a user in the selected school."""
+    if SchoolMembership is None:
+        return None
     user = user or current_user
     if not user or not user.is_authenticated:
         return None
@@ -293,6 +306,14 @@ def resolve_public_school():
     a separate session key so it never collides with admin school switching.
     """
     if not has_request_context():
+        return None
+    if School is None:
+        g.active_school = None
+        g.active_school_id = None
+        g.available_schools = []
+        g.public_school = None
+        g.public_school_source = "legacy"
+        g.owner_console = is_owner_console_host()
         return None
     if is_owner_console_host():
         g.active_school = None
