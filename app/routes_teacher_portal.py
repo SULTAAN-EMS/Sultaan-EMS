@@ -540,6 +540,15 @@ def _teacher_notification_school_id(teacher):
     return getattr(teacher, "school_id", None)
 
 
+def _teacher_announcement_scope_clause(school_id):
+    """Keep single-school announcements visible without weakening future scoping."""
+    return (
+        TeacherAnnouncement.school_id.is_(None)
+        if school_id is None
+        else TeacherAnnouncement.school_id == school_id
+    )
+
+
 def _teacher_can_receive_announcement(announcement, teacher_id):
     if not announcement or announcement.audience == "all":
         return announcement is not None
@@ -551,11 +560,9 @@ def _teacher_can_receive_announcement(announcement, teacher_id):
 
 def _teacher_visible_announcements(teacher):
     school_id = _teacher_notification_school_id(teacher)
-    if not school_id:
-        return []
     now = datetime.utcnow()
     announcements = TeacherAnnouncement.query.filter(
-        TeacherAnnouncement.school_id == school_id,
+        _teacher_announcement_scope_clause(school_id),
         TeacherAnnouncement.is_active.is_(True),
         or_(TeacherAnnouncement.starts_at.is_(None), TeacherAnnouncement.starts_at <= now),
         or_(TeacherAnnouncement.expires_at.is_(None), TeacherAnnouncement.expires_at > now),
@@ -611,7 +618,7 @@ def _record_teacher_notification_read(announcement_id, *, dismissed=False):
     school_id = _teacher_notification_school_id(teacher)
     announcement = TeacherAnnouncement.query.filter(
         TeacherAnnouncement.id == announcement_id,
-        TeacherAnnouncement.school_id == school_id,
+        _teacher_announcement_scope_clause(school_id),
     ).first_or_404()
     if not _teacher_can_receive_announcement(announcement, teacher.id):
         abort(404)

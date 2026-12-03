@@ -1713,13 +1713,18 @@ def result_entry_setup():
         }
     announcement_school_id = None
     announcement_now = datetime.utcnow()
+    announcement_scope = (
+        TeacherAnnouncement.school_id.is_(None)
+        if announcement_school_id is None
+        else TeacherAnnouncement.school_id == announcement_school_id
+    )
     teacher_announcement_summary = {
         "active": TeacherAnnouncement.query.filter(
-            TeacherAnnouncement.school_id == announcement_school_id,
+            announcement_scope,
             TeacherAnnouncement.is_active.is_(True),
             or_(TeacherAnnouncement.starts_at.is_(None), TeacherAnnouncement.starts_at <= announcement_now),
             or_(TeacherAnnouncement.expires_at.is_(None), TeacherAnnouncement.expires_at > announcement_now),
-        ).count() if announcement_school_id else 0,
+        ).count(),
     }
     return render_template(
         "admin/teachers/result_entry_setup.html",
