@@ -3,7 +3,7 @@
 {% block title %}{% block teacher_title %}{{ page_title }}{% endblock %} | SULTAAN EMS{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-dashboard.css', v='teacher-brand-center-20261028') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-announcement.css', v='teacher-announcement-20261202-1') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-announcement.css', v='teacher-announcement-emerald-20261203-1') }}">
 <header class="teacher-portal-bar{% if active_endpoint == 'teacher_portal.result_entry' %} teacher-portal-bar--result-entry{% endif %}">
   <a class="teacher-brand" href="{{ url_for('teacher_portal.result_entry') }}" aria-label="{{ ui_settings.school_name or 'Taysiir International Schools' }} - Portalka Macallinka">
     <span class="brand-logo" aria-hidden="true">
@@ -43,11 +43,35 @@
      data-csrf-token="{{ csrf_token() }}">
   <div class="teacher-announcement-backdrop" data-announcement-close>
     <section class="teacher-announcement-modal" role="dialog" aria-modal="true" aria-labelledby="teacher-announcement-title">
-      <div class="teacher-announcement-topline"><span class="teacher-announcement-mark"><i class="fa-solid fa-bell" aria-hidden="true"></i></span><span class="teacher-announcement-label">OGEYSIISKA XAFIISKA IMTIXAANNADA</span><button type="button" class="teacher-announcement-close" data-announcement-close aria-label="Xir ogeysiiska"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
-      <h2 id="teacher-announcement-title"></h2>
-      <p id="teacher-announcement-message"></p>
-      <div class="teacher-announcement-meta"><i class="fa-regular fa-clock" aria-hidden="true"></i><span id="teacher-announcement-time"></span></div>
-      <div class="teacher-announcement-actions"><button type="button" class="teacher-announcement-enable" id="teacher-announcement-enable" hidden><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i> Oggolow device notifications</button><button type="button" class="teacher-announcement-read" id="teacher-announcement-read"><i class="fa-solid fa-check" aria-hidden="true"></i> Waan akhriyey</button></div>
+      <div class="teacher-announcement-inner">
+        <header class="teacher-announcement-head">
+          <div class="teacher-announcement-topline">
+            <span class="teacher-announcement-mark"><i class="fa-solid fa-bell" aria-hidden="true"></i></span>
+            <span class="teacher-announcement-label">OGEYSIISKA XAFIISKA IMTIXAANNADA</span>
+            <button type="button" class="teacher-announcement-close" data-announcement-close aria-label="Xir ogeysiiska"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+          </div>
+          <h2 id="teacher-announcement-title"></h2>
+          <span class="teacher-announcement-year"><i aria-hidden="true"></i>Ogeysiis rasmi ah</span>
+        </header>
+        <section class="teacher-announcement-body">
+          <p id="teacher-announcement-message"></p>
+          <div class="teacher-announcement-path" aria-label="Xogta ogeysiiska">
+            <small>Waxaa loogu talagalay</small>
+            <div class="teacher-announcement-chips">
+              <span class="teacher-announcement-chip"><i class="fa-solid fa-chalkboard-user" aria-hidden="true"></i>Portalka macallinka</span>
+              <span class="teacher-announcement-chip"><i class="fa-solid fa-layer-group" aria-hidden="true"></i>Dhammaan imtixaannada</span>
+            </div>
+          </div>
+          <p class="teacher-announcement-thanks">Mahadsanid!</p>
+        </section>
+        <footer class="teacher-announcement-foot">
+          <div class="teacher-announcement-meta"><i class="fa-regular fa-clock" aria-hidden="true"></i><span id="teacher-announcement-time"></span></div>
+          <div class="teacher-announcement-actions">
+            <button type="button" class="teacher-announcement-enable" id="teacher-announcement-enable" hidden><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i> Oggolow device notifications</button>
+            <button type="button" class="teacher-announcement-read" id="teacher-announcement-read"><i class="fa-solid fa-check" aria-hidden="true"></i> Waan akhriyey</button>
+          </div>
+        </footer>
+      </div>
     </section>
   </div>
 </div>

@@ -1,1 +1,342 @@
-.teacher-announcement-shell[hidden]{display:none}.teacher-announcement-backdrop{position:fixed;inset:0;z-index:100000;display:grid;place-items:center;padding:20px;background:rgba(7,25,43,.58);backdrop-filter:blur(5px);animation:teacher-notice-fade .18s ease-out}.teacher-announcement-modal{position:relative;width:min(100%,520px);padding:28px 30px 24px;border:1px solid rgba(255,255,255,.7);border-top:5px solid #0b9b7c;border-radius:18px;background:linear-gradient(145deg,#fff,#f3fbf8);box-shadow:0 24px 70px rgba(5,28,41,.28);animation:teacher-notice-rise .24s ease-out}.teacher-announcement-topline{display:flex;align-items:center;gap:10px}.teacher-announcement-mark{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#0ba982,#087f6b);color:#fff;font-size:1rem;box-shadow:0 7px 17px rgba(8,127,107,.24)}.teacher-announcement-label{color:#087f6b;font-size:.7rem;font-weight:900;letter-spacing:.08em}.teacher-announcement-close{display:grid;place-items:center;width:32px;height:32px;margin-left:auto;border:1px solid #e1d1d1;border-radius:50%;background:#fff;color:#a94b4b;cursor:pointer}.teacher-announcement-close:hover{background:#fff0ef}.teacher-announcement-modal h2{margin:22px 0 8px;color:#173d35;font-size:1.28rem;line-height:1.25}.teacher-announcement-modal>p{margin:0;color:#516b63;font-size:.92rem;line-height:1.65;white-space:pre-wrap}.teacher-announcement-meta{display:flex;align-items:center;gap:7px;margin-top:15px;color:#83928d;font-size:.7rem}.teacher-announcement-meta i{color:#087f6b}.teacher-announcement-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:22px}.teacher-announcement-actions button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 12px;border-radius:8px;font:inherit;font-size:.72rem;font-weight:850;cursor:pointer}.teacher-announcement-enable{border:1px solid #b8d9f0;background:#edf7ff;color:#216a9b}.teacher-announcement-read{border:0;background:linear-gradient(135deg,#0b9b7c,#087f6b);color:#fff;box-shadow:0 7px 16px rgba(8,127,107,.2)}@keyframes teacher-notice-fade{from{opacity:0}to{opacity:1}}@keyframes teacher-notice-rise{from{transform:translateY(12px) scale(.98);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}@media(max-width:560px){.teacher-announcement-backdrop{padding:14px}.teacher-announcement-modal{padding:22px 20px 19px;border-radius:15px}.teacher-announcement-modal h2{font-size:1.1rem}.teacher-announcement-modal>p{font-size:.84rem}.teacher-announcement-actions{display:grid;grid-template-columns:1fr}.teacher-announcement-actions button{width:100%}}@media(prefers-reduced-motion:reduce){.teacher-announcement-backdrop,.teacher-announcement-modal{animation:none}}
+.teacher-announcement-shell[hidden] {
+  display: none;
+}
+
+.teacher-announcement-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(7, 25, 43, .66);
+  backdrop-filter: blur(5px);
+  animation: teacher-notice-fade .18s ease-out both;
+}
+
+.teacher-announcement-modal {
+  --announcement-bg: #fff;
+  --announcement-ink: #10281f;
+  --announcement-muted: #52675e;
+  --announcement-accent: #12a073;
+  --announcement-chip: #f0f7f3;
+  --announcement-line: #dfeae4;
+  width: min(100%, 480px);
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--announcement-bg);
+  color: var(--announcement-ink);
+  box-shadow: 0 30px 70px -20px rgba(0, 0, 0, .6);
+  animation: teacher-notice-pop .5s cubic-bezier(.2, .9, .3, 1.1) both;
+  isolation: isolate;
+}
+
+.teacher-announcement-inner {
+  position: relative;
+  z-index: 1;
+}
+
+.teacher-announcement-head {
+  position: relative;
+  overflow: hidden;
+  padding: 16px 20px 18px;
+  background: linear-gradient(135deg, #06382a, #0b6b4f 70%, #12a073);
+  color: #fff;
+}
+
+.teacher-announcement-head::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: .08;
+  pointer-events: none;
+  background: radial-gradient(#fff 1px, transparent 1px) 0 0 / 14px 14px;
+}
+
+.teacher-announcement-topline {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.teacher-announcement-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border: 1px solid rgba(255, 255, 255, .28);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .16);
+  color: #fff;
+  font-size: 15px;
+}
+
+.teacher-announcement-mark i {
+  transform-origin: 50% 10%;
+  animation: teacher-notice-ring 3s ease-in-out infinite;
+}
+
+.teacher-announcement-mark::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid currentColor;
+  border-radius: inherit;
+  opacity: 0;
+  animation: teacher-notice-pulse 2.4s ease-out infinite;
+}
+
+.teacher-announcement-label {
+  flex: 1;
+  color: rgba(255, 255, 255, .95);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.teacher-announcement-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(255, 255, 255, .3);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .12);
+  color: inherit;
+  cursor: pointer;
+  transition: .25s;
+}
+
+.teacher-announcement-close:hover {
+  transform: rotate(90deg);
+  background: rgba(255, 255, 255, .25);
+}
+
+.teacher-announcement-head h2 {
+  position: relative;
+  z-index: 1;
+  margin: 14px 0 0;
+  color: #fff;
+  font-size: clamp(17px, 4.6vw, 21px);
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -.01em;
+}
+
+.teacher-announcement-year {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, .4);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .18);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.teacher-announcement-year i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: teacher-notice-blink 1.6s infinite;
+}
+
+.teacher-announcement-body {
+  padding: 16px 20px 4px;
+}
+
+.teacher-announcement-body > p {
+  margin: 0;
+  color: var(--announcement-muted);
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.teacher-announcement-path {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--announcement-line);
+  border-radius: 14px;
+  background: var(--announcement-chip);
+}
+
+.teacher-announcement-path small {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--announcement-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.teacher-announcement-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.teacher-announcement-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--announcement-line);
+  border-radius: 9px;
+  background: var(--announcement-bg);
+  color: var(--announcement-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  animation: teacher-notice-chip-in .45s ease both;
+}
+
+.teacher-announcement-chip:nth-child(2) {
+  animation-delay: .1s;
+}
+
+.teacher-announcement-chip i {
+  color: var(--announcement-accent);
+  font-size: 12px;
+}
+
+.teacher-announcement-thanks {
+  margin-top: 12px !important;
+  color: var(--announcement-accent) !important;
+  font-weight: 700;
+}
+
+.teacher-announcement-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 20px 16px;
+}
+
+.teacher-announcement-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--announcement-muted);
+  font-size: 12px;
+}
+
+.teacher-announcement-meta i {
+  flex: none;
+  color: var(--announcement-accent);
+}
+
+.teacher-announcement-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.teacher-announcement-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  cursor: pointer;
+  font: 700 13.5px "Plus Jakarta Sans", system-ui, sans-serif;
+  white-space: nowrap;
+  transition: .2s;
+}
+
+.teacher-announcement-actions button:hover {
+  transform: translateY(-2px);
+}
+
+.teacher-announcement-enable {
+  border: 1px solid #b8d9f0;
+  background: #edf7ff;
+  color: #216a9b;
+  box-shadow: 0 8px 18px -8px rgba(33, 106, 155, .35);
+}
+
+.teacher-announcement-read {
+  border: 0;
+  background: var(--announcement-accent);
+  color: #fff;
+  box-shadow: 0 8px 18px -8px var(--announcement-accent);
+}
+
+@keyframes teacher-notice-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes teacher-notice-pop {
+  from { opacity: 0; transform: translateY(16px) scale(.96); }
+}
+
+@keyframes teacher-notice-ring {
+  0%, 60%, 100% { transform: rotate(0); }
+  10%, 30%, 50% { transform: rotate(15deg); }
+  20%, 40% { transform: rotate(-15deg); }
+}
+
+@keyframes teacher-notice-pulse {
+  0% { opacity: .7; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.9); }
+}
+
+@keyframes teacher-notice-blink {
+  50% { opacity: .25; }
+}
+
+@keyframes teacher-notice-chip-in {
+  from { opacity: 0; transform: translateY(8px) scale(.9); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (max-height: 700px) {
+  .teacher-announcement-head { padding: 12px 16px 14px; }
+  .teacher-announcement-body { padding: 12px 16px 2px; }
+  .teacher-announcement-body > p { font-size: 13px; line-height: 1.5; }
+  .teacher-announcement-foot { padding: 8px 16px 12px; }
+}
+
+@media (max-width: 560px) {
+  .teacher-announcement-backdrop { padding: 14px; }
+  .teacher-announcement-modal { border-radius: 16px; }
+  .teacher-announcement-head { padding: 16px 20px 18px; }
+  .teacher-announcement-body { padding-inline: 20px; }
+  .teacher-announcement-foot {
+    align-items: stretch;
+    flex-direction: column;
+    padding-inline: 20px;
+  }
+  .teacher-announcement-meta { justify-content: center; }
+  .teacher-announcement-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+  .teacher-announcement-actions button { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .teacher-announcement-backdrop,
+  .teacher-announcement-modal,
+  .teacher-announcement-mark i,
+  .teacher-announcement-mark::after,
+  .teacher-announcement-year i,
+  .teacher-announcement-chip {
+    animation: none;
+  }
+}
