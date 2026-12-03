@@ -2,11 +2,11 @@
 {% block body_class %}teacher-body {{ 'teacher-results-body' if active_endpoint == 'teacher_portal.result_entry' else '' }} {{ 'theme-dark' if active_endpoint != 'teacher_portal.result_entry' and teacher_theme == 'dark' else 'theme-light' }}{% endblock %}
 {% block title %}{% block teacher_title %}{{ page_title }}{% endblock %} | SULTAAN EMS{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-dashboard.css', v='teacher-header-stability-20261203-2') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-dashboard.css', v='teacher-header-stability-20261203-3') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-announcement.css', v='teacher-announcement-emerald-20261203-3') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-announcement.css', v='teacher-announcement-emerald-20261203-4') }}">
 <header class="teacher-portal-bar{% if active_endpoint == 'teacher_portal.result_entry' %} teacher-portal-bar--result-entry{% endif %}">
   <a class="teacher-brand" href="{{ url_for('teacher_portal.result_entry') }}" aria-label="{{ ui_settings.school_name or 'Taysiir International Schools' }} - Portalka Macallinka">
     <span class="brand-logo" aria-hidden="true">
@@ -111,5 +111,5 @@
 ] %}
 {% if active_endpoint in teacher_chart_endpoints %}<script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js', v='4.4.1') }}"></script>{% endif %}
 <script src="{{ url_for('static', filename='js/teacher-dashboard.js') }}"></script>
-<script src="{{ url_for('static', filename='js/teacher-announcements.js', v='teacher-announcements-20261203-3') }}"></script>
+<script src="{{ url_for('static', filename='js/teacher-announcements.js', v='teacher-announcements-20261203-4') }}"></script>
 {% endblock %}

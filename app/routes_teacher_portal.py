@@ -15,7 +15,7 @@ from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
-from sqlalchemy import or_
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import joinedload, selectinload
 
 from . import db
@@ -594,6 +594,37 @@ def _find_teacher_announcement_delivery(announcement, teacher_id, visit_id, visi
     return query.order_by(TeacherAnnouncementDelivery.shown_at.desc()).first()
 
 
+def _teacher_announcement_delivery_map(announcements, teacher_id, visit_id, visit_day):
+    """Load delivery history for the feed in one query instead of one per announcement."""
+    if not announcements:
+        return {}
+
+    announcements_by_id = {item.id: item for item in announcements}
+    delivery_scopes = []
+    for item in announcements:
+        conditions = [
+            TeacherAnnouncementDelivery.announcement_id == item.id,
+            TeacherAnnouncementDelivery.revision == int(item.revision or 1),
+        ]
+        if item.repeat_policy == "visit":
+            conditions.append(TeacherAnnouncementDelivery.visit_id == visit_id)
+        elif item.repeat_policy == "daily":
+            conditions.append(TeacherAnnouncementDelivery.visit_day == visit_day)
+        delivery_scopes.append(and_(*conditions))
+
+    rows = TeacherAnnouncementDelivery.query.filter(
+        TeacherAnnouncementDelivery.teacher_id == teacher_id,
+        or_(*delivery_scopes),
+    ).order_by(TeacherAnnouncementDelivery.shown_at.desc()).all()
+    deliveries = {}
+    for row in rows:
+        announcement = announcements_by_id.get(row.announcement_id)
+        if announcement is None or row.announcement_id in deliveries:
+            continue
+        deliveries[row.announcement_id] = row
+    return deliveries
+
+
 def _teacher_visible_announcements(teacher):
     school_id = _teacher_notification_school_id(teacher)
     now = datetime.utcnow()
@@ -618,12 +649,17 @@ def _teacher_visible_announcements(teacher):
     visible = []
     visit_id = _teacher_announcement_visit_id()
     visit_day = _teacher_announcement_visit_day()
+    existing_deliveries = _teacher_announcement_delivery_map(
+        announcements,
+        teacher.id,
+        visit_id,
+        visit_day,
+    )
     deliveries_created = False
     for item in announcements:
         if item.audience == "selected" and item.id not in targeted_ids:
             continue
-        delivery = _find_teacher_announcement_delivery(item, teacher.id, visit_id, visit_day)
-        if delivery:
+        if item.id in existing_deliveries:
             continue
         delivery = TeacherAnnouncementDelivery(
             announcement_id=item.id,

@@ -48,7 +48,8 @@
           {% set metrics = announcement_metrics.get(item.id, {}) %}
           <div class="tn-delivery-summary" aria-label="Tirakoobka ogeysiiska"><span class="tn-delivery-summary__seen" data-tracking-metric="seen"><i class="fa-solid fa-eye" aria-hidden="true"></i> La tusay: <b>{{ metrics.get('seen', 0) }}</b></span><span class="tn-delivery-summary__read" data-tracking-metric="read"><i class="fa-solid fa-check-double" aria-hidden="true"></i> La akhriyey: <b>{{ metrics.get('read', 0) }}</b></span><span class="tn-delivery-summary__closed" data-tracking-metric="closed"><i class="fa-solid fa-xmark" aria-hidden="true"></i> La xiray: <b>{{ metrics.get('closed', 0) }}</b></span><span class="tn-delivery-summary__pending" data-tracking-metric="unseen"><i class="fa-regular fa-eye-slash" aria-hidden="true"></i> Weli ma arag: <b>{{ metrics.get('unseen', 0) }}</b></span><span data-tracking-metric="avg_duration"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> Waqtiga celcelis: <b>{{ metrics.get('avg_duration') ~ 's' if metrics.get('avg_duration') is not none else '--' }}</b></span></div>
           {% set delivery_rows = announcement_delivery_rows.get(item.id, []) %}
-          {% if delivery_rows %}<details class="tn-delivery-details"><summary><i class="fa-solid fa-chart-line" aria-hidden="true"></i> Arag faahfaahinta macallin kasta (<span data-tracking-row-count>{{ delivery_rows|length }}</span>)</summary><div class="tn-delivery-table-wrap"><table class="tn-delivery-table"><thead><tr><th>Macallin</th><th>Xaalad</th><th>La tusay</th><th>Falcelin</th><th>Muddo</th><th>Maalin</th></tr></thead><tbody>{% for row in delivery_rows %}<tr data-teacher-id="{{ row.teacher_id }}"><td><strong>{{ row.teacher_name }}</strong><small>{{ row.teacher_code }}</small></td><td data-delivery-field="status"><span class="tn-delivery-status tn-delivery-status--{{ row.status_class }}">{{ row.status }}</span></td><td data-delivery-field="shown_at">{{ row.shown_at }}</td><td data-delivery-field="action_at">{{ row.action_at }}</td><td data-delivery-field="duration">{{ row.duration }}</td><td data-delivery-field="visit_day">{{ row.visit_day }}</td></tr>{% endfor %}</tbody></table></div></details>{% else %}<div class="tn-no-delivery"><i class="fa-regular fa-clock" aria-hidden="true"></i> Weli macallin ma uusan furin ogeysiiskan.</div>{% endif %}
+          <details class="tn-delivery-details" data-tracking-details {% if not delivery_rows %}hidden{% endif %}><summary><i class="fa-solid fa-chart-line" aria-hidden="true"></i> Arag faahfaahinta macallin kasta (<span data-tracking-row-count>{{ delivery_rows|length }}</span>)</summary><div class="tn-delivery-table-wrap"><table class="tn-delivery-table"><thead><tr><th>Macallin</th><th>Xaalad</th><th>La tusay</th><th>Falcelin</th><th>Muddo</th><th>Maalin</th></tr></thead><tbody data-tracking-rows>{% for row in delivery_rows %}<tr data-teacher-id="{{ row.teacher_id }}"><td><strong>{{ row.teacher_name }}</strong><small>{{ row.teacher_code }}</small></td><td data-delivery-field="status"><span class="tn-delivery-status tn-delivery-status--{{ row.status_class }}">{{ row.status }}</span></td><td data-delivery-field="shown_at">{{ row.shown_at }}</td><td data-delivery-field="action_at">{{ row.action_at }}</td><td data-delivery-field="duration">{{ row.duration }}</td><td data-delivery-field="visit_day">{{ row.visit_day }}</td></tr>{% endfor %}</tbody></table></div></details>
+          <div class="tn-no-delivery" data-tracking-empty {% if delivery_rows %}hidden{% endif %}><i class="fa-regular fa-clock" aria-hidden="true"></i> Weli macallin ma uusan furin ogeysiiskan.</div>
         </div>
         <div class="tn-announcement-actions-column"><a class="tn-edit-action" href="{{ url_for('admin_teachers.teacher_notifications', edit_id=item.id) }}" title="Wax ka beddel ogeysiiskan"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Edit</a><form method="post" action="{{ url_for('admin_teachers.toggle_teacher_notification', announcement_id=item.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="tn-toggle-action {{ 'is-off' if item.is_active else 'is-on' }}" type="submit"><i class="fa-solid {{ 'fa-pause' if item.is_active else 'fa-play' }}" aria-hidden="true"></i> {{ 'Dami' if item.is_active else 'Shid' }}</button></form></div>
       </article>
@@ -84,20 +85,39 @@
         ? `${metrics[name]}s`
         : String(metrics[name] === null ? '--' : metrics[name]);
     });
-    const updateRows = (card, rows) => (rows || []).forEach((row) => {
-      const tableRow = [...card.querySelectorAll('tr[data-teacher-id]')]
-        .find((candidate) => String(candidate.dataset.teacherId) === String(row.teacher_id));
-      if (!tableRow) return;
-      const status = tableRow.querySelector('[data-delivery-field="status"] .tn-delivery-status');
+    const updateRows = (card, rows) => {
+      const tableBody = card.querySelector('[data-tracking-rows]');
+      (rows || []).forEach((row) => {
+        let tableRow = [...card.querySelectorAll('tr[data-teacher-id]')]
+          .find((candidate) => String(candidate.dataset.teacherId) === String(row.teacher_id));
+        if (!tableRow && tableBody) {
+          tableRow = document.createElement('tr');
+          tableRow.dataset.teacherId = row.teacher_id;
+          tableRow.innerHTML = '<td><strong></strong><small></small></td><td data-delivery-field="status"><span class="tn-delivery-status"></span></td><td data-delivery-field="shown_at"></td><td data-delivery-field="action_at"></td><td data-delivery-field="duration"></td><td data-delivery-field="visit_day"></td>';
+          tableBody.appendChild(tableRow);
+          tableRow.querySelector('strong').textContent = row.teacher_name || '';
+          tableRow.querySelector('small').textContent = row.teacher_code || '';
+        }
+        if (!tableRow) return;
+        const status = tableRow.querySelector('[data-delivery-field="status"] .tn-delivery-status');
       if (status) {
-        status.className = `tn-delivery-status tn-delivery-status--${row.status_class}`;
+        const statusClass = ['read', 'closed', 'open', 'pending'].includes(row.status_class) ? row.status_class : 'open';
+        status.className = `tn-delivery-status tn-delivery-status--${statusClass}`;
         status.textContent = row.status;
       }
       ['shown_at', 'action_at', 'duration', 'visit_day'].forEach((field) => {
         const cell = tableRow.querySelector(`[data-delivery-field="${field}"]`);
         if (cell) cell.textContent = row[field];
       });
-    });
+      });
+      const rowCount = tableBody ? tableBody.querySelectorAll('tr[data-teacher-id]').length : 0;
+      const countNode = card.querySelector('[data-tracking-row-count]');
+      if (countNode) countNode.textContent = String(rowCount);
+      const details = card.querySelector('[data-tracking-details]');
+      const empty = card.querySelector('[data-tracking-empty]');
+      if (details) details.hidden = rowCount === 0;
+      if (empty) empty.hidden = rowCount > 0;
+    };
     const refresh = () => {
       if (busy || document.visibilityState === 'hidden') return;
       busy = true;
@@ -120,7 +140,7 @@
         .finally(() => { busy = false; });
     };
     refresh();
-    window.setInterval(refresh, 4000);
+    window.setInterval(refresh, 8000);
     window.addEventListener('pageshow', refresh);
   })();
 </script>

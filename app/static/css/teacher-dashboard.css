@@ -77,6 +77,7 @@ body.teacher-results-body .teacher-portal-bar--result-entry .teacher-brand {
 .teacher-profile-copy {
   display: block;
   min-width: 0;
+  line-height: 1.12;
 }
 
 .teacher-brand strong,
@@ -91,6 +92,7 @@ body.teacher-results-body .teacher-portal-bar--result-entry .teacher-brand {
 .teacher-brand strong {
   font-size: .91rem;
   font-weight: 750;
+  line-height: 1.15;
 }
 
 .teacher-brand small {
@@ -570,14 +572,19 @@ body.teacher-results-body .teacher-portal-bar--result-entry .teacher-brand {
   }
 
   body.teacher-results-body .teacher-portal-bar--result-entry {
-    min-height: 50px;
-    height: 50px;
-    padding-block: 7px !important;
+    min-height: 68px;
+    height: 68px;
+    padding-block: 8px !important;
+    contain: layout;
   }
 
   body.teacher-results-body .teacher-portal-bar--result-entry .teacher-brand {
-    min-height: 36px;
-    height: 36px;
+    min-height: 50px;
+    height: 50px;
+  }
+
+  body.teacher-results-body .teacher-portal-bar--result-entry .teacher-brand-en {
+    display: none;
   }
 }
 

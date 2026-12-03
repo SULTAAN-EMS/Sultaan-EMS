@@ -14,6 +14,7 @@
   var openedAt = 0;
   var visibleStartedAt = 0;
   var visibleMilliseconds = 0;
+  var loading = false;
   var visitStorageKey = 'sultaan_teacher_announcement_visit_id';
   var visitDayStorageKey = 'sultaan_teacher_announcement_visit_day';
 
@@ -38,6 +39,10 @@
     // Flask's generated URLs place the placeholder ID between path segments,
     // for example `/notifications/0/read`, rather than at the end.
     return template.replace(/\/0(?=\/|$)/, '/' + String(id));
+  }
+
+  function itemKey(item) {
+    return String(item.id) + ':' + String(item.revision || 1);
   }
 
   function postAction(url, payload) {
@@ -101,23 +106,26 @@
   }
 
   function receive(items) {
-    var known = queue.map(function (item) { return String(item.id); });
-    if (current) known.push(String(current.id));
+    var known = queue.map(itemKey);
+    if (current) known.push(itemKey(current));
     items.forEach(function (item) {
       showDeviceNotification(item);
-      if (known.indexOf(String(item.id)) === -1) {
+      if (known.indexOf(itemKey(item)) === -1) {
         queue.push(item);
-        known.push(String(item.id));
+        known.push(itemKey(item));
       }
     });
     renderNext();
   }
 
   function load() {
+    if (loading || document.visibilityState === 'hidden') return;
+    loading = true;
     fetch(feedUrl, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json', 'X-No-Loader': '1', 'X-Teacher-Visit-Id': visitId() } })
       .then(function (response) { return response.ok ? response.json() : null; })
       .then(function (data) { if (data && Array.isArray(data.announcements)) receive(data.announcements); })
-      .catch(function () {});
+      .catch(function () {})
+      .finally(function () { loading = false; });
   }
 
   document.getElementById('teacher-announcement-read').addEventListener('click', function () {
@@ -157,4 +165,7 @@
 
   load();
   window.setInterval(load, 60000);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') load();
+  });
 }());
