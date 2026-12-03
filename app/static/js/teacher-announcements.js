@@ -92,6 +92,9 @@
 
   function showDeviceNotification(item) {
     if (!item.send_device || !('Notification' in window) || Notification.permission !== 'granted') return;
+    if (window.SultaanNotifications && window.SultaanNotifications.ensureSubscription) {
+      window.SultaanNotifications.ensureSubscription();
+    }
     try {
       new Notification(item.title, { body: item.message, tag: 'teacher-announcement-' + item.id });
       postAction(endpoint(deviceBase, item.id));
@@ -147,6 +150,15 @@
   });
   document.getElementById('teacher-announcement-enable').addEventListener('click', function () {
     if (!('Notification' in window)) return;
+    if (window.SultaanNotifications && window.SultaanNotifications.enable) {
+      window.SultaanNotifications.enable().then(function (result) {
+        if (result && result.ok) {
+          document.getElementById('teacher-announcement-enable').hidden = true;
+          if (current) showDeviceNotification(current);
+        }
+      });
+      return;
+    }
     Notification.requestPermission().then(function (permission) {
       document.getElementById('teacher-announcement-enable').hidden = permission === 'granted';
       if (permission === 'granted' && current) showDeviceNotification(current);

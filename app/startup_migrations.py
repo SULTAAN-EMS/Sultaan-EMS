@@ -10,6 +10,7 @@ def apply_teacher_result_report_migrations(database_url):
     from migrations.phase_28_teacher_missing_mark_unreadable_reason import upgrade as extend_reasons
     from migrations.phase_47_teacher_announcements import upgrade as create_teacher_announcements
     from migrations.phase_48_teacher_announcement_tracking import upgrade as create_teacher_announcement_tracking
+    from migrations.phase_49_central_notifications import upgrade as create_central_notifications
 
     create_reports()
     extend_reasons()
@@ -18,4 +19,5 @@ def apply_teacher_result_report_migrations(database_url):
     # the Procfile migration chain can still self-heal before serving requests.
     create_teacher_announcements()
     create_teacher_announcement_tracking()
+    create_central_notifications()
     return True

@@ -45,6 +45,12 @@ from .teacher_notifications import (
     TeacherAnnouncementRead,
     TeacherAnnouncementTarget,
 )
+from .central_notifications import (
+    cancel_notification_pushes,
+    enqueue_notification_push,
+    schedule_push_dispatch,
+    upsert_teacher_announcement_notification,
+)
 
 teachers_bp = Blueprint("admin_teachers", __name__)
 
@@ -517,7 +523,15 @@ def teacher_notifications():
             TeacherAnnouncementTarget(announcement_id=announcement.id, teacher_id=teacher_id)
             for teacher_id in sorted(selected_ids)
         )
+        portal_notification = upsert_teacher_announcement_notification(announcement, selected_ids)
+        if not portal_notification.send_push or not portal_notification.is_active:
+            cancel_notification_pushes(portal_notification)
         db.session.commit()
+        if portal_notification.send_push and portal_notification.is_active:
+            queued = enqueue_notification_push(portal_notification)
+            if queued:
+                db.session.commit()
+                schedule_push_dispatch()
         flash(success_message if announcement_id else "Ogeysiiska si guul leh ayaa loo kaydiyey.", "success")
         return redirect(url_for("admin_teachers.teacher_notifications"))
 
@@ -728,11 +742,23 @@ def toggle_teacher_notification(announcement_id):
     announcement.is_active = not announcement.is_active
     if announcement.is_active and not announcement.published_at:
         announcement.published_at = datetime.utcnow()
+    selected_ids = [row.teacher_id for row in TeacherAnnouncementTarget.query.filter_by(
+        announcement_id=announcement.id,
+    ).all()]
+    portal_notification = upsert_teacher_announcement_notification(announcement, selected_ids)
     audit(
         "Teacher Announcement",
         f"{'Activated' if announcement.is_active else 'Deactivated'} announcement '{announcement.title}'",
     )
     db.session.commit()
+    if portal_notification.send_push and portal_notification.is_active:
+        queued = enqueue_notification_push(portal_notification)
+        if queued:
+            db.session.commit()
+            schedule_push_dispatch()
+    else:
+        cancel_notification_pushes(portal_notification)
+        db.session.commit()
     flash("Xaaladda ogeysiiska waa la cusboonaysiiyey.", "success")
     return redirect(url_for("admin_teachers.teacher_notifications"))
 

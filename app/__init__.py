@@ -312,6 +312,7 @@ def create_app(config_class=Config):
     from .routes_seat_arrangement import seat_arrangement_bp
     from .routes_seat_mixer import seat_mixer_bp
     from .routes_books import books_bp
+    from .central_notifications import central_notifications_bp
 
     app.register_blueprint(public_bp)
     app.register_blueprint(auth_bp)
@@ -327,6 +328,7 @@ def create_app(config_class=Config):
     app.register_blueprint(seat_arrangement_bp, url_prefix="/admin/seat-arrangement")
     app.register_blueprint(seat_mixer_bp, url_prefix="/admin/seat-mixer")
     app.register_blueprint(books_bp)
+    app.register_blueprint(central_notifications_bp)
 
     try:
         import os

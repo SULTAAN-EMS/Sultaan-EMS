@@ -215,6 +215,14 @@ class Config:
     REMEMBER_COOKIE_DURATION = timedelta(days=30)
     JSON_SORT_KEYS = False
 
+    # Web Push is opt-in. Keep the private VAPID key server-side and configure
+    # the same key pair in every production worker so subscriptions survive
+    # restarts and can be used by every portal.
+    WEB_PUSH_VAPID_PUBLIC_KEY = os.getenv("WEB_PUSH_VAPID_PUBLIC_KEY", "").strip()
+    WEB_PUSH_VAPID_PRIVATE_KEY = os.getenv("WEB_PUSH_VAPID_PRIVATE_KEY", "").strip()
+    WEB_PUSH_VAPID_SUBJECT = os.getenv("WEB_PUSH_VAPID_SUBJECT", "mailto:admin@sultaan-ems.com").strip()
+    WEB_PUSH_INLINE_DISPATCH_LIMIT = max(1, int(os.getenv("WEB_PUSH_INLINE_DISPATCH_LIMIT", "50")))
+
     # Cloudinary
     CLOUDINARY_CLOUD_NAME = os.getenv("CLOUDINARY_CLOUD_NAME")
     CLOUDINARY_API_KEY = os.getenv("CLOUDINARY_API_KEY")
