@@ -35,7 +35,9 @@
   }
 
   function endpoint(template, id) {
-    return template.replace(/0\/?$/, String(id));
+    // Flask's generated URLs place the placeholder ID between path segments,
+    // for example `/notifications/0/read`, rather than at the end.
+    return template.replace(/\/0(?=\/|$)/, '/' + String(id));
   }
 
   function postAction(url, payload) {
