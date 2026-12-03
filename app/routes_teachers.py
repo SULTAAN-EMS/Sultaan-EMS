@@ -415,6 +415,7 @@ def teacher_notifications():
     school_id = None
 
     if request.method == "POST":
+        announcement_id = request.form.get("announcement_id", type=int)
         title = request.form.get("title", "").strip()[:180]
         message = request.form.get("message", "").strip()[:5000]
         audience = request.form.get("audience", "all").strip().lower()
@@ -451,37 +452,88 @@ def teacher_notifications():
         else:
             selected_ids = set()
 
-        announcement = TeacherAnnouncement(
-            school_id=school_id,
-            created_by_id=current_user.id,
-            title=title,
-            message=message,
-            audience=audience,
-            show_popup=request.form.get("show_popup") == "on",
-            send_device=request.form.get("send_device") == "on",
-            is_active=request.form.get("is_active") == "on",
-            starts_at=starts_at,
-            expires_at=expires_at,
-            published_at=datetime.utcnow() if request.form.get("is_active") == "on" else None,
-        )
-        db.session.add(announcement)
+        is_active = request.form.get("is_active") == "on"
+        if announcement_id:
+            announcement = _teacher_announcement_scope_filter(
+                TeacherAnnouncement.query,
+                school_id,
+            ).filter(TeacherAnnouncement.id == announcement_id).first_or_404()
+            announcement.title = title
+            announcement.message = message
+            announcement.audience = audience
+            announcement.show_popup = request.form.get("show_popup") == "on"
+            announcement.send_device = request.form.get("send_device") == "on"
+            announcement.is_active = is_active
+            announcement.starts_at = starts_at
+            announcement.expires_at = expires_at
+            if is_active and not announcement.published_at:
+                announcement.published_at = datetime.utcnow()
+            db.session.query(TeacherAnnouncementTarget).filter(
+                TeacherAnnouncementTarget.announcement_id == announcement.id
+            ).delete(synchronize_session=False)
+            audit(
+                "Teacher Announcement",
+                f"Updated announcement '{title}'",
+            )
+            success_message = "Ogeysiiska si guul leh ayaa loo cusboonaysiiyey."
+        else:
+            announcement = TeacherAnnouncement(
+                school_id=school_id,
+                created_by_id=current_user.id,
+                title=title,
+                message=message,
+                audience=audience,
+                show_popup=request.form.get("show_popup") == "on",
+                send_device=request.form.get("send_device") == "on",
+                is_active=is_active,
+                starts_at=starts_at,
+                expires_at=expires_at,
+                published_at=datetime.utcnow() if is_active else None,
+            )
+            db.session.add(announcement)
+            audit(
+                "Teacher Announcement",
+                f"Created announcement '{title}' for {'all active teachers' if audience == 'all' else f'{len(selected_ids)} selected teachers'}",
+            )
         db.session.flush()
         db.session.add_all(
             TeacherAnnouncementTarget(announcement_id=announcement.id, teacher_id=teacher_id)
             for teacher_id in sorted(selected_ids)
         )
-        audit(
-            "Teacher Announcement",
-            f"Created announcement '{title}' for {'all active teachers' if audience == 'all' else f'{len(selected_ids)} selected teachers'}",
-        )
         db.session.commit()
-        flash("Ogeysiiska si guul leh ayaa loo kaydiyey.", "success")
+        flash(success_message if announcement_id else "Ogeysiiska si guul leh ayaa loo kaydiyey.", "success")
         return redirect(url_for("admin_teachers.teacher_notifications"))
 
     teachers = Teacher.query.filter(
         Teacher.is_active.is_(True),
         Teacher.employment_status == "Active",
     ).order_by(Teacher.full_name.asc()).all()
+    editing_announcement = None
+    editing_teacher_ids = set()
+    editing_starts_at = ""
+    editing_expires_at = ""
+    editing_id = request.args.get("edit_id", type=int)
+    if editing_id:
+        editing_announcement = _teacher_announcement_scope_filter(
+            TeacherAnnouncement.query,
+            school_id,
+        ).filter(TeacherAnnouncement.id == editing_id).first_or_404()
+        editing_teacher_ids = {
+            row.teacher_id
+            for row in TeacherAnnouncementTarget.query.filter_by(
+                announcement_id=editing_announcement.id,
+            ).all()
+        }
+        for field_name, value in (
+            ("starts_at", editing_announcement.starts_at),
+            ("expires_at", editing_announcement.expires_at),
+        ):
+            if value:
+                local_value = value.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo("Africa/Mogadishu"))
+                if field_name == "starts_at":
+                    editing_starts_at = local_value.strftime("%Y-%m-%dT%H:%M")
+                else:
+                    editing_expires_at = local_value.strftime("%Y-%m-%dT%H:%M")
     announcements = _teacher_announcement_scope_filter(
         TeacherAnnouncement.query,
         school_id,
@@ -516,6 +568,10 @@ def teacher_notifications():
         announcement_time_labels=announcement_time_labels,
         active_count=active_count,
         total_count=len(announcements),
+        editing_announcement=editing_announcement,
+        editing_teacher_ids=editing_teacher_ids,
+        editing_starts_at=editing_starts_at,
+        editing_expires_at=editing_expires_at,
     )
 
 
