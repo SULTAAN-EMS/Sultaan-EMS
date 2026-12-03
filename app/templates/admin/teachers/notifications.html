@@ -68,5 +68,60 @@
     sync();
   })();
 </script>
-<script src="{{ url_for('static', filename='js/admin-teacher-notifications.js', v='teacher-notification-live-tracking-20261203-1') }}" defer></script>
+<script>
+  (() => {
+    const page = document.querySelector('[data-tracking-url]');
+    if (!page) return;
+    const trackingUrl = page.dataset.trackingUrl;
+    let busy = false;
+
+    const findAnnouncement = (id) => [...document.querySelectorAll('[data-announcement-id]')]
+      .find((card) => String(card.dataset.announcementId) === String(id));
+    const updateMetrics = (card, metrics) => Object.keys(metrics || {}).forEach((name) => {
+      const node = card.querySelector(`[data-tracking-metric="${name}"] b`);
+      if (!node) return;
+      node.textContent = name === 'avg_duration' && metrics[name] !== null
+        ? `${metrics[name]}s`
+        : String(metrics[name] === null ? '--' : metrics[name]);
+    });
+    const updateRows = (card, rows) => (rows || []).forEach((row) => {
+      const tableRow = [...card.querySelectorAll('tr[data-teacher-id]')]
+        .find((candidate) => String(candidate.dataset.teacherId) === String(row.teacher_id));
+      if (!tableRow) return;
+      const status = tableRow.querySelector('[data-delivery-field="status"] .tn-delivery-status');
+      if (status) {
+        status.className = `tn-delivery-status tn-delivery-status--${row.status_class}`;
+        status.textContent = row.status;
+      }
+      ['shown_at', 'action_at', 'duration', 'visit_day'].forEach((field) => {
+        const cell = tableRow.querySelector(`[data-delivery-field="${field}"]`);
+        if (cell) cell.textContent = row[field];
+      });
+    });
+    const refresh = () => {
+      if (busy || document.visibilityState === 'hidden') return;
+      busy = true;
+      fetch(trackingUrl, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'application/json', 'X-No-Loader': '1' },
+      })
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data) => {
+          if (!data || !data.announcements) return;
+          Object.entries(data.announcements).forEach(([id, item]) => {
+            const card = findAnnouncement(id);
+            if (!card) return;
+            updateMetrics(card, item.metrics);
+            updateRows(card, item.rows);
+          });
+        })
+        .catch(() => {})
+        .finally(() => { busy = false; });
+    };
+    refresh();
+    window.setInterval(refresh, 4000);
+    window.addEventListener('pageshow', refresh);
+  })();
+</script>
 {% endblock %}
