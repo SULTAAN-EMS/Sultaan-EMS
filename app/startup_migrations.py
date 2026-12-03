@@ -8,7 +8,12 @@ def apply_teacher_result_report_migrations(database_url):
 
     from migrations.phase_27_teacher_missing_mark_reports import upgrade as create_reports
     from migrations.phase_28_teacher_missing_mark_unreadable_reason import upgrade as extend_reasons
+    from migrations.phase_47_teacher_announcements import upgrade as create_teacher_announcements
 
     create_reports()
     extend_reasons()
+    # The Render service starts through ``run:app``. Keep the announcement
+    # schema in that startup path so a service whose Start Command bypasses
+    # the Procfile migration chain can still self-heal before serving requests.
+    create_teacher_announcements()
     return True
