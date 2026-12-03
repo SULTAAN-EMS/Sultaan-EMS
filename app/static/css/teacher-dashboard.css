@@ -25,14 +25,15 @@
 }
 
 /* Keep the result-entry chrome stable while the logo and fonts resolve. */
-.teacher-portal-bar--result-entry {
+body.teacher-results-body .teacher-portal-bar--result-entry {
   min-height: 66px;
   height: 66px;
   box-sizing: border-box;
+  padding-block: 11px !important;
   contain: layout paint;
 }
 
-.teacher-portal-bar--result-entry .teacher-brand {
+body.teacher-results-body .teacher-portal-bar--result-entry .teacher-brand {
   min-height: 44px;
   height: 44px;
 }
@@ -499,7 +500,7 @@
     width: min(250px, 38vw);
   }
 
-  .teacher-portal-bar--result-entry {
+  body.teacher-results-body .teacher-portal-bar--result-entry {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: "brand back";
   }
@@ -568,12 +569,13 @@
     padding: 12px 10px;
   }
 
-  .teacher-portal-bar--result-entry {
+  body.teacher-results-body .teacher-portal-bar--result-entry {
     min-height: 50px;
     height: 50px;
+    padding-block: 7px !important;
   }
 
-  .teacher-portal-bar--result-entry .teacher-brand {
+  body.teacher-results-body .teacher-portal-bar--result-entry .teacher-brand {
     min-height: 36px;
     height: 36px;
   }

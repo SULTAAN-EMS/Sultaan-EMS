@@ -5,7 +5,7 @@ from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from flask import Blueprint, abort, flash, make_response, redirect, render_template, request, send_file, url_for
+from flask import Blueprint, abort, flash, jsonify, make_response, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required
 from openpyxl import Workbook
 from sqlalchemy import and_, func, or_
@@ -667,6 +667,22 @@ def teacher_notifications():
         for announcement_id, durations in duration_values.items():
             if durations:
                 announcement_metrics[announcement_id]["avg_duration"] = round(sum(durations) / len(durations))
+
+    if request.args.get("tracking") == "1":
+        tracking = {
+            str(item.id): {
+                "metrics": announcement_metrics.get(item.id, {}),
+                "rows": announcement_delivery_rows.get(item.id, []),
+            }
+            for item in announcements
+        }
+        response = jsonify({"announcements": tracking})
+        # This endpoint is polled only by the open admin tracking page. It must
+        # always reflect the teacher's most recent read/close action.
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+        return response
 
     now = datetime.utcnow()
     active_count = sum(
