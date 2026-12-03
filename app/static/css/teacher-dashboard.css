@@ -24,6 +24,19 @@
   box-shadow: 0 8px 22px rgba(14, 38, 66, .16);
 }
 
+/* Keep the result-entry chrome stable while the logo and fonts resolve. */
+.teacher-portal-bar--result-entry {
+  min-height: 66px;
+  height: 66px;
+  box-sizing: border-box;
+  contain: layout paint;
+}
+
+.teacher-portal-bar--result-entry .teacher-brand {
+  min-height: 44px;
+  height: 44px;
+}
+
 .teacher-brand {
   display: flex;
   flex: 0 1 340px;
@@ -553,6 +566,16 @@
 
   .teacher-main {
     padding: 12px 10px;
+  }
+
+  .teacher-portal-bar--result-entry {
+    min-height: 50px;
+    height: 50px;
+  }
+
+  .teacher-portal-bar--result-entry .teacher-brand {
+    min-height: 36px;
+    height: 36px;
   }
 }
 

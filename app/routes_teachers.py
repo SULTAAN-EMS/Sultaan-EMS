@@ -5,7 +5,7 @@ from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, send_file, url_for
+from flask import Blueprint, abort, flash, make_response, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required
 from openpyxl import Workbook
 from sqlalchemy import and_, func, or_
@@ -673,7 +673,7 @@ def teacher_notifications():
         1 for item in announcements
         if item.is_active and (not item.starts_at or item.starts_at <= now) and (not item.expires_at or item.expires_at > now)
     )
-    return render_template(
+    page = render_template(
         "admin/teachers/notifications.html",
         teachers=teachers,
         announcements=announcements,
@@ -693,6 +693,13 @@ def teacher_notifications():
             "once": "Hal mar oo keliya",
         },
     )
+    response = make_response(page)
+    # Delivery metrics can change immediately after a teacher responds. Do not
+    # let browser or intermediary caches serve the previous rendered table.
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    return response
 
 
 @teachers_bp.post("/notifications/<int:announcement_id>/toggle")
