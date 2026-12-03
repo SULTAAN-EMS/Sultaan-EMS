@@ -34,6 +34,16 @@
   isolation: isolate;
 }
 
+@media (prefers-color-scheme: dark) {
+  .teacher-announcement-modal {
+    --announcement-bg: #112820;
+    --announcement-ink: #eaf4ef;
+    --announcement-muted: #9fb5ab;
+    --announcement-chip: #16332a;
+    --announcement-line: #25423a;
+  }
+}
+
 .teacher-announcement-inner {
   position: relative;
   z-index: 1;
