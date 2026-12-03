@@ -1,6 +1,10 @@
 """Store exact EAT validity windows for student ID cards."""
 
 import argparse
+import os
+import sys
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from sqlalchemy import inspect, text
 
