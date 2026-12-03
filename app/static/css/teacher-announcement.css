@@ -9,8 +9,9 @@
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgba(7, 25, 43, .66);
-  backdrop-filter: blur(5px);
+  overflow: auto;
+  background: radial-gradient(900px 500px at 50% 0, #27443a, #0f1814 70%);
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   animation: teacher-notice-fade .18s ease-out both;
 }
 
@@ -22,10 +23,12 @@
   --announcement-chip: #f0f7f3;
   --announcement-line: #dfeae4;
   width: min(100%, 480px);
+  margin: 0 auto;
   overflow: hidden;
   border-radius: 20px;
   background: var(--announcement-bg);
   color: var(--announcement-ink);
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   box-shadow: 0 30px 70px -20px rgba(0, 0, 0, .6);
   animation: teacher-notice-pop .5s cubic-bezier(.2, .9, .3, 1.1) both;
   isolation: isolate;
@@ -75,7 +78,9 @@
   font-size: 15px;
 }
 
-.teacher-announcement-mark i {
+.teacher-announcement-mark svg {
+  width: 19px;
+  height: 19px;
   transform-origin: 50% 10%;
   animation: teacher-notice-ring 3s ease-in-out infinite;
 }
@@ -115,6 +120,11 @@
 .teacher-announcement-close:hover {
   transform: rotate(90deg);
   background: rgba(255, 255, 255, .25);
+}
+
+.teacher-announcement-close svg {
+  width: 15px;
+  height: 15px;
 }
 
 .teacher-announcement-head h2 {
@@ -208,6 +218,13 @@
   font-size: 12px;
 }
 
+.teacher-announcement-chip svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--announcement-accent);
+}
+
 .teacher-announcement-thanks {
   margin-top: 12px !important;
   color: var(--announcement-accent) !important;
@@ -236,6 +253,13 @@
   color: var(--announcement-accent);
 }
 
+.teacher-announcement-meta svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--announcement-accent);
+}
+
 .teacher-announcement-actions {
   display: flex;
   justify-content: flex-end;
@@ -259,6 +283,12 @@
 
 .teacher-announcement-actions button:hover {
   transform: translateY(-2px);
+}
+
+.teacher-announcement-actions button svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
 }
 
 .teacher-announcement-enable {
@@ -333,7 +363,7 @@
 @media (prefers-reduced-motion: reduce) {
   .teacher-announcement-backdrop,
   .teacher-announcement-modal,
-  .teacher-announcement-mark i,
+  .teacher-announcement-mark svg,
   .teacher-announcement-mark::after,
   .teacher-announcement-year i,
   .teacher-announcement-chip {

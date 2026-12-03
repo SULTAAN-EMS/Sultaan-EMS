@@ -3,7 +3,10 @@
 {% block title %}{% block teacher_title %}{{ page_title }}{% endblock %} | SULTAAN EMS{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-dashboard.css', v='teacher-brand-center-20261028') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-announcement.css', v='teacher-announcement-emerald-20261203-1') }}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-announcement.css', v='teacher-announcement-emerald-20261203-2') }}">
 <header class="teacher-portal-bar{% if active_endpoint == 'teacher_portal.result_entry' %} teacher-portal-bar--result-entry{% endif %}">
   <a class="teacher-brand" href="{{ url_for('teacher_portal.result_entry') }}" aria-label="{{ ui_settings.school_name or 'Taysiir International Schools' }} - Portalka Macallinka">
     <span class="brand-logo" aria-hidden="true">
@@ -46,9 +49,9 @@
       <div class="teacher-announcement-inner">
         <header class="teacher-announcement-head">
           <div class="teacher-announcement-topline">
-            <span class="teacher-announcement-mark"><i class="fa-solid fa-bell" aria-hidden="true"></i></span>
+            <span class="teacher-announcement-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"></path></svg></span>
             <span class="teacher-announcement-label">OGEYSIISKA XAFIISKA IMTIXAANNADA</span>
-            <button type="button" class="teacher-announcement-close" data-announcement-close aria-label="Xir ogeysiiska"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+            <button type="button" class="teacher-announcement-close" data-announcement-close aria-label="Xir ogeysiiska"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
           </div>
           <h2 id="teacher-announcement-title"></h2>
           <span class="teacher-announcement-year"><i aria-hidden="true"></i>Ogeysiis rasmi ah</span>
@@ -58,17 +61,17 @@
           <div class="teacher-announcement-path" aria-label="Xogta ogeysiiska">
             <small>Waxaa loogu talagalay</small>
             <div class="teacher-announcement-chips">
-              <span class="teacher-announcement-chip"><i class="fa-solid fa-chalkboard-user" aria-hidden="true"></i>Portalka macallinka</span>
-              <span class="teacher-announcement-chip"><i class="fa-solid fa-layer-group" aria-hidden="true"></i>Dhammaan imtixaannada</span>
+              <span class="teacher-announcement-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"></path><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.7.7 2.9 2.3 3.3 5.2"></path></svg>Portalka macallinka</span>
+              <span class="teacher-announcement-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"></rect><path d="M8 2v4M16 2v4M3 10h18"></path></svg>Dhammaan imtixaannada</span>
             </div>
           </div>
           <p class="teacher-announcement-thanks">Mahadsanid!</p>
         </section>
         <footer class="teacher-announcement-foot">
-          <div class="teacher-announcement-meta"><i class="fa-regular fa-clock" aria-hidden="true"></i><span id="teacher-announcement-time"></span></div>
+          <div class="teacher-announcement-meta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg><span id="teacher-announcement-time"></span></div>
           <div class="teacher-announcement-actions">
             <button type="button" class="teacher-announcement-enable" id="teacher-announcement-enable" hidden><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i> Oggolow device notifications</button>
-            <button type="button" class="teacher-announcement-read" id="teacher-announcement-read"><i class="fa-solid fa-check" aria-hidden="true"></i> Waan akhriyey</button>
+            <button type="button" class="teacher-announcement-read" id="teacher-announcement-read"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>Waan akhriyey</button>
           </div>
         </footer>
       </div>
