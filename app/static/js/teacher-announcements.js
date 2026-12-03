@@ -7,41 +7,60 @@
   var feedUrl = shell.dataset.feedUrl;
   var readBase = shell.dataset.readBase;
   var dismissBase = shell.dataset.dismissBase;
+  var deviceBase = shell.dataset.deviceBase;
   var csrfToken = shell.dataset.csrfToken || '';
   var queue = [];
   var current = null;
-  var storageKey = 'sultaan_teacher_device_notifications';
+  var openedAt = 0;
+  var visibleStartedAt = 0;
+  var visibleMilliseconds = 0;
+  var visitStorageKey = 'sultaan_teacher_announcement_visit_id';
+  var visitDayStorageKey = 'sultaan_teacher_announcement_visit_day';
 
-  function notifiedIds() {
+  function visitId() {
+    var now = new Date();
+    var day = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
     try {
-      var value = JSON.parse(localStorage.getItem(storageKey) || '[]');
-      return Array.isArray(value) ? value.map(String) : [];
+      var savedDay = sessionStorage.getItem(visitDayStorageKey);
+      var savedId = sessionStorage.getItem(visitStorageKey);
+      if (savedDay !== day || !savedId) {
+        savedId = (window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : (Date.now() + '-' + Math.random().toString(36).slice(2));
+        sessionStorage.setItem(visitDayStorageKey, day);
+        sessionStorage.setItem(visitStorageKey, savedId);
+      }
+      return savedId;
     } catch (_) {
-      return [];
+      return 'legacy-' + Date.now();
     }
-  }
-
-  function rememberDeviceNotification(id) {
-    var ids = notifiedIds().filter(function (value) { return value !== String(id); });
-    ids.push(String(id));
-    localStorage.setItem(storageKey, JSON.stringify(ids.slice(-80)));
   }
 
   function endpoint(template, id) {
     return template.replace(/0\/?$/, String(id));
   }
 
-  function postAction(url) {
-    return fetch(url, {
+  function postAction(url, payload) {
+    var options = {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'X-CSRFToken': csrfToken, 'X-Requested-With': 'XMLHttpRequest' },
-    }).catch(function () { return null; });
+      headers: {
+        'X-CSRFToken': csrfToken,
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-Teacher-Visit-Id': visitId(),
+      },
+    };
+    if (payload) {
+      options.headers['Content-Type'] = 'application/json';
+      options.body = JSON.stringify(payload);
+    }
+    return fetch(url, options).catch(function () { return null; });
   }
 
   function hideModal() {
     shell.hidden = true;
     current = null;
+    openedAt = 0;
+    visibleStartedAt = 0;
+    visibleMilliseconds = 0;
   }
 
   function renderNext() {
@@ -58,17 +77,25 @@
     document.getElementById('teacher-announcement-time').textContent = date && !isNaN(date) ? date.toLocaleString('so-SO', { dateStyle: 'medium', timeStyle: 'short' }) : 'Ogeysiis cusub';
     var enable = document.getElementById('teacher-announcement-enable');
     enable.hidden = !(current.send_device && 'Notification' in window && Notification.permission !== 'granted');
+    openedAt = Date.now();
+    visibleMilliseconds = 0;
+    visibleStartedAt = document.visibilityState === 'visible' ? openedAt : 0;
     shell.hidden = false;
   }
 
   function showDeviceNotification(item) {
     if (!item.send_device || !('Notification' in window) || Notification.permission !== 'granted') return;
-    var ids = notifiedIds();
-    if (ids.indexOf(String(item.id)) !== -1) return;
     try {
       new Notification(item.title, { body: item.message, tag: 'teacher-announcement-' + item.id });
-      rememberDeviceNotification(item.id);
+      postAction(endpoint(deviceBase, item.id));
     } catch (_) {}
+  }
+
+  function durationSeconds() {
+    if (!openedAt) return null;
+    var activeMilliseconds = visibleMilliseconds;
+    if (visibleStartedAt) activeMilliseconds += Date.now() - visibleStartedAt;
+    return Math.max(0, Math.round(activeMilliseconds / 1000));
   }
 
   function receive(items) {
@@ -85,7 +112,7 @@
   }
 
   function load() {
-    fetch(feedUrl, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json', 'X-No-Loader': '1' } })
+    fetch(feedUrl, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json', 'X-No-Loader': '1', 'X-Teacher-Visit-Id': visitId() } })
       .then(function (response) { return response.ok ? response.json() : null; })
       .then(function (data) { if (data && Array.isArray(data.announcements)) receive(data.announcements); })
       .catch(function () {});
@@ -94,15 +121,19 @@
   document.getElementById('teacher-announcement-read').addEventListener('click', function () {
     if (!current) return;
     var item = current;
+    var duration = durationSeconds();
     hideModal();
-    postAction(endpoint(readBase, item.id)).finally(renderNext);
+    postAction(endpoint(readBase, item.id), { duration_seconds: duration }).finally(renderNext);
   });
   shell.addEventListener('click', function (event) {
-    if (!event.target.closest('[data-announcement-close]')) return;
+    var closeTrigger = event.target.closest('[data-announcement-close]');
+    if (!closeTrigger) return;
+    if (closeTrigger.classList.contains('teacher-announcement-backdrop') && event.target !== closeTrigger) return;
     if (!current) return;
     var item = current;
+    var duration = durationSeconds();
     hideModal();
-    postAction(endpoint(dismissBase, item.id)).finally(renderNext);
+    postAction(endpoint(dismissBase, item.id), { duration_seconds: duration }).finally(renderNext);
   });
   document.getElementById('teacher-announcement-enable').addEventListener('click', function () {
     if (!('Notification' in window)) return;
@@ -110,6 +141,16 @@
       document.getElementById('teacher-announcement-enable').hidden = permission === 'granted';
       if (permission === 'granted' && current) showDeviceNotification(current);
     }).catch(function () {});
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (!current || !openedAt) return;
+    if (document.visibilityState === 'hidden') {
+      if (visibleStartedAt) visibleMilliseconds += Date.now() - visibleStartedAt;
+      visibleStartedAt = 0;
+    } else if (!visibleStartedAt) {
+      visibleStartedAt = Date.now();
+    }
   });
 
   load();

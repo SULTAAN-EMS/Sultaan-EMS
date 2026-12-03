@@ -43,6 +43,7 @@
      data-feed-url="{{ url_for('teacher_portal.teacher_notifications_feed') }}"
      data-read-base="{{ url_for('teacher_portal.mark_teacher_notification_read', announcement_id=0) }}"
      data-dismiss-base="{{ url_for('teacher_portal.dismiss_teacher_notification', announcement_id=0) }}"
+     data-device-base="{{ url_for('teacher_portal.mark_teacher_notification_device_notified', announcement_id=0) }}"
      data-csrf-token="{{ csrf_token() }}">
   <div class="teacher-announcement-backdrop" data-announcement-close>
     <section class="teacher-announcement-modal" role="dialog" aria-modal="true" aria-labelledby="teacher-announcement-title">
@@ -110,5 +111,5 @@
 ] %}
 {% if active_endpoint in teacher_chart_endpoints %}<script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js', v='4.4.1') }}"></script>{% endif %}
 <script src="{{ url_for('static', filename='js/teacher-dashboard.js') }}"></script>
-<script src="{{ url_for('static', filename='js/teacher-announcements.js', v='teacher-announcements-20261202-1') }}"></script>
+<script src="{{ url_for('static', filename='js/teacher-announcements.js', v='teacher-announcements-20261203-2') }}"></script>
 {% endblock %}

@@ -25,6 +25,9 @@ class TeacherAnnouncement(db.Model):
     show_popup = db.Column(db.Boolean, nullable=False, default=True)
     send_device = db.Column(db.Boolean, nullable=False, default=True)
     is_active = db.Column(db.Boolean, nullable=False, default=True, index=True)
+    repeat_policy = db.Column(db.String(16), nullable=False, default="visit", index=True)
+    reopen_on_edit = db.Column(db.Boolean, nullable=False, default=True)
+    revision = db.Column(db.Integer, nullable=False, default=1)
     starts_at = db.Column(db.DateTime, nullable=True, index=True)
     expires_at = db.Column(db.DateTime, nullable=True, index=True)
     published_at = db.Column(db.DateTime, nullable=True)
@@ -33,6 +36,7 @@ class TeacherAnnouncement(db.Model):
 
     __table_args__ = (
         db.CheckConstraint("audience IN ('all', 'selected')", name="ck_teacher_announcement_audience"),
+        db.CheckConstraint("repeat_policy IN ('visit', 'daily', 'once')", name="ck_teacher_announcement_repeat_policy"),
     )
 
 
@@ -81,11 +85,53 @@ class TeacherAnnouncementRead(db.Model):
     read_at = db.Column(db.DateTime, nullable=True)
     dismissed_at = db.Column(db.DateTime, nullable=True)
     device_notified_at = db.Column(db.DateTime, nullable=True)
+    interaction_revision = db.Column(db.Integer, nullable=False, default=1)
 
     __table_args__ = (
         db.UniqueConstraint(
             "announcement_id",
             "teacher_id",
             name="uq_teacher_announcement_read",
+        ),
+    )
+
+
+class TeacherAnnouncementDelivery(db.Model):
+    """Per-teacher, per-visit record used for delivery analytics."""
+
+    __tablename__ = "teacher_announcement_deliveries"
+
+    id = db.Column(db.Integer, primary_key=True)
+    announcement_id = db.Column(
+        db.Integer,
+        db.ForeignKey("teacher_announcements.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    teacher_id = db.Column(
+        db.Integer,
+        db.ForeignKey("teachers.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    revision = db.Column(db.Integer, nullable=False, default=1, index=True)
+    visit_id = db.Column(db.String(96), nullable=False)
+    visit_day = db.Column(db.Date, nullable=False, index=True)
+    shown_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    read_at = db.Column(db.DateTime, nullable=True)
+    dismissed_at = db.Column(db.DateTime, nullable=True)
+    closed_at = db.Column(db.DateTime, nullable=True)
+    device_notified_at = db.Column(db.DateTime, nullable=True)
+    duration_seconds = db.Column(db.Integer, nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    __table_args__ = (
+        db.UniqueConstraint(
+            "announcement_id",
+            "teacher_id",
+            "revision",
+            "visit_id",
+            name="uq_teacher_announcement_delivery_visit",
         ),
     )

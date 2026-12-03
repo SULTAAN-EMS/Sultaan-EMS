@@ -38,7 +38,13 @@ from .academic_hierarchy import is_year_subject_available_for_class
 from .services import resolve_subject_max_score
 from .teacher_result_history import record_teacher_result_event
 from .exam_attendance_guard import exam_attendance_for_students
-from .teacher_notifications import TeacherAnnouncement, TeacherAnnouncementRead, TeacherAnnouncementTarget
+from .tenant_context import current_school_id
+from .teacher_notifications import (
+    TeacherAnnouncement,
+    TeacherAnnouncementDelivery,
+    TeacherAnnouncementRead,
+    TeacherAnnouncementTarget,
+)
 
 teachers_bp = Blueprint("admin_teachers", __name__)
 
@@ -412,7 +418,7 @@ def teacher_notifications():
     """Manage school-scoped announcements delivered to the teacher portal."""
     # The current production deployment is single-school.  Keep the nullable
     # scope ready for a later multi-school rollout without requiring its models.
-    school_id = None
+    school_id = current_school_id()
 
     if request.method == "POST":
         announcement_id = request.form.get("announcement_id", type=int)
@@ -426,6 +432,8 @@ def teacher_notifications():
         }
         starts_at = _parse_teacher_announcement_datetime(request.form.get("starts_at"))
         expires_at = _parse_teacher_announcement_datetime(request.form.get("expires_at"))
+        repeat_policy = request.form.get("repeat_policy", "visit").strip().lower()
+        reopen_on_edit = request.form.get("reopen_on_edit") == "on"
         if not title or not message:
             flash("Geli cinwaanka iyo fariinta ogeysiiska.", "danger")
             return redirect(url_for("admin_teachers.teacher_notifications"))
@@ -434,6 +442,9 @@ def teacher_notifications():
             return redirect(url_for("admin_teachers.teacher_notifications"))
         if starts_at is False or expires_at is False:
             flash("Taariikhda bilowga ama dhammaadka ma saxna.", "danger")
+            return redirect(url_for("admin_teachers.teacher_notifications"))
+        if repeat_policy not in {"visit", "daily", "once"}:
+            flash("Habka soo noqnoqoshada ogeysiiska ma saxna.", "danger")
             return redirect(url_for("admin_teachers.teacher_notifications"))
         if starts_at and expires_at and expires_at <= starts_at:
             flash("Waqtiga dhammaadku waa inuu ka dambeeyaa waqtiga bilowga.", "danger")
@@ -464,6 +475,10 @@ def teacher_notifications():
             announcement.show_popup = request.form.get("show_popup") == "on"
             announcement.send_device = request.form.get("send_device") == "on"
             announcement.is_active = is_active
+            announcement.repeat_policy = repeat_policy
+            if reopen_on_edit:
+                announcement.revision = int(announcement.revision or 1) + 1
+            announcement.reopen_on_edit = reopen_on_edit
             announcement.starts_at = starts_at
             announcement.expires_at = expires_at
             if is_active and not announcement.published_at:
@@ -486,6 +501,8 @@ def teacher_notifications():
                 show_popup=request.form.get("show_popup") == "on",
                 send_device=request.form.get("send_device") == "on",
                 is_active=is_active,
+                repeat_policy=repeat_policy,
+                reopen_on_edit=reopen_on_edit,
                 starts_at=starts_at,
                 expires_at=expires_at,
                 published_at=datetime.utcnow() if is_active else None,
@@ -550,10 +567,106 @@ def teacher_notifications():
             .group_by(TeacherAnnouncementTarget.announcement_id)
             .all()
         )
+    target_ids_by_announcement = {item.id: set() for item in announcements}
+    if announcement_ids:
+        for announcement_id, teacher_id in db.session.query(
+            TeacherAnnouncementTarget.announcement_id,
+            TeacherAnnouncementTarget.teacher_id,
+        ).filter(TeacherAnnouncementTarget.announcement_id.in_(announcement_ids)).all():
+            target_ids_by_announcement.setdefault(announcement_id, set()).add(teacher_id)
     announcement_time_labels = {}
     for item in announcements:
         local_time = (item.created_at or datetime.utcnow()).replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo("Africa/Mogadishu"))
         announcement_time_labels[item.id] = local_time.strftime("%B %d, %Y · %I:%M %p")
+
+    announcement_metrics = {
+        item.id: {"seen": 0, "read": 0, "closed": 0, "open": 0, "unseen": 0, "avg_duration": None}
+        for item in announcements
+    }
+    announcement_delivery_rows = {item.id: [] for item in announcements}
+    duration_values = {item.id: [] for item in announcements}
+    delivered_teacher_ids = {item.id: set() for item in announcements}
+    if announcement_ids:
+        delivery_rows = (
+            db.session.query(TeacherAnnouncementDelivery, Teacher)
+            .join(Teacher, Teacher.id == TeacherAnnouncementDelivery.teacher_id)
+            .filter(TeacherAnnouncementDelivery.announcement_id.in_(announcement_ids))
+            .order_by(TeacherAnnouncementDelivery.shown_at.desc())
+            .limit(5000)
+            .all()
+        )
+        for delivery, teacher in delivery_rows:
+            metrics = announcement_metrics.setdefault(
+                delivery.announcement_id,
+                {"seen": 0, "read": 0, "closed": 0, "open": 0, "unseen": 0, "avg_duration": None},
+            )
+            metrics["seen"] += 1
+            delivered_teacher_ids.setdefault(delivery.announcement_id, set()).add(delivery.teacher_id)
+            if delivery.read_at:
+                metrics["read"] += 1
+                status = "Akhriyey"
+                status_class = "read"
+                action_at = delivery.read_at
+            elif delivery.dismissed_at or delivery.closed_at:
+                metrics["closed"] += 1
+                status = "Xiray"
+                status_class = "closed"
+                action_at = delivery.closed_at or delivery.dismissed_at
+            else:
+                metrics["open"] += 1
+                status = "La tusay, weli jawaab ma bixin"
+                status_class = "open"
+                action_at = None
+            local_shown = (delivery.shown_at or datetime.utcnow()).replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo("Africa/Mogadishu"))
+            local_action = action_at.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo("Africa/Mogadishu")) if action_at else None
+            duration = delivery.duration_seconds
+            if duration is not None:
+                duration_values.setdefault(delivery.announcement_id, []).append(duration)
+            if duration is None:
+                duration_label = "--"
+            elif duration < 60:
+                duration_label = f"{duration}s"
+            else:
+                duration_label = f"{duration // 60}m {duration % 60}s"
+            announcement_delivery_rows[delivery.announcement_id].append({
+                "teacher_id": delivery.teacher_id,
+                "teacher_name": teacher.full_name,
+                "teacher_code": teacher.teacher_code,
+                "status": status,
+                "status_class": status_class,
+                "shown_at": local_shown.strftime("%b %d, %Y · %I:%M %p"),
+                "action_at": local_action.strftime("%b %d, %Y · %I:%M %p") if local_action else "--",
+                "duration": duration_label,
+                "visit_day": delivery.visit_day.strftime("%b %d, %Y") if delivery.visit_day else "--",
+            })
+        active_teacher_ids = {teacher.id for teacher in teachers}
+        teachers_by_id = {teacher.id: teacher for teacher in teachers}
+        for item in announcements:
+            recipient_ids = (
+                active_teacher_ids
+                if item.audience == "all"
+                else target_ids_by_announcement.get(item.id, set())
+            )
+            unseen_ids = recipient_ids - delivered_teacher_ids.get(item.id, set())
+            announcement_metrics[item.id]["unseen"] = len(unseen_ids)
+            for teacher_id in sorted(unseen_ids, key=lambda value: (teachers_by_id.get(value).full_name if teachers_by_id.get(value) else "")):
+                teacher = teachers_by_id.get(teacher_id)
+                if not teacher:
+                    continue
+                announcement_delivery_rows[item.id].append({
+                    "teacher_id": teacher.id,
+                    "teacher_name": teacher.full_name,
+                    "teacher_code": teacher.teacher_code,
+                    "status": "Weli ma arag",
+                    "status_class": "pending",
+                    "shown_at": "--",
+                    "action_at": "--",
+                    "duration": "--",
+                    "visit_day": "--",
+                })
+        for announcement_id, durations in duration_values.items():
+            if durations:
+                announcement_metrics[announcement_id]["avg_duration"] = round(sum(durations) / len(durations))
 
     now = datetime.utcnow()
     active_count = sum(
@@ -572,12 +685,19 @@ def teacher_notifications():
         editing_teacher_ids=editing_teacher_ids,
         editing_starts_at=editing_starts_at,
         editing_expires_at=editing_expires_at,
+        announcement_metrics=announcement_metrics,
+        announcement_delivery_rows=announcement_delivery_rows,
+        repeat_policy_labels={
+            "visit": "Visit cusub kasta",
+            "daily": "Hal mar maalintii",
+            "once": "Hal mar oo keliya",
+        },
     )
 
 
 @teachers_bp.post("/notifications/<int:announcement_id>/toggle")
 def toggle_teacher_notification(announcement_id):
-    school_id = None
+    school_id = current_school_id()
     announcement = _teacher_announcement_scope_filter(
         TeacherAnnouncement.query,
         school_id,

@@ -1,4 +1,6 @@
 import io
+import re
+import secrets
 from collections import defaultdict
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -75,7 +77,12 @@ from .teacher_services import (
 from .services import load_grade_scale_cache, resolve_subject_max_score
 from .routes_advanced_results import students_for_scope_query, _year_scope_ids_from_legacy
 from .exam_attendance_guard import attendance_score_block_message, exam_attendance_for_students
-from .teacher_notifications import TeacherAnnouncement, TeacherAnnouncementRead, TeacherAnnouncementTarget
+from .teacher_notifications import (
+    TeacherAnnouncement,
+    TeacherAnnouncementDelivery,
+    TeacherAnnouncementRead,
+    TeacherAnnouncementTarget,
+)
 
 teacher_portal_bp = Blueprint("teacher_portal", __name__)
 
@@ -558,6 +565,35 @@ def _teacher_can_receive_announcement(announcement, teacher_id):
     ).first() is not None
 
 
+def _teacher_announcement_visit_id():
+    """Return a stable browser-tab visit id, with a server fallback for old clients."""
+    candidate = (request.headers.get("X-Teacher-Visit-Id") or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9._~-]{8,96}", candidate):
+        candidate = (session.get("teacher_announcement_visit_id") or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9._~-]{8,96}", candidate):
+        candidate = secrets.token_urlsafe(24)[:96]
+        session["teacher_announcement_visit_id"] = candidate
+    return candidate
+
+
+def _teacher_announcement_visit_day():
+    return datetime.now(ZoneInfo("Africa/Mogadishu")).date()
+
+
+def _find_teacher_announcement_delivery(announcement, teacher_id, visit_id, visit_day):
+    revision = int(announcement.revision or 1)
+    query = TeacherAnnouncementDelivery.query.filter_by(
+        announcement_id=announcement.id,
+        teacher_id=teacher_id,
+        revision=revision,
+    )
+    if announcement.repeat_policy == "visit":
+        return query.filter_by(visit_id=visit_id).first()
+    if announcement.repeat_policy == "daily":
+        return query.filter_by(visit_day=visit_day).order_by(TeacherAnnouncementDelivery.shown_at.desc()).first()
+    return query.order_by(TeacherAnnouncementDelivery.shown_at.desc()).first()
+
+
 def _teacher_visible_announcements(teacher):
     school_id = _teacher_notification_school_id(teacher)
     now = datetime.utcnow()
@@ -579,20 +615,26 @@ def _teacher_visible_announcements(teacher):
         )
         .all()
     }
-    reads = {
-        row.announcement_id: row
-        for row in TeacherAnnouncementRead.query.filter(
-            TeacherAnnouncementRead.teacher_id == teacher.id,
-            TeacherAnnouncementRead.announcement_id.in_(announcement_ids),
-        ).all()
-    }
     visible = []
+    visit_id = _teacher_announcement_visit_id()
+    visit_day = _teacher_announcement_visit_day()
+    deliveries_created = False
     for item in announcements:
         if item.audience == "selected" and item.id not in targeted_ids:
             continue
-        read = reads.get(item.id)
-        if read and (read.dismissed_at or read.read_at):
+        delivery = _find_teacher_announcement_delivery(item, teacher.id, visit_id, visit_day)
+        if delivery:
             continue
+        delivery = TeacherAnnouncementDelivery(
+            announcement_id=item.id,
+            teacher_id=teacher.id,
+            revision=int(item.revision or 1),
+            visit_id=visit_id,
+            visit_day=visit_day,
+            shown_at=now,
+        )
+        db.session.add(delivery)
+        deliveries_created = True
         visible.append({
             "id": item.id,
             "title": item.title,
@@ -600,7 +642,11 @@ def _teacher_visible_announcements(teacher):
             "show_popup": bool(item.show_popup),
             "send_device": bool(item.send_device),
             "created_at": (item.created_at or now).replace(tzinfo=ZoneInfo("UTC")).isoformat(),
+            "repeat_policy": item.repeat_policy or "visit",
+            "revision": int(item.revision or 1),
         })
+    if deliveries_created:
+        db.session.commit()
     return visible
 
 
@@ -613,6 +659,18 @@ def teacher_notifications_feed():
     return response
 
 
+def _notification_duration_seconds():
+    payload = request.get_json(silent=True) or {}
+    raw_value = payload.get("duration_seconds") if isinstance(payload, dict) else None
+    if raw_value is None:
+        raw_value = request.form.get("duration_seconds")
+    try:
+        value = int(float(raw_value))
+    except (TypeError, ValueError):
+        return None
+    return max(0, min(value, 86400))
+
+
 def _record_teacher_notification_read(announcement_id, *, dismissed=False):
     teacher = get_current_teacher()
     school_id = _teacher_notification_school_id(teacher)
@@ -622,6 +680,19 @@ def _record_teacher_notification_read(announcement_id, *, dismissed=False):
     ).first_or_404()
     if not _teacher_can_receive_announcement(announcement, teacher.id):
         abort(404)
+    visit_id = _teacher_announcement_visit_id()
+    visit_day = _teacher_announcement_visit_day()
+    delivery = _find_teacher_announcement_delivery(announcement, teacher.id, visit_id, visit_day)
+    if not delivery:
+        delivery = TeacherAnnouncementDelivery(
+            announcement_id=announcement.id,
+            teacher_id=teacher.id,
+            revision=int(announcement.revision or 1),
+            visit_id=visit_id,
+            visit_day=visit_day,
+            shown_at=datetime.utcnow(),
+        )
+        db.session.add(delivery)
     record = TeacherAnnouncementRead.query.filter_by(
         announcement_id=announcement.id,
         teacher_id=teacher.id,
@@ -633,9 +704,19 @@ def _record_teacher_notification_read(announcement_id, *, dismissed=False):
         )
         db.session.add(record)
     now = datetime.utcnow()
-    record.read_at = record.read_at or now
+    duration = _notification_duration_seconds()
     if dismissed:
+        delivery.dismissed_at = now
+        delivery.closed_at = now
         record.dismissed_at = now
+    else:
+        delivery.read_at = delivery.read_at or now
+        record.read_at = record.read_at or now
+    if duration is not None:
+        delivery.duration_seconds = duration
+    record.interaction_revision = int(announcement.revision or 1)
+    if dismissed:
+        record.dismissed_at = record.dismissed_at or now
     db.session.commit()
     return jsonify({"ok": True})
 
@@ -650,6 +731,51 @@ def mark_teacher_notification_read(announcement_id):
 @teacher_login_required
 def dismiss_teacher_notification(announcement_id):
     return _record_teacher_notification_read(announcement_id, dismissed=True)
+
+
+@teacher_portal_bp.post("/notifications/<int:announcement_id>/device-notified")
+@teacher_login_required
+def mark_teacher_notification_device_notified(announcement_id):
+    teacher = get_current_teacher()
+    school_id = _teacher_notification_school_id(teacher)
+    announcement = TeacherAnnouncement.query.filter(
+        TeacherAnnouncement.id == announcement_id,
+        _teacher_announcement_scope_clause(school_id),
+    ).first_or_404()
+    if not _teacher_can_receive_announcement(announcement, teacher.id):
+        abort(404)
+    visit_id = _teacher_announcement_visit_id()
+    delivery = _find_teacher_announcement_delivery(
+        announcement,
+        teacher.id,
+        visit_id,
+        _teacher_announcement_visit_day(),
+    )
+    if not delivery:
+        delivery = TeacherAnnouncementDelivery(
+            announcement_id=announcement.id,
+            teacher_id=teacher.id,
+            revision=int(announcement.revision or 1),
+            visit_id=visit_id,
+            visit_day=_teacher_announcement_visit_day(),
+            shown_at=datetime.utcnow(),
+        )
+        db.session.add(delivery)
+    delivery.device_notified_at = delivery.device_notified_at or datetime.utcnow()
+    record = TeacherAnnouncementRead.query.filter_by(
+        announcement_id=announcement.id,
+        teacher_id=teacher.id,
+    ).first()
+    if not record:
+        record = TeacherAnnouncementRead(
+            announcement_id=announcement.id,
+            teacher_id=teacher.id,
+        )
+        db.session.add(record)
+    record.device_notified_at = record.device_notified_at or delivery.device_notified_at
+    record.interaction_revision = int(announcement.revision or 1)
+    db.session.commit()
+    return jsonify({"ok": True})
 
 
 @teacher_portal_bp.route("/result-entry")

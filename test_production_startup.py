@@ -21,13 +21,16 @@ class ProductionStartupTests(unittest.TestCase):
             "migrations.phase_28_teacher_missing_mark_unreadable_reason.upgrade"
         ) as extend_reasons, patch(
             "migrations.phase_47_teacher_announcements.upgrade"
-        ) as create_teacher_announcements:
+        ) as create_teacher_announcements, patch(
+            "migrations.phase_48_teacher_announcement_tracking.upgrade"
+        ) as create_teacher_announcement_tracking:
             self.assertFalse(apply_teacher_result_report_migrations("sqlite:///local.db"))
             self.assertTrue(apply_teacher_result_report_migrations("postgresql+psycopg://db"))
 
         create_reports.assert_called_once_with()
         extend_reasons.assert_called_once_with()
         create_teacher_announcements.assert_called_once_with()
+        create_teacher_announcement_tracking.assert_called_once_with()
 
     def test_production_app_creation_does_not_bootstrap_database(self):
         def unexpected_database_bootstrap():
