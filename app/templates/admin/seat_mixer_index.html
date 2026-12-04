@@ -39,6 +39,10 @@
           <label for="smAcademicExam"><i class="fa-solid fa-file-circle-check" aria-hidden="true"></i> Exam Type</label>
           <select id="smAcademicExam" aria-label="Select exam type for exam halls"></select>
         </div>
+        <div class="sm-year-scope sm-year-scope-front">
+          <label for="smAcademicSession"><i class="fa-solid fa-clock" aria-hidden="true"></i> Fadhi / Sitting</label>
+          <select id="smAcademicSession" aria-label="Select scheduled sitting for exam halls"></select>
+        </div>
         </div>
         <h2><span class="ico"><i class="fa-solid fa-building-columns"></i></span>Exam Halls</h2>
         <div class="sm-hall-list" id="smHallList"></div>
@@ -57,7 +61,7 @@
               <button class="sm-btn save" id="smConfirmCreateBtn" style="width:100%;"><i class="fa-solid fa-check"></i> Create Hall</button>
             </div>
           </div>
-          <p class="sm-hint">After the end time passes, this hall will automatically become <b>expired</b> and will not add ongoing load to the system.</p>
+        <p class="sm-hint">The selected sitting keeps this hall and its students separate from other sittings under the same exam type. Legacy halls without a sitting remain unchanged.</p>
         </div>
       </div>
     </div>
@@ -264,7 +268,7 @@
   </div>
 </div>
 
-<script src="{{ url_for('static', filename='js/seat_mixer.js', v='seat-attendance-sync-20261110-1') }}"></script>
+<script src="{{ url_for('static', filename='js/seat_mixer.js', v='seat-session-scope-20261204-1') }}"></script>
 <script>
 window.SM_init({
   halls: {{ halls|tojson }},
@@ -274,6 +278,8 @@ window.SM_init({
   exams: {{ exams|tojson }},
   examId: {{ exam_id|tojson }},
   examScope: {{ exam_scope|tojson }},
+  sessions: {{ sessions|tojson }},
+  sessionId: {{ session_id|tojson }},
   levelsByYear: {{ levels_by_year|tojson }},
   classPalette: {{ class_palette|tojson }},
   schoolName: {{ school_name|tojson }},

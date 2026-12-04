@@ -189,6 +189,18 @@ def ensure_schema_compatibility():
     add_column_if_missing("exam_halls", "exam_type_id", column_sql(dialect, "exam_type_id", "INTEGER"))
     add_column_if_missing("exam_halls", "academic_class_id", column_sql(dialect, "academic_class_id", "INTEGER"))
     add_column_if_missing("exam_halls", "academic_year_id", column_sql(dialect, "academic_year_id", "INTEGER"))
+    # Seat Mixer sitting scope. NULL preserves all legacy hall behavior while
+    # allowing multiple independent plans under the same exam type.
+    add_column_if_missing("exam_halls", "exam_session_id", column_sql(dialect, "exam_session_id", "INTEGER"))
+    add_index_if_missing("exam_halls", "idx_exam_halls_exam_session", ["exam_session_id"])
+    add_foreign_key_if_missing(
+        "exam_halls",
+        "fk_exam_halls_exam_session_id",
+        ["exam_session_id"],
+        "exam_sessions",
+        ["id"],
+        ondelete="SET NULL",
+    )
     backfill_exam_hall_years()
     add_column_if_missing("attendance_records", "exam_hall_id", column_sql(dialect, "exam_hall_id", "INTEGER"))
     add_column_if_missing("attendance_records", "subject_id", column_sql(dialect, "subject_id", "INTEGER"))

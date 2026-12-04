@@ -427,6 +427,11 @@ def session_matches_context(session, year_id, exam, legacy_exam_type):
 
 def attendance_session_context(year_id, exam_id, exam_type_id, exam_hall_id, exam_session_id):
     hall, exam, legacy_exam_type = hall_context(year_id, exam_id, exam_type_id, exam_hall_id)
+    # A Seat Mixer hall may now be bound to one scheduled sitting. Infer that
+    # sitting when an older link opens attendance without an explicit query
+    # parameter; legacy halls remain unchanged and still require a selection.
+    if not exam_session_id and hall and getattr(hall, "exam_session_id", None):
+        exam_session_id = hall.exam_session_id
     session = db.session.get(ExamSession, exam_session_id)
     if not session or not session_matches_context(session, year_id, exam, legacy_exam_type):
         raise ValueError("Fadhiga jadwalka la doortay kuma jiro sanadkan iyo imtixaankan.")

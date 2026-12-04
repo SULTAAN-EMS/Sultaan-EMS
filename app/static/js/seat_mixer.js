@@ -29,6 +29,8 @@
     exams: [],
     examId: null,
     examScope: '',
+    sessions: [],
+    sessionId: null,
     classPalette: PALETTE,
     csrfToken: '',
     schoolName: 'School',
@@ -152,6 +154,15 @@
       return '<option value="' + exam.id + '">' + escapeHtml(exam.name) + '</option>';
     }).join('') + '<option value="unassigned">Halls aan imtixaan loo qoondeyn</option>';
     select.value = SM.examScope || (SM.examId ? String(SM.examId) : '');
+  }
+
+  function renderAcademicSessionSelect() {
+    var select = $('smAcademicSession');
+    if (!select) return;
+    select.innerHTML = '<option value="">Dhammaan fadhiyada / Legacy halls</option>' + SM.sessions.map(function (session) {
+      return '<option value="' + session.id + '">' + escapeHtml(session.label) + '</option>';
+    }).join('');
+    select.value = SM.sessionId ? String(SM.sessionId) : '';
   }
 
   function setAcademicYear(yearId, resetBuilderSelection) {
@@ -682,7 +693,7 @@
       var expired = isExpired(h);
       return '<div class="sm-hall-card" data-hall="' + h.id + '">' +
         '<div><div class="hname">' + escapeHtml(h.name) + '</div>' +
-        '<div class="hmeta">' + fmtRange(h.start_time, h.end_time) + ' · ' + h.version_count + ' version' + (h.version_count > 1 ? 's' : '') + (h.academic_year_name ? ' · ' + escapeHtml(h.academic_year_name) : '') + (h.exam_name ? ' · ' + escapeHtml(h.exam_name) : ' · Exam aan loo qoondeyn') + '</div></div>' +
+        '<div class="hmeta">' + fmtRange(h.start_time, h.end_time) + ' · ' + h.version_count + ' version' + (h.version_count > 1 ? 's' : '') + (h.academic_year_name ? ' · ' + escapeHtml(h.academic_year_name) : '') + (h.exam_name ? ' · ' + escapeHtml(h.exam_name) : ' · Exam aan loo qoondeyn') + (h.exam_session ? ' · ' + escapeHtml(h.exam_session.label) : ' · Fadhi lama cayimin') + '</div></div>' +
         '<span class="sm-badge ' + (expired ? 'b-expired' : 'b-active') + '">' + (expired ? 'Expired' : 'Active') + '</span>' +
         '<div class="sm-card-actions"><button class="sm-menu-btn" data-menu-kind="hall" data-menu-id="' + h.id + '" aria-label="Manage hall"><i class="fa-solid fa-ellipsis"></i></button></div>' +
         '</div>';
@@ -734,7 +745,7 @@
     fetch('/admin/seat-mixer/api/create-hall', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': SM.csrfToken },
-      body: JSON.stringify({ name: name, start: start || null, end: end || null, academic_year_id: SM.academicYearId, exam_id: SM.examId })
+      body: JSON.stringify({ name: name, start: start || null, end: end || null, academic_year_id: SM.academicYearId, exam_id: SM.examId, exam_session_id: SM.sessionId || null })
     })
       .then(function (r) { return r.json(); })
       .then(function (data) {
@@ -766,7 +777,7 @@
     $('smHallStatusBadge').innerHTML = '<span class="sm-badge ' + (expired ? 'b-expired' : 'b-active') + '">' + (expired ? 'Expired' : 'Active') + '</span>';
 
     // Fetch versions from API
-    fetch('/admin/seat-mixer/api/hall/' + hallId + '/versions?academic_year_id=' + encodeURIComponent(SM.academicYearId || '') + '&exam_id=' + encodeURIComponent(SM.examId || ''))
+    fetch('/admin/seat-mixer/api/hall/' + hallId + '/versions?academic_year_id=' + encodeURIComponent(SM.academicYearId || '') + '&exam_id=' + encodeURIComponent(SM.examId || '') + '&exam_session_id=' + encodeURIComponent(SM.sessionId || ''))
       .then(function (r) { return r.json(); })
       .then(function (data) {
         SM.currentVersions = data.versions || [];
@@ -847,7 +858,7 @@
     }
     var fields = '';
     if (action === 'rename') fields = '<div class="sm-field"><label>Hall name</label><input id="smManageName" type="text" value="' + escapeHtml(hall.name) + '"></div>';
-    else if (action === 'edit') fields = '<div class="sm-manage-fields two"><div class="sm-field"><label>Hall name</label><input id="smManageName" type="text" value="' + escapeHtml(hall.name) + '"></div><div class="sm-field"><label>Exam type</label><select id="smManageExam">' + SM.exams.map(function (exam) { return '<option value="' + exam.id + '"' + (String(hall.exam_id || '') === String(exam.id) ? ' selected' : '') + '>' + escapeHtml(exam.name) + '</option>'; }).join('') + '</select></div><div class="sm-field"><label>Start</label><input id="smManageStart" type="datetime-local" value="' + (hall.start_time || '') + '"></div><div class="sm-field"><label>End</label><input id="smManageEnd" type="datetime-local" value="' + (hall.end_time || '') + '"></div></div>';
+    else if (action === 'edit') fields = '<div class="sm-manage-fields two"><div class="sm-field"><label>Hall name</label><input id="smManageName" type="text" value="' + escapeHtml(hall.name) + '"></div><div class="sm-field"><label>Exam type</label><select id="smManageExam">' + SM.exams.map(function (exam) { return '<option value="' + exam.id + '"' + (String(hall.exam_id || '') === String(exam.id) ? ' selected' : '') + '>' + escapeHtml(exam.name) + '</option>'; }).join('') + '</select></div><div class="sm-field"><label>Fadhi / Sitting</label><select id="smManageSession"><option value="">Legacy / dhammaan fadhiyada</option>' + SM.sessions.map(function (session) { return '<option value="' + session.id + '"' + (String(hall.exam_session_id || '') === String(session.id) ? ' selected' : '') + '>' + escapeHtml(session.label) + '</option>'; }).join('') + '</select></div><div class="sm-field"><label>Start</label><input id="smManageStart" type="datetime-local" value="' + (hall.start_time || '') + '"></div><div class="sm-field"><label>End</label><input id="smManageEnd" type="datetime-local" value="' + (hall.end_time || '') + '"></div></div>';
     else fields = '<div class="sm-field"><label>' + (action === 'start' ? 'Exam start' : 'Exam end') + '</label><input id="smManageDate" type="datetime-local" value="' + ((action === 'start' ? hall.start_time : hall.end_time) || '') + '"></div>';
     openManage({
       title: action === 'rename' ? 'Rename hall' : (action === 'edit' ? 'Edit hall details' : 'Update exam ' + action + ' date'),
@@ -858,6 +869,7 @@
         if ($('smManageStart')) body.start = $('smManageStart').value || null;
         if ($('smManageEnd')) body.end = $('smManageEnd').value || null;
         if ($('smManageExam')) body.exam_id = $('smManageExam').value;
+        if ($('smManageSession')) body.exam_session_id = $('smManageSession').value || null;
         if ($('smManageDate')) body[action] = $('smManageDate').value || null;
         requestJson('/admin/seat-mixer/api/hall/' + hallId, 'PATCH', body)
           .then(function (data) { Object.assign(hall, data.hall); closeManage(); renderHallsScreen(); notify('Hall details updated.'); })
@@ -2030,12 +2042,21 @@
       ['hall_id', 'version_id', 'snapshot_id'].forEach(function (key) { url.searchParams.delete(key); });
       url.searchParams.set('academic_year_id', this.value);
       url.searchParams.delete('exam_id');
+      url.searchParams.delete('exam_session_id');
       window.location.assign(url.pathname + url.search + url.hash);
     });
     $('smAcademicExam').addEventListener('change', function () {
       var url = new URL(window.location.href);
       ['hall_id', 'version_id', 'snapshot_id'].forEach(function (key) { url.searchParams.delete(key); });
       url.searchParams.set('exam_id', this.value);
+      url.searchParams.delete('exam_session_id');
+      window.location.assign(url.pathname + url.search + url.hash);
+    });
+    $('smAcademicSession').addEventListener('change', function () {
+      var url = new URL(window.location.href);
+      ['hall_id', 'version_id', 'snapshot_id'].forEach(function (key) { url.searchParams.delete(key); });
+      if (this.value) url.searchParams.set('exam_session_id', this.value);
+      else url.searchParams.delete('exam_session_id');
       window.location.assign(url.pathname + url.search + url.hash);
     });
     $('smBackToVersionsBtn').addEventListener('click', function () {
@@ -2543,6 +2564,8 @@
     SM.academicYearId = parseInt(opts.academicYearId, 10) || (SM.academicYears[0] && SM.academicYears[0].id) || null;
     SM.examId = parseInt(opts.examId, 10) || null;
     SM.examScope = opts.examScope || (SM.examId ? String(SM.examId) : '');
+    SM.sessions = opts.sessions || [];
+    SM.sessionId = parseInt(opts.sessionId, 10) || null;
     SM.levels = SM.levelsByYear[String(SM.academicYearId)] || opts.levels || [];
     SM.classPalette = opts.classPalette || PALETTE;
     SM.csrfToken = opts.csrfToken || '';
@@ -2557,6 +2580,7 @@
 
     renderAcademicYearSelect();
     renderAcademicExamSelect();
+    renderAcademicSessionSelect();
     initEvents();
     fetch('/admin/seat-mixer/api/appearance')
       .then(function (response) { return response.json(); })

@@ -3130,6 +3130,15 @@ class ExamHall(TimestampMixin, db.Model):
     exam_type_id = db.Column(db.Integer, db.ForeignKey("exam_types.id", ondelete="SET NULL"), nullable=True, index=True)
     academic_class_id = db.Column(db.Integer, db.ForeignKey("academic_classes.id", ondelete="SET NULL"), nullable=True, index=True)
 
+    # Optional scheduled-sitting scope. Legacy halls remain NULL and keep the
+    # existing exam-wide behavior; new halls can be isolated per sitting.
+    exam_session_id = db.Column(
+        db.Integer,
+        db.ForeignKey("exam_sessions.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
     # Seat Mixer v2: time window for active/expired status
     start_time = db.Column(db.DateTime, nullable=True)
     end_time = db.Column(db.DateTime, nullable=True)
@@ -3144,6 +3153,7 @@ class ExamHall(TimestampMixin, db.Model):
     exam_type = db.relationship("ExamType", backref=db.backref("legacy_halls", lazy="dynamic"))
     academic_class = db.relationship("AcademicClass", backref=db.backref("halls", lazy="dynamic"))
     academic_year = db.relationship("AcademicYear", backref=db.backref("seat_mixer_halls", lazy="dynamic"))
+    exam_session = db.relationship("ExamSession", backref=db.backref("exam_halls", lazy="dynamic"))
 
     versions = db.relationship(
         "ExamHallVersion",

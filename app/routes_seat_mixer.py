@@ -29,6 +29,7 @@ from .models import (
     ExamHall,
     ExamHallEnrollment,
     ExamHallVersion,
+    ExamSession,
     ExamType,
     IdCardIssue,
     SeatAssignment,
@@ -159,6 +160,39 @@ def seat_mixer_exams_for_year(academic_year_id):
     )
 
 
+def seat_mixer_sessions_for_exam(academic_year_id, exam_id):
+    """Return scheduled sittings for one official exam/year scope."""
+    if not academic_year_id or not exam_id:
+        return []
+    return (
+        ExamSession.query
+        .filter(
+            ExamSession.academic_year_id == academic_year_id,
+            ExamSession.exam_id == exam_id,
+        )
+        .order_by(ExamSession.session_date, ExamSession.session_time, ExamSession.id)
+        .all()
+    )
+
+
+def serialize_seat_mixer_session(session):
+    if not session:
+        return None
+    date_label = session.session_date.strftime("%Y-%m-%d") if session.session_date else ""
+    label = session.sitting_label or "Fadhi aan magac lahayn"
+    if date_label:
+        label = f"{date_label} · {label}"
+    if session.session_time:
+        label = f"{label} · {session.session_time.strftime('%H:%M')}"
+    return {
+        "id": session.id,
+        "label": label,
+        "sitting_label": session.sitting_label,
+        "date": date_label,
+        "time": session.session_time.strftime("%H:%M") if session.session_time else None,
+    }
+
+
 def seat_mixer_hall_exam_id(hall):
     """Return the canonical exam scope for a hall, if it has one."""
     return hall.exam_id or None
@@ -177,6 +211,10 @@ def seat_mixer_scope_error(hall, *, academic_year_id=None, exam_id=None, require
         return "This exam hall belongs to a different academic year."
     if exam_id and hall.exam_id != exam_id:
         return "This exam hall belongs to a different exam type."
+    if hall.exam_session_id:
+        session = hall.exam_session
+        if not session or session.academic_year_id != hall_year_id or session.exam_id != hall.exam_id:
+            return "This exam hall has an inconsistent scheduled-sitting scope."
     if require_active_exam and not hall.exam.is_active:
         return "The selected exam type is inactive."
     return None
@@ -533,10 +571,15 @@ def replace_active_assignments(version_id, assignments, config):
         ))
 
 
-def active_assignments_elsewhere(student_ids, target_version_id, exam_id):
-    """Find current seat placements for these students in other versions of this exam."""
+def active_assignments_elsewhere(student_ids, target_version_id, exam_id, exam_session_id=None):
+    """Find placements in another hall within the same exam sitting scope."""
     if not student_ids:
         return []
+    session_scope = (
+        ExamHall.exam_session_id == exam_session_id
+        if exam_session_id
+        else ExamHall.exam_session_id.is_(None)
+    )
     return (
         db.session.query(SeatMixerAssignment, ExamHallVersion, ExamHall)
         .join(ExamHallVersion, SeatMixerAssignment.version_id == ExamHallVersion.id)
@@ -545,6 +588,7 @@ def active_assignments_elsewhere(student_ids, target_version_id, exam_id):
             SeatMixerAssignment.student_id.in_(student_ids),
             SeatMixerAssignment.version_id != target_version_id,
             ExamHall.exam_id == exam_id,
+            session_scope,
         )
         .with_for_update()
         .all()
@@ -691,9 +735,18 @@ def seat_mixer_attendance_plan(version):
 
 
 def seat_mixer_same_exam_hall_filters(hall):
-    """Match canonical and legacy halls belonging to the same examination."""
+    """Match halls belonging to the same exam *and scheduled sitting*.
+
+    A NULL session is the legacy scope. It remains isolated from explicit
+    sittings so a new Thursday plan cannot move or conflict with old plans.
+    """
+    session_scope = (
+        ExamHall.exam_session_id == hall.exam_session_id
+        if hall.exam_session_id
+        else ExamHall.exam_session_id.is_(None)
+    )
     if hall.exam_id:
-        filters = [ExamHall.exam_id == hall.exam_id]
+        filters = [and_(ExamHall.exam_id == hall.exam_id, session_scope)]
         if hall.exam:
             legacy_exam_type = ExamType.query.filter_by(
                 academic_year_id=hall.exam.academic_year_id,
@@ -703,10 +756,11 @@ def seat_mixer_same_exam_hall_filters(hall):
                 filters.append(and_(
                     ExamHall.exam_id.is_(None),
                     ExamHall.exam_type_id == legacy_exam_type.id,
+                    session_scope,
                 ))
         return filters
     if hall.exam_type_id:
-        return [ExamHall.exam_type_id == hall.exam_type_id]
+        return [and_(ExamHall.exam_type_id == hall.exam_type_id, session_scope)]
     return [ExamHall.id == hall.id]
 
 
@@ -773,6 +827,8 @@ def seat_mixer_attendance_sync_preview(plan):
         "academic_year_name": academic_year.name if academic_year else "",
         "exam_id": hall.exam_id,
         "exam_name": hall.exam.name,
+        "exam_session_id": hall.exam_session_id,
+        "exam_session": serialize_seat_mixer_session(hall.exam_session),
         "version_id": plan["version"].id,
         "version_label": plan["version"].label,
         "snapshot_id": plan["snapshot"].id,
@@ -890,6 +946,18 @@ def index():
     else:
         selected_exam = exams[0] if exams else None
 
+    requested_session_id = request.args.get("exam_session_id", type=int)
+    session_options = seat_mixer_sessions_for_exam(
+        selected_year.id if selected_year else None,
+        selected_exam.id if selected_exam else None,
+    )
+    selected_session = next(
+        (session for session in session_options if session.id == requested_session_id),
+        None,
+    )
+    if requested_session_id and not selected_session:
+        abort(404)
+
     # Legacy halls without an explicit scope remain visible only in the
     # current-year bucket. New halls always carry their selected year.
     legacy_fallback_year_id = current_year.id if current_year else None
@@ -920,6 +988,7 @@ def index():
             (unassigned_exam_scope and seat_mixer_hall_exam_id(hall) is None)
             or (not unassigned_exam_scope and selected_exam and seat_mixer_hall_exam_id(hall) == selected_exam.id)
         )
+        and (not selected_session or hall.exam_session_id == selected_session.id)
     ]
 
     # The builder must use the year-aware hierarchy, not the global legacy
@@ -941,6 +1010,8 @@ def index():
             "academic_year_id": seat_mixer_hall_year_id(h, legacy_fallback_year_id),
             "exam_id": seat_mixer_hall_exam_id(h),
             "exam_name": h.exam.name if h.exam else None,
+            "exam_session_id": h.exam_session_id,
+            "exam_session": serialize_seat_mixer_session(h.exam_session),
             "academic_year_name": (
                 h.academic_year.name if h.academic_year else
                 h.exam.academic_year.name if h.exam and h.exam.academic_year else
@@ -962,6 +1033,8 @@ def index():
         exams=[{"id": exam.id, "name": exam.name} for exam in exams],
         exam_id=selected_exam.id if selected_exam else None,
         exam_scope="unassigned" if unassigned_exam_scope else (str(selected_exam.id) if selected_exam else ""),
+        sessions=[serialize_seat_mixer_session(session) for session in session_options],
+        session_id=selected_session.id if selected_session else None,
         levels_by_year=levels_by_year,
         class_palette=CLASS_PALETTE,
         school_name=get_school_name(),
@@ -977,6 +1050,7 @@ def api_create_hall():
     end = data.get("end")
     requested_year_id = data.get("academic_year_id")
     requested_exam_id = data.get("exam_id")
+    requested_session_id = data.get("exam_session_id")
     try:
         requested_year_id = int(requested_year_id) if requested_year_id else None
     except (TypeError, ValueError):
@@ -985,8 +1059,13 @@ def api_create_hall():
         requested_exam_id = int(requested_exam_id) if requested_exam_id else None
     except (TypeError, ValueError):
         requested_exam_id = None
+    try:
+        requested_session_id = int(requested_session_id) if requested_session_id else None
+    except (TypeError, ValueError):
+        requested_session_id = None
     academic_year = db.session.get(AcademicYear, requested_year_id) if requested_year_id else get_current_academic_year()
     exam = db.session.get(Exam, requested_exam_id) if requested_exam_id else None
+    session = db.session.get(ExamSession, requested_session_id) if requested_session_id else None
 
     if not name:
         return jsonify({"error": "Hall name is required"}), 400
@@ -994,6 +1073,12 @@ def api_create_hall():
         return jsonify({"error": "Select a valid academic year before creating an exam hall."}), 400
     if not exam or exam.academic_year_id != academic_year.id or not exam.is_active:
         return jsonify({"error": "Select a valid exam type for the selected academic year."}), 400
+    if requested_session_id and (
+        not session
+        or session.academic_year_id != academic_year.id
+        or session.exam_id != exam.id
+    ):
+        return jsonify({"error": "Select a valid scheduled sitting for the selected exam type."}), 400
 
     # Parse datetimes
     try:
@@ -1020,6 +1105,7 @@ def api_create_hall():
         sort_order=existing_count,
         academic_year_id=academic_year.id,
         exam_id=exam.id,
+        exam_session_id=session.id if session else None,
     )
     db.session.add(hall)
     db.session.flush()
@@ -1047,6 +1133,8 @@ def api_create_hall():
             "academic_year_name": hall.academic_year.name if hall.academic_year else None,
             "exam_id": hall.exam_id,
             "exam_name": hall.exam.name if hall.exam else None,
+            "exam_session_id": hall.exam_session_id,
+            "exam_session": serialize_seat_mixer_session(hall.exam_session),
             "start_time": hall.start_time.strftime("%Y-%m-%dT%H:%M") if hall.start_time else None,
             "end_time": hall.end_time.strftime("%Y-%m-%dT%H:%M") if hall.end_time else None,
             "version_count": 1,
@@ -1136,6 +1224,29 @@ def api_manage_hall(hall_id):
             }), 409
         hall.exam_id = exam.id
 
+    if "exam_session_id" in data:
+        raw_session_id = data.get("exam_session_id")
+        try:
+            requested_session_id = int(raw_session_id) if raw_session_id else None
+        except (TypeError, ValueError):
+            requested_session_id = None
+        session = db.session.get(ExamSession, requested_session_id) if requested_session_id else None
+        if session and (
+            session.academic_year_id != seat_mixer_hall_year_id(hall)
+            or session.exam_id != hall.exam_id
+        ):
+            return jsonify({"error": "Select a scheduled sitting belonging to this hall's exam and academic year."}), 400
+        if hall.exam_session_id != requested_session_id and any(
+            SeatMixerAssignment.query.filter_by(version_id=version.id).first()
+            or SeatMixerSaveSnapshot.query.filter_by(version_id=version.id).first()
+            or SeatAssignment.query.filter_by(exam_hall_id=hall.id).first()
+            for version in hall.versions
+        ):
+            return jsonify({
+                "error": "A hall with saved seating cannot be moved to another sitting. Create a new hall for the new sitting."
+            }), 409
+        hall.exam_session_id = requested_session_id
+
     hall.name = name
     hall.start_time = start_dt
     hall.end_time = end_dt
@@ -1154,6 +1265,8 @@ def api_manage_hall(hall_id):
             "academic_year_name": hall.academic_year.name if hall.academic_year else None,
             "exam_id": hall.exam_id,
             "exam_name": hall.exam.name if hall.exam else None,
+            "exam_session_id": hall.exam_session_id,
+            "exam_session": serialize_seat_mixer_session(hall.exam_session),
             "start_time": hall.start_time.strftime("%Y-%m-%dT%H:%M") if hall.start_time else None,
             "end_time": hall.end_time.strftime("%Y-%m-%dT%H:%M") if hall.end_time else None,
             "version_count": len(hall.versions),
@@ -1279,6 +1392,7 @@ def api_versions(hall_id):
     hall = db.session.get(ExamHall, hall_id) or abort(404)
     selected_year_id = request.args.get("academic_year_id", type=int)
     selected_exam_id = request.args.get("exam_id", type=int)
+    selected_session_id = request.args.get("exam_session_id", type=int)
     if selected_year_id:
         effective_year_id = seat_mixer_hall_year_id(
             hall,
@@ -1288,6 +1402,8 @@ def api_versions(hall_id):
             return jsonify({"error": "This exam hall belongs to a different academic year."}), 409
     if selected_exam_id and hall.exam_id != selected_exam_id:
         return jsonify({"error": "This exam hall belongs to a different exam type."}), 409
+    if selected_session_id and hall.exam_session_id != selected_session_id:
+        return jsonify({"error": "This exam hall belongs to a different scheduled sitting."}), 409
 
     ordered_versions = sorted(
         hall.versions,
@@ -1325,6 +1441,8 @@ def api_versions(hall_id):
             "academic_year_name": hall.academic_year.name if hall.academic_year else None,
             "exam_id": hall.exam_id,
             "exam_name": hall.exam.name if hall.exam else None,
+            "exam_session_id": hall.exam_session_id,
+            "exam_session": serialize_seat_mixer_session(hall.exam_session),
             "start_time": hall.start_time.strftime("%Y-%m-%dT%H:%M") if hall.start_time else None,
             "end_time": hall.end_time.strftime("%Y-%m-%dT%H:%M") if hall.end_time else None,
             "is_expired": is_expired(hall),
@@ -1496,6 +1614,8 @@ def api_version_data(version_id):
         "hall_name": hall.name,
         "exam_id": hall.exam_id,
         "exam_name": hall.exam.name if hall.exam else None,
+        "exam_session_id": hall.exam_session_id,
+        "exam_session": serialize_seat_mixer_session(hall.exam_session),
         "version_label": version.label,
         "is_expired": is_expired(hall),
         "config": config,
@@ -1642,6 +1762,7 @@ def api_save():
         incoming_student_ids,
         version_id,
         requested_exam_id,
+        hall.exam_session_id,
     )
     conflicting_student_ids = {row.student_id for row, _, _ in other_assignments}
     unconfirmed_ids = conflicting_student_ids - transfer_student_ids
@@ -1870,6 +1991,7 @@ def api_attendance_sync(version_id):
                 academic_year_id=plan["year_id"],
                 exam_id=hall.exam_id,
                 exam_hall_id=hall.id,
+                exam_session_id=hall.exam_session_id,
             ),
         })
     except Exception as exc:
@@ -2248,6 +2370,8 @@ def print_arrangement():
         school_logo=stored_photo_url(logo_setting.value) if logo_setting and logo_setting.value else None,
         academic_year_name=academic_year_name,
         exam_name=exam_name,
+        exam_session=hall.exam_session,
+        exam_session_label=serialize_seat_mixer_session(hall.exam_session)["label"] if hall.exam_session else None,
         hall_start_time=hall.start_time,
         plan_date_label=format_seat_plan_date(hall.start_time),
         orientation=orientation,
