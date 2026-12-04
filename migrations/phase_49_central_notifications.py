@@ -17,7 +17,7 @@ from app.central_notifications import (
     PortalNotificationTarget,
     upsert_teacher_announcement_notification,
 )
-from app.models import School, User
+from app.models import User
 from app.teacher_notifications import TeacherAnnouncement, TeacherAnnouncementTarget
 
 
@@ -33,10 +33,9 @@ def upgrade():
                     "SELECT pg_advisory_xact_lock(hashtext(:lock_name)::bigint)"
                 ), {"lock_name": VERSION})
             db.metadata.create_all(bind=connection, tables=[
-                # Include the existing principal tables so SQLAlchemy can
-                # resolve notification foreign keys even when this migration
-                # runs before the full model graph has been traversed.
-                School.__table__,
+                # ``created_by_id`` references the legacy users table, which
+                # is present in every supported production schema. The newer
+                # multi-school table is intentionally not required here.
                 User.__table__,
                 NotificationSubscription.__table__,
                 PortalNotification.__table__,

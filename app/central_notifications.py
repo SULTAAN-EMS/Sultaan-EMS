@@ -28,7 +28,11 @@ class NotificationSubscription(db.Model):
     __tablename__ = "notification_subscriptions"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="SET NULL"), nullable=True, index=True)
+    # Keep this as an optional scalar for the legacy production schema. Some
+    # deployments do not have the multi-school ``schools`` table yet; tenant
+    # validation still happens in the delivery queries and can be upgraded to
+    # a foreign key when that shared table is present everywhere.
+    school_id = db.Column(db.Integer, nullable=True, index=True)
     principal_type = db.Column(db.String(32), nullable=False, index=True)
     principal_id = db.Column(db.String(80), nullable=False, index=True)
     portal = db.Column(db.String(32), nullable=False, default="unknown", index=True)
@@ -53,7 +57,7 @@ class PortalNotification(db.Model):
     __tablename__ = "portal_notifications"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="SET NULL"), nullable=True, index=True)
+    school_id = db.Column(db.Integer, nullable=True, index=True)
     created_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     source_type = db.Column(db.String(48), nullable=True, index=True)
     source_id = db.Column(db.Integer, nullable=True, index=True)
