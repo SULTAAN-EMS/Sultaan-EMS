@@ -14,7 +14,7 @@ self.addEventListener('push', function (event) {
   var options = {
     body: payload.message || 'Waxaad heshay ogeysiis cusub.',
     icon: '/static/images/taysiir-school-notification-icon-192.png?v=20261204-2',
-    badge: '/static/images/taysiir-school-notification-badge-96.png?v=20261204-2',
+    badge: '/static/images/taysiir-school-notification-badge-96.png?v=20261204-3',
     tag: 'sultaan-notification-' + String(payload.id || 'general') + '-' + String(payload.revision || 1),
     renotify: true,
     data: { url: payload.url || '/' },
