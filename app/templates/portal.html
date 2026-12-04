@@ -464,7 +464,7 @@
       <form method="get" action="{{ url_for('public.result') }}" class="premium-search-form {% if settings.enable_phone_verification == 'on' %}has-phone{% endif %}" data-result-submit>
         <div class="premium-input-icon"><i class="fa-regular fa-user"></i></div>
         <div class="floating-field">
-          <input id="student_id" class="student-id-input premium-floating-input" name="student_id" value="{{ (prefill_student_id|default('', true) or invalid_student_id or unpublished_student_id or '')|e }}" required placeholder="Fadlan Halakan geli Tira-taxanaha">
+          <input id="student_id" class="student-id-input premium-floating-input" name="student_id" value="{{ (prefill_student_id|default('', true) or invalid_student_id or unpublished_student_id or '')|e }}" required placeholder="Fadlan halakan geli tira-taxanaha">
           <label for="student_id">Fadlan halakan geli tira-taxanaha</label>
         </div>
         {% if settings.enable_phone_verification == 'on' %}

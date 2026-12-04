@@ -647,6 +647,27 @@ tbody tr:hover td { background: #f8fbff; }
   background: linear-gradient(135deg, #f8fbff, #eaf3ff);
   box-shadow: 0 6px 16px rgba(0, 42, 120, .12);
 }
+.premium-floating-input + label {
+  white-space: nowrap;
+  text-transform: none;
+}
+.premium-floating-input:focus + label,
+.premium-floating-input:not(:placeholder-shown) + label {
+  max-width: none;
+  font-size: clamp(.62rem, 1.15vw, .76rem) !important;
+  letter-spacing: .02em;
+  text-transform: none !important;
+}
+@media (max-width: 820px) {
+  .floating-field input.premium-floating-input:focus + label,
+  .floating-field input.premium-floating-input:not(:placeholder-shown) + label {
+    left: 16px;
+    padding: 2px 8px;
+    font-size: .62rem !important;
+    letter-spacing: .01em;
+    text-transform: none !important;
+  }
+}
 .premium-search-button {
   grid-area: button;
   min-height: 78px;
