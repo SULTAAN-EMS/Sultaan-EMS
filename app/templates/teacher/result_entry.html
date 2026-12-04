@@ -2,10 +2,7 @@
 {% block teacher_title %}Gelinta natiijooyinka{% endblock %}
 {% block teacher_filters %}{% endblock %}
 {% block teacher_content %}
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-result-entry.css', v='teacher-result-missing-reports-20261030-15') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-result-entry.css', v='teacher-review-scope-20261204-1') }}">
 <section class="result-entry-page" id="resultEntryPage"
   data-max-score="{{ max_score if max_score is not none else '' }}"
   data-assignment-id="{{ assignment.id if assignment else '' }}"
@@ -226,8 +223,18 @@
     </div>
 
     <div class="re-modal" id="reviewModal" aria-hidden="true">
-      <div class="re-sheet" role="dialog" aria-modal="true" aria-labelledby="reviewTitle" tabindex="-1">
-        <div class="re-modal-head"><div><h2 id="reviewTitle">Dib u eeg kahor gudbinta</h2><p>Hubi dhibcaha ka hor intaadan Xafiiska Imtixaannada u gudbin.</p></div><button type="button" class="re-close" id="closeReview" aria-label="Xir dib-u-eegista"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+      <div class="re-sheet" role="dialog" aria-modal="true" aria-label="Dib-u-eegista natiijooyinka" tabindex="-1">
+        <section class="re-scope-card" aria-label="Xogta xilsaarista">
+          <div class="re-scope-card-head"><span class="re-scope-card-icon re-scope-eye" aria-hidden="true"><i class="fa-solid fa-eye re-eye-frame"></i></span><div><small>XOGTA XILSAARISTA</small><b>Mudane, <span class="re-review-teacher">{{ teacher.full_name }}</span>, waxaad dib-u-eegaysaa:</b></div></div>
+          <div class="re-scope-grid">
+            <div class="re-scope-item exam"><span class="re-scope-item-icon" aria-hidden="true"><i class="fa-solid fa-file-pen"></i></span><span><small>Nuuca imtixaanka</small><b>{{ assignment.exam.name }}</b></span></div>
+            <div class="re-scope-item year"><span class="re-scope-item-icon" aria-hidden="true"><i class="fa-solid fa-calendar-days"></i></span><span><small>Sannad-dugsiyeedka</small><b>{{ assignment.academic_year.name }}</b></span></div>
+            <div class="re-scope-item shift"><span class="re-scope-item-icon" aria-hidden="true"><i class="fa-solid fa-clock"></i></span><span><small>Gelinka</small><b>{{ assignment_shift_name }}</b></span></div>
+            <div class="re-scope-item level"><span class="re-scope-item-icon" aria-hidden="true"><i class="fa-solid fa-layer-group"></i></span><span><small>Heerka</small><b>{{ assignment_level_name or 'Heerka lama xaqiijin' }}</b></span></div>
+            <div class="re-scope-item class"><span class="re-scope-item-icon" aria-hidden="true"><i class="fa-solid fa-users-rectangle"></i></span><span><small>Fasalka</small><b>{{ assignment.school_class.name }}</b></span></div>
+            <div class="re-scope-item subject"><span class="re-scope-item-icon" aria-hidden="true"><i class="fa-solid fa-book-open"></i></span><span><small>Maaddada</small><b>{{ assignment.subject.name }}</b></span></div>
+          </div>
+        </section>
         <div class="re-modal-body">
           <div class="re-summary" aria-label="Soo-koobidda dhibcaha">
             <div class="re-summary-entered"><span class="re-summary-icon"><i class="fa-solid fa-user-check" aria-hidden="true"></i></span><span class="re-summary-copy"><b data-review-entered>0</b><small>La geliyey</small></span></div>

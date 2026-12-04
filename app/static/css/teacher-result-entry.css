@@ -394,11 +394,47 @@ body.teacher-results-body .re-score-box input { background-color: transparent; c
 .re-modal.open { display: flex; }
 .re-sheet { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 600px; max-height: 94dvh; overflow: hidden; border-radius: 26px 26px 0 0; background: var(--re-surface); box-shadow: 0 24px 70px rgba(0,0,0,.3); animation: re-sheet-up .3s cubic-bezier(.2,1,.3,1); }
 @keyframes re-sheet-up { from { transform: translateY(100%); } }
-.re-modal-head { display: flex; align-items: flex-start; gap: 10px; padding: 18px 18px 10px; }
-.re-modal-head > div { flex: 1; min-width: 0; }
-.re-modal-head h2 { margin: 0 0 4px; font-size: 19px; font-weight: 800; }
-.re-modal-head p { margin: 0; color: var(--re-muted); font-size: 12px; }
-.re-close { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border: 0; border-radius: 12px; background: var(--re-bg); color: var(--re-ink); }
+.re-scope-card { margin: 8px 18px 2px; padding: 12px; border: 1px solid #cbdff0; border-radius: 18px; background: linear-gradient(135deg, #f4f9ff 0%, #eef8f7 52%, #fff8ed 100%); box-shadow: 0 7px 20px rgba(28, 72, 112, .09); }
+.re-scope-card-head { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+.re-scope-card-head { padding-right: 54px; }
+.re-scope-card-icon { display: grid; place-items: center; flex: 0 0 34px; width: 34px; height: 34px; border: 1px solid #b8d5ee; border-radius: 11px; background: #e3f1ff; color: #1769a7; font-size: 14px; }
+.re-scope-eye { animation: re-eye-glow 2.4s ease-in-out infinite; }
+.re-eye-frame { display: block; transform-origin: center; animation: re-eye-blink 3.8s ease-in-out infinite; }
+@keyframes re-eye-blink {
+  0%, 42%, 48%, 100% { transform: scaleY(1); }
+  44%, 46% { transform: scaleY(.14); }
+}
+@keyframes re-eye-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(23, 105, 167, 0); }
+  50% { box-shadow: 0 0 0 5px rgba(23, 105, 167, .12); }
+}
+.re-scope-card-head div { min-width: 0; }
+.re-scope-card-head small { display: block; color: #4e7290; font-size: 8.5px; font-weight: 900; letter-spacing: .09em; line-height: 1.1; }
+.re-scope-card-head b { display: block; margin-top: 2px; color: #163b58; font-size: 12px; line-height: 1.2; }
+.re-review-teacher { color: #07845f; }
+.re-scope-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 7px; }
+.re-scope-item { --scope-color: #1769a7; --scope-bg: #f7fbff; --scope-border: #c9e0f2; display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 8px 9px; border: 1px solid var(--scope-border); border-left: 3px solid var(--scope-color); border-radius: 12px; background: var(--scope-bg); }
+.re-scope-item.exam { --scope-color: #7254c7; --scope-bg: #f7f3ff; --scope-border: #d9cdf8; grid-column: span 5; }
+.re-scope-item.year { --scope-color: #0b8b78; --scope-bg: #effcf8; --scope-border: #bde8dc; grid-column: span 4; }
+.re-scope-item.shift { --scope-color: #2473c7; --scope-bg: #eff6ff; --scope-border: #c6ddf7; grid-column: span 3; }
+.re-scope-item.level { --scope-color: #c4770b; --scope-bg: #fff8e9; --scope-border: #f1d89d; grid-column: span 4; }
+.re-scope-item.class { --scope-color: #2473c7; --scope-bg: #eff6ff; --scope-border: #c6ddf7; grid-column: span 4; }
+.re-scope-item.subject { --scope-color: #bf5a62; --scope-bg: #fff3f3; --scope-border: #f0c7ca; grid-column: span 4; }
+.re-scope-item-icon { display: grid; place-items: center; flex: 0 0 26px; width: 26px; height: 26px; border-radius: 8px; background: color-mix(in srgb, var(--scope-color) 12%, white); color: var(--scope-color); font-size: 12px; }
+.re-scope-item > span:last-child { display: block; min-width: 0; }
+.re-scope-item small { display: block; margin-bottom: 2px; color: #657b8d; font-size: 8.5px; font-weight: 800; line-height: 1.1; }
+.re-scope-item b { display: block; overflow-wrap: anywhere; color: #17344d; font-size: 11px; font-weight: 850; line-height: 1.25; }
+.re-scope-item.year b { white-space: nowrap; }
+:root[data-theme="dark"] .re-scope-card { border-color: #29435c; background: linear-gradient(135deg, #16263c 0%, #142d2b 52%, #332b18 100%); box-shadow: 0 8px 24px rgba(0, 0, 0, .2); }
+:root[data-theme="dark"] .re-scope-card-icon { border-color: #315c7a; background: #193750; color: #8dccff; }
+:root[data-theme="dark"] .re-scope-card-head small { color: #9ab6ca; }
+:root[data-theme="dark"] .re-scope-card-head b, :root[data-theme="dark"] .re-scope-item b { color: #f2f7fb; }
+:root[data-theme="dark"] .re-review-teacher { color: #66d8bd; }
+:root[data-theme="dark"] .re-scope-item small { color: #a8bbc9; }
+@media (prefers-reduced-motion: reduce) {
+  .re-scope-eye, .re-eye-frame { animation: none; }
+}
+.re-scope-card + .re-modal-body { padding-top: 8px; }
 .re-modal-body { flex: 1; overflow: auto; padding: 8px 18px 14px; overscroll-behavior: contain; }
 .re-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .re-summary > div { --summary-accent: #07845f; --summary-icon-bg: #d9f5e9; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 70px; padding: 10px 12px; overflow: hidden; border: 1px solid #c5ead9; border-left: 4px solid var(--summary-accent); border-radius: 15px; background: linear-gradient(125deg, #e9fbf3 0%, #f7fffb 58%, #fff 100%); box-shadow: 0 5px 14px rgba(7, 132, 95, .08); text-align: left; animation: re-summary-enter .42s cubic-bezier(.2,.75,.25,1) both; transition: transform .18s ease, box-shadow .18s ease; }
@@ -564,6 +600,17 @@ body.teacher-results-body .re-score-box input { background-color: transparent; c
   .re-student-info h2 { font-size: 16px; }
 }
 @media (max-width: 430px) {
+  .re-scope-card { margin: 6px 12px 2px; padding: 10px; border-radius: 15px; }
+  .re-scope-card-head { padding-right: 48px; }
+  .re-scope-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; }
+  .re-scope-item.exam { grid-column: span 5; }
+  .re-scope-item.year { grid-column: span 4; }
+  .re-scope-item.shift { grid-column: span 3; }
+  .re-scope-item.level, .re-scope-item.class, .re-scope-item.subject { grid-column: span 4; }
+  .re-scope-item { gap: 6px; padding: 7px; }
+  .re-scope-item-icon { flex-basis: 24px; width: 24px; height: 24px; font-size: 11px; }
+  .re-scope-item small { font-size: 8px; }
+  .re-scope-item b { font-size: 10.5px; }
   .re-stat { gap: 7px; min-height: 74px; padding: 10px 8px 10px 11px; }
   .re-stat-icon { flex-basis: 34px; width: 34px; height: 34px; border-radius: 10px; font-size: 14px; }
   .re-stat b { font-size: 20px; }
@@ -626,6 +673,11 @@ body.teacher-results-body .re-score-box input { background-color: transparent; c
   .re-save-copy small { font-size: 8.5px; }
 }
 @media (max-width: 340px) {
+  .re-scope-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .re-scope-item.exam { grid-column: span 5; }
+  .re-scope-item.year { grid-column: span 4; }
+  .re-scope-item.shift { grid-column: span 3; }
+  .re-scope-item.level, .re-scope-item.class, .re-scope-item.subject { grid-column: span 4; }
   .re-summary > div { flex-direction: column; justify-content: center; gap: 5px; min-height: 78px; padding: 7px 3px; text-align: center; }
   .re-summary-icon { flex-basis: 30px; width: 30px; height: 30px; border-radius: 9px; font-size: 12px; }
   .re-summary-copy { width: 100%; }

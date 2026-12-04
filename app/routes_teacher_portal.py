@@ -920,6 +920,7 @@ def result_entry():
     class_subject_unavailable = False
     grade_scales = {"exam": [], "global": [], "fallback": []}
     assignment_level_name = None
+    assignment_shift_name = "Gelin aan la cayimin"
     if assignment:
         year_level, year_class, assignment_level_id = _assignment_year_scope(assignment, assignment_scopes)
         assignment_level_name = (
@@ -929,6 +930,13 @@ def result_entry():
                 if assignment_scopes.get(assignment.id) is None
                 else assignment.school_class.academic_level.name
             )
+        )
+        assignment_shift_name = {
+            "morning": "Gelin Hore",
+            "afternoon": "Gelin Dambe",
+        }.get(
+            str(getattr(year_class, "school_shift", None) or "").strip().lower(),
+            "Gelin aan la cayimin",
         )
         class_subject_unavailable = not _assignment_subject_available(assignment, year_level, year_class)
         students = []
@@ -1046,6 +1054,7 @@ def result_entry():
         deadline_display_labels=deadline_display_labels,
         assignment=assignment,
         assignment_level_name=assignment_level_name,
+        assignment_shift_name=assignment_shift_name,
         submission=submission,
         rows=rows,
         missing_mark_reason_labels=MISSING_MARK_REASON_LABELS,
