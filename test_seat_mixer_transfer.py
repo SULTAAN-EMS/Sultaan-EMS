@@ -1,5 +1,6 @@
 import json
 import unittest
+from datetime import date
 
 from app import create_app, db
 from app.models import (
@@ -13,6 +14,7 @@ from app.models import (
     ExamHall,
     ExamHallEnrollment,
     ExamHallVersion,
+    ExamSession,
     SeatMixerAssignment,
     SeatMixerSaveSnapshot,
     Setting,
@@ -26,6 +28,7 @@ from app.routes_seat_mixer import (
     api_attendance_sync,
     get_school_name,
     set_current_snapshot_id,
+    api_students,
 )
 
 
@@ -343,6 +346,33 @@ class SeatMixerTransferTests(unittest.TestCase):
         self.assertEqual(restore_status, 409)
         self.assertIn("hall kale", restored.get_json()["error"])
 
+    def test_students_are_available_in_a_new_sitting_under_the_same_exam(self):
+        new_sitting = ExamSession(
+            academic_year=self.year,
+            exam=self.exam,
+            session_date=date(2026, 12, 3),
+            sitting_label="Khamiis",
+        )
+        self.target_hall.exam_session = new_sitting
+        db.session.commit()
+
+        with self.app.test_request_context(
+            "/admin/seat-mixer/api/students",
+            query_string={
+                "class_ids": [self.academic_class.id],
+                "hall_id": self.target_hall.id,
+                "academic_year_id": self.year.id,
+                "exam_id": self.exam.id,
+                "exam_session_id": new_sitting.id,
+            },
+        ):
+            response = api_students()
+
+        self.assertEqual(response.status_code, 200)
+        students = response.get_json()["students"]
+        self.assertEqual(len(students), 1)
+        self.assertIsNone(students[0]["elsewhere"])
+
     def test_main_seat_mixer_page_contains_transfer_dialog(self):
         client = self.app.test_client()
         with client.session_transaction() as session:
@@ -358,7 +388,7 @@ class SeatMixerTransferTests(unittest.TestCase):
         self.assertIn(b'id="smAttendanceSyncBtn"', response.data)
         self.assertIn(b'id="smAttendanceSyncOverlay"', response.data)
         self.assertIn("Fadhiga waa la kaydinayaa".encode(), response.data)
-        self.assertIn(b"seat_mixer.js?v=seat-attendance-sync-20261110-1", response.data)
+        self.assertIn(b"seat_mixer.js?v=seat-session-scope-20261204-2", response.data)
 
     def test_hall_delete_preserves_roster_attendance_and_saved_seating(self):
         db.session.add(ExamHallEnrollment(

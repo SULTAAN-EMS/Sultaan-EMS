@@ -1332,6 +1332,8 @@
     params.append('hall_id', SM.currentHallId || '');
     params.append('academic_year_id', SM.academicYearId || '');
     params.append('exam_id', SM.examId || '');
+    var hall = currentHall();
+    params.append('exam_session_id', SM.sessionId || (hall && hall.exam_session_id) || '');
 
     return fetch('/admin/seat-mixer/api/students?' + params.toString(), noLoader ? {
       headers: { 'X-No-Loader': '1' }

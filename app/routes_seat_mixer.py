@@ -1455,11 +1455,13 @@ def api_versions(hall_id):
 def api_students():
     """Fetch real students for selected classes — scoped by selected academic year.
 
-    Also returns where each student is already assigned (if anywhere).
+    Also returns where each student is already assigned within the selected
+    exam sitting (if anywhere).
     """
     class_ids = request.args.getlist("class_ids", type=int)
     hall_id = request.args.get("hall_id", type=int)
     exam_id = request.args.get("exam_id", type=int)
+    requested_session_id = request.args.get("exam_session_id", type=int)
 
     if not class_ids or not exam_id:
         return jsonify({"students": []})
@@ -1472,15 +1474,37 @@ def api_students():
     selected_exam = db.session.get(Exam, exam_id)
     if not selected_exam or selected_exam.academic_year_id != current_year.id or not selected_exam.is_active:
         return jsonify({"error": "Select an active exam type from the selected academic year."}), 400
+    selected_hall = db.session.get(ExamHall, hall_id) if hall_id else None
     if hall_id:
         scope_error = seat_mixer_scope_error(
-            db.session.get(ExamHall, hall_id),
+            selected_hall,
             academic_year_id=current_year.id,
             exam_id=selected_exam.id,
             require_active_exam=True,
         )
         if scope_error:
             return jsonify({"error": scope_error}), 409
+
+    # A student's placement is unique per exam sitting, not per exam type.
+    # When the builder is opened for a new sitting, assignments from another
+    # sitting under the same exam must remain available instead of triggering
+    # the transfer dialog. Use the hall's persisted scope as a fallback so a
+    # stale/missing client query parameter cannot broaden this boundary.
+    if selected_hall:
+        if requested_session_id and selected_hall.exam_session_id != requested_session_id:
+            return jsonify({"error": "This exam hall belongs to a different scheduled sitting."}), 409
+        selected_session_id = selected_hall.exam_session_id
+    else:
+        selected_session_id = requested_session_id
+
+    if selected_session_id:
+        selected_session = db.session.get(ExamSession, selected_session_id)
+        if (
+            not selected_session
+            or selected_session.academic_year_id != current_year.id
+            or selected_session.exam_id != selected_exam.id
+        ):
+            return jsonify({"error": "Select a scheduled sitting belonging to the selected exam type."}), 400
 
     # Single query with eager loading — no N+1
     students = students_for_current_classes(current_year, class_ids)
@@ -1507,6 +1531,11 @@ def api_students():
             SeatMixerAssignment.student_id.in_(student_ids),
             ExamHall.exam_id == exam_id,
             Exam.academic_year_id == current_year.id,
+            (
+                ExamHall.exam_session_id == selected_session_id
+                if selected_session_id
+                else ExamHall.exam_session_id.is_(None)
+            ),
         )
         .all()
     )
