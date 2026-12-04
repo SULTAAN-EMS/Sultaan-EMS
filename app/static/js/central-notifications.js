@@ -305,3 +305,44 @@
   }
   updateVisibility();
 })();
+
+(function () {
+  "use strict";
+
+  const modal = document.getElementById("central-delete-modal");
+  if (!modal) return;
+  const cancel = modal.querySelector(".central-confirm-cancel");
+  const confirm = modal.querySelector(".central-confirm-submit");
+  const title = modal.querySelector(".central-confirm-title");
+  let pendingForm = null;
+
+  function closeModal() {
+    modal.hidden = true;
+    pendingForm = null;
+    title.textContent = "";
+  }
+
+  document.querySelectorAll("[data-delete-notification]").forEach(function (form) {
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      pendingForm = form;
+      title.textContent = form.dataset.deleteNotification || "";
+      modal.hidden = false;
+      cancel.focus();
+    });
+  });
+
+  cancel.addEventListener("click", closeModal);
+  confirm.addEventListener("click", function () {
+    if (!pendingForm) return;
+    confirm.disabled = true;
+    confirm.textContent = "Waa la tirtirayaa...";
+    pendingForm.submit();
+  });
+  modal.addEventListener("click", function (event) {
+    if (event.target === modal) closeModal();
+  });
+  document.addEventListener("keydown", function (event) {
+    if (!modal.hidden && event.key === "Escape") closeModal();
+  });
+})();

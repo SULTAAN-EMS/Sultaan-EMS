@@ -54,12 +54,20 @@
           <details class="tn-delivery-details" data-tracking-details {% if not delivery_rows %}hidden{% endif %}><summary><i class="fa-solid fa-chart-line" aria-hidden="true"></i> Arag faahfaahinta macallin kasta (<span data-tracking-row-count>{{ delivery_rows|length }}</span>)</summary><div class="tn-delivery-table-wrap"><table class="tn-delivery-table"><thead><tr><th>Macallin</th><th>Xaalad</th><th>La tusay</th><th>Falcelin</th><th>Muddo</th><th>Maalin</th></tr></thead><tbody data-tracking-rows>{% for row in delivery_rows %}<tr data-teacher-id="{{ row.teacher_id }}"><td><strong>{{ row.teacher_name }}</strong><small>{{ row.teacher_code }}</small></td><td data-delivery-field="status"><span class="tn-delivery-status tn-delivery-status--{{ row.status_class }}">{{ row.status }}</span></td><td data-delivery-field="shown_at">{{ row.shown_at }}</td><td data-delivery-field="action_at">{{ row.action_at }}</td><td data-delivery-field="duration">{{ row.duration }}</td><td data-delivery-field="visit_day">{{ row.visit_day }}</td></tr>{% endfor %}</tbody></table></div></details>
           <div class="tn-no-delivery" data-tracking-empty {% if delivery_rows %}hidden{% endif %}><i class="fa-regular fa-clock" aria-hidden="true"></i> Weli macallin ma uusan furin ogeysiiskan.</div>
         </div>
-        <div class="tn-announcement-actions-column"><a class="tn-edit-action" href="{{ url_for('admin_teachers.teacher_notifications', edit_id=item.id) }}" title="Wax ka beddel ogeysiiskan"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Edit</a><form method="post" action="{{ url_for('admin_teachers.toggle_teacher_notification', announcement_id=item.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="tn-toggle-action {{ 'is-off' if item.is_active else 'is-on' }}" type="submit"><i class="fa-solid {{ 'fa-pause' if item.is_active else 'fa-play' }}" aria-hidden="true"></i> {{ 'Dami' if item.is_active else 'Shid' }}</button></form></div>
+        <div class="tn-announcement-actions-column"><a class="tn-edit-action" href="{{ url_for('admin_teachers.teacher_notifications', edit_id=item.id) }}" title="Wax ka beddel ogeysiiskan"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Edit</a><form method="post" action="{{ url_for('admin_teachers.toggle_teacher_notification', announcement_id=item.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="tn-toggle-action {{ 'is-off' if item.is_active else 'is-on' }}" type="submit"><i class="fa-solid {{ 'fa-pause' if item.is_active else 'fa-play' }}" aria-hidden="true"></i> {{ 'Dami' if item.is_active else 'Shid' }}</button></form><form method="post" action="{{ url_for('admin_teachers.delete_teacher_notification', announcement_id=item.id) }}" class="tn-delete-form" data-delete-teacher-notification="{{ item.title|e }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="tn-delete-action" type="submit" title="Tirtir ogeysiiskan"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Tirtir</button></form></div>
       </article>
       {% else %}<div class="tn-empty"><i class="fa-regular fa-bell-slash" aria-hidden="true"></i><strong>Weli ogeysiis lama sameyn</strong><span>Fariinta ugu horreysa waxaad ka samayn kartaa foomka kore.</span></div>{% endfor %}
     </div>
   </section>
 </main>
+<div class="tn-confirm-modal" id="tn-delete-modal" hidden>
+  <div class="tn-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="tn-delete-title" aria-describedby="tn-delete-message">
+    <div class="tn-confirm-icon"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></div>
+    <h3 id="tn-delete-title">Ma tirtiraysaa ogeysiiskan?</h3>
+    <p id="tn-delete-message">Ogeysiiskan, jawaabihii macallimiinta, iyo device push queue-ga si joogto ah ayaa loo tirtirayaa. Lama soo celin karo.<span class="tn-confirm-name"></span></p>
+    <div class="tn-confirm-actions"><button type="button" class="tn-confirm-cancel">Ka noqo</button><button type="button" class="tn-confirm-submit">Haa, tirtir</button></div>
+  </div>
+</div>
 <script>
   (() => {
     const targets = document.getElementById('tn-targets');
@@ -70,6 +78,33 @@
       document.querySelectorAll('input[name="teacher_ids"]').forEach((input) => { input.checked = true; });
     });
     sync();
+  })();
+</script>
+<script>
+  (() => {
+    const modal = document.getElementById('tn-delete-modal');
+    if (!modal) return;
+    const cancel = modal.querySelector('.tn-confirm-cancel');
+    const confirm = modal.querySelector('.tn-confirm-submit');
+    const name = modal.querySelector('.tn-confirm-name');
+    let pendingForm = null;
+    const close = () => { modal.hidden = true; pendingForm = null; name.textContent = ''; };
+    document.querySelectorAll('[data-delete-teacher-notification]').forEach((form) => form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      pendingForm = form;
+      name.textContent = form.dataset.deleteTeacherNotification || '';
+      modal.hidden = false;
+      cancel.focus();
+    }));
+    cancel.addEventListener('click', close);
+    confirm.addEventListener('click', () => {
+      if (!pendingForm) return;
+      confirm.disabled = true;
+      confirm.textContent = 'Waa la tirtirayaa...';
+      pendingForm.submit();
+    });
+    modal.addEventListener('click', (event) => { if (event.target === modal) close(); });
+    document.addEventListener('keydown', (event) => { if (!modal.hidden && event.key === 'Escape') close(); });
   })();
 </script>
 <script>

@@ -22,6 +22,7 @@ from flask_login import current_user, login_required
 from sqlalchemy import or_
 
 from . import db
+from .audit import audit
 
 
 class NotificationSubscription(db.Model):
@@ -976,6 +977,62 @@ def central_notification_admin():
         editing_url=editing_url,
         active_count=sum(1 for item in notifications if item.is_active),
     )
+
+
+@central_notifications_bp.post("/admin/notifications/<int:notification_id>/delete")
+@login_required
+def central_notification_delete(notification_id):
+    """Delete one notification and its delivery history within the active school."""
+    if not _central_admin_allowed():
+        abort(403)
+
+    school_id = _active_school_id()
+    notification = db.session.get(PortalNotification, notification_id)
+    if notification is None or notification.school_id not in {None, school_id}:
+        abort(404)
+
+    # Remove dependent rows explicitly because older production databases may
+    # not have foreign-key cascades enabled consistently across all engines.
+    db.session.query(PortalNotificationTarget).filter_by(
+        notification_id=notification.id,
+    ).delete(synchronize_session=False)
+    db.session.query(PortalNotificationReceipt).filter_by(
+        notification_id=notification.id,
+    ).delete(synchronize_session=False)
+    db.session.query(NotificationPushOutbox).filter_by(
+        notification_id=notification.id,
+    ).delete(synchronize_session=False)
+
+    # Central teacher announcements are mirrors of the legacy teacher
+    # announcement record. Delete that source too so the message cannot return
+    # to the teacher portal during the next synchronization.
+    if notification.source_type == "teacher_announcement" and notification.source_id:
+        from .teacher_notifications import (
+            TeacherAnnouncement,
+            TeacherAnnouncementDelivery,
+            TeacherAnnouncementRead,
+            TeacherAnnouncementTarget,
+        )
+
+        announcement = db.session.get(TeacherAnnouncement, notification.source_id)
+        if announcement is not None and announcement.school_id in {None, school_id}:
+            db.session.query(TeacherAnnouncementTarget).filter_by(
+                announcement_id=announcement.id,
+            ).delete(synchronize_session=False)
+            db.session.query(TeacherAnnouncementRead).filter_by(
+                announcement_id=announcement.id,
+            ).delete(synchronize_session=False)
+            db.session.query(TeacherAnnouncementDelivery).filter_by(
+                announcement_id=announcement.id,
+            ).delete(synchronize_session=False)
+            db.session.delete(announcement)
+
+    title = notification.title
+    audit("Central Notification Deleted", f"Deleted notification {notification.id}: {title}")
+    db.session.delete(notification)
+    db.session.commit()
+    flash(f'Ogeysiiska "{title}" si guul leh ayaa loo tirtiray.', "success")
+    return redirect(url_for("central_notifications.central_notification_admin"))
 
 
 @central_notifications_bp.get("/notification-sw.js")

@@ -46,6 +46,10 @@ from .teacher_notifications import (
     TeacherAnnouncementTarget,
 )
 from .central_notifications import (
+    NotificationPushOutbox,
+    PortalNotification,
+    PortalNotificationReceipt,
+    PortalNotificationTarget,
     cancel_notification_pushes,
     enqueue_notification_push,
     schedule_push_dispatch,
@@ -760,6 +764,53 @@ def toggle_teacher_notification(announcement_id):
         cancel_notification_pushes(portal_notification)
         db.session.commit()
     flash("Xaaladda ogeysiiska waa la cusboonaysiiyey.", "success")
+    return redirect(url_for("admin_teachers.teacher_notifications"))
+
+
+@teachers_bp.post("/notifications/<int:announcement_id>/delete")
+def delete_teacher_notification(announcement_id):
+    """Permanently delete a teacher announcement and its delivery history."""
+    school_id = current_school_id()
+    announcement = _teacher_announcement_scope_filter(
+        TeacherAnnouncement.query,
+        school_id,
+    ).filter(TeacherAnnouncement.id == announcement_id).first_or_404()
+
+    # Remove all legacy delivery rows explicitly for older databases where
+    # foreign-key cascades may not be enabled consistently.
+    db.session.query(TeacherAnnouncementTarget).filter_by(
+        announcement_id=announcement.id,
+    ).delete(synchronize_session=False)
+    db.session.query(TeacherAnnouncementRead).filter_by(
+        announcement_id=announcement.id,
+    ).delete(synchronize_session=False)
+    db.session.query(TeacherAnnouncementDelivery).filter_by(
+        announcement_id=announcement.id,
+    ).delete(synchronize_session=False)
+
+    # Remove the central mirror and its push/delivery history as well, so the
+    # deleted message cannot be recreated in the teacher portal or device queue.
+    portal_notification = PortalNotification.query.filter_by(
+        source_type="teacher_announcement",
+        source_id=announcement.id,
+    ).first()
+    if portal_notification is not None:
+        db.session.query(PortalNotificationTarget).filter_by(
+            notification_id=portal_notification.id,
+        ).delete(synchronize_session=False)
+        db.session.query(PortalNotificationReceipt).filter_by(
+            notification_id=portal_notification.id,
+        ).delete(synchronize_session=False)
+        db.session.query(NotificationPushOutbox).filter_by(
+            notification_id=portal_notification.id,
+        ).delete(synchronize_session=False)
+        db.session.delete(portal_notification)
+
+    title = announcement.title
+    audit("Teacher Announcement Deleted", f"Deleted announcement {announcement.id}: {title}")
+    db.session.delete(announcement)
+    db.session.commit()
+    flash(f'Ogeysiiska macallimiinta "{title}" si guul leh ayaa loo tirtiray.', "success")
     return redirect(url_for("admin_teachers.teacher_notifications"))
 
 
