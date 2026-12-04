@@ -349,6 +349,68 @@ class TestTeacherResultEntry(unittest.TestCase):
         self.assertIn("Ardeyga 1aad".encode(), response.data)
         self.assertIn("Ardeyadda 2aad".encode(), response.data)
 
+    def test_result_entry_defaults_to_latest_open_teacher_exam(self):
+        now = datetime.utcnow()
+        self.exam.created_at = now - timedelta(days=3)
+        self.exam.is_published = True
+        self.assignment.deadline_at = now - timedelta(hours=2)
+
+        latest_exam = Exam(
+            name="Imtixaan Bileedka 2aad",
+            academic_year=self.year,
+            is_active=True,
+            is_published=True,
+            created_at=now - timedelta(hours=1),
+        )
+        db.session.add(latest_exam)
+        db.session.flush()
+        latest_assignment = TeacherResultAssignment(
+            teacher=self.teacher,
+            academic_year=self.year,
+            exam=latest_exam,
+            school_class=self.school_class,
+            subject=self.subject,
+            deadline_at=now + timedelta(days=2),
+        )
+        db.session.add(latest_assignment)
+        db.session.commit()
+
+        response = self._teacher_login()
+        self.assertEqual(response.status_code, 200)
+        body = response.get_data(as_text=True)
+        self.assertRegex(
+            body,
+            rf'<option value="{latest_exam.id}" selected>Imtixaan Bileedka 2aad</option>',
+        )
+        self.assertIn("Form 1 · Imtixaan Bileedka 2aad · 2026-2027", body)
+
+        # An explicit teacher choice remains authoritative and is not replaced
+        # by the automatic latest-assignment default on refresh.
+        selected_old = self.client.get(f"/teacher/result-entry?exam_id={self.exam.id}")
+        selected_body = selected_old.get_data(as_text=True)
+        self.assertRegex(
+            selected_body,
+            rf'<option value="{self.exam.id}" selected>Midterm</option>',
+        )
+
+    def test_admin_can_configure_teacher_portal_exam_fallback(self):
+        self.admin.role = "super_admin"
+        self.admin.set_permissions(["teachers", "settings", "system_settings"])
+        db.session.commit()
+        self.client.post("/admin/login", data={"username": "result-admin", "password": "AdminPass123"})
+        settings_page = self.client.get("/admin/settings")
+        self.assertEqual(settings_page.status_code, 200)
+        self.assertIn(b"Teacher Portal Default Exam", settings_page.data)
+        self.assertIn(f'value="{self.exam.id}"'.encode(), settings_page.data)
+
+        saved = self.client.post(
+            "/admin/settings",
+            data={"teacher_portal_default_exam_id": str(self.exam.id)},
+            follow_redirects=True,
+        )
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(db.session.get(Setting, "teacher_portal_default_exam_id").value, str(self.exam.id))
+
     def test_teacher_password_policy_accepts_letters_or_digits_at_four_characters(self):
         self.assertIsNone(validate_teacher_password("abcd"))
         self.assertIsNone(validate_teacher_password("1234"))

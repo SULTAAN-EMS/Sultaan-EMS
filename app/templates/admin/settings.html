@@ -37,6 +37,10 @@
   </section>
 
   <section class="panel form-grid premium-form">
+    <div class="section-heading wide"><span><i class="fa-solid fa-file-circle-check"></i></span><div><h2>Teacher Portal Default Exam</h2><p>Teacher portal-ku wuxuu marka hore raacayaa exam-ka ugu dambeeyey ee macallinka loo fasaxay. Doorashadani waa fallback guud oo keliya.</p></div></div>
+    <label class="wide"><i class="fa-solid fa-arrow-up-right-dots"></i> Default Exam Type (Teacher Portal)<select name="teacher_portal_default_exam_id"><option value="">Auto: exam-ka ugu dambeeyey ee xilsaaran</option>{% for exam in teacher_default_exams %}<option value="{{ exam.id }}" {% if settings.teacher_portal_default_exam_id|string == exam.id|string %}selected{% endif %}>{{ exam.name }} · {{ exam.academic_year.name }}</option>{% endfor %}</select></label>
+  </section>
+  <section class="panel form-grid premium-form">
     <div class="section-heading wide"><span><i class="fa-solid fa-gauge-high"></i></span><div><h2>Admin Dashboard</h2><p>Customize title, theme, colors, layout hints, and dashboard imagery.</p></div></div>
     <label><i class="fa-solid fa-heading"></i> Dashboard Title<input name="dashboard_title" value="{{ settings.dashboard_title }}"></label>
     <label><i class="fa-solid fa-align-left"></i> Dashboard Subtitle<input name="dashboard_subtitle" value="{{ settings.dashboard_subtitle }}"></label>

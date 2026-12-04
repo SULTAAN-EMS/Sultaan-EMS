@@ -74,7 +74,7 @@ from .teacher_services import (
     teacher_activity_summary,
     validate_teacher_password,
 )
-from .services import load_grade_scale_cache, resolve_subject_max_score
+from .services import get_settings, load_grade_scale_cache, resolve_subject_max_score
 from .routes_advanced_results import students_for_scope_query, _year_scope_ids_from_legacy
 from .exam_attendance_guard import attendance_score_block_message, exam_attendance_for_students
 from .teacher_notifications import (
@@ -192,6 +192,84 @@ def _unique_assignments(items, key):
     relationship = {"exam_id": "exam", "class_id": "school_class", "subject_id": "subject"}[key]
     unique = {getattr(item, key): getattr(item, relationship) for item in items}
     return sorted(unique.values(), key=lambda item: (getattr(item, "sort_order", 0), item.name.casefold()))
+
+
+def _assignment_is_open_for_default(assignment, now=None):
+    """Return whether an assignment is eligible for the teacher's default scope.
+
+    Expired sheets remain available through history and explicit filters.  A
+    reopened submission is the deliberate exception because an administrator
+    has explicitly made that sheet writable again.
+    """
+    if (
+        not assignment
+        or not assignment.is_active
+        or assignment.deleted_at
+        or not assignment.exam
+        or not assignment.exam.is_active
+    ):
+        return False
+    now = now or datetime.utcnow()
+    deadline = assignment.deadline_at
+    if deadline is None or deadline >= now:
+        return True
+    submission = next(iter(assignment.submissions or ()), None)
+    return bool(submission and submission.status == "reopened")
+
+
+def _assignment_priority_key(assignment):
+    """Sort newer released exams and assignments ahead of older work."""
+    exam = assignment.exam
+    exam_created = getattr(exam, "created_at", None) or datetime.min
+    assignment_created = getattr(assignment, "created_at", None) or datetime.min
+    return (
+        1 if exam and exam.is_active and exam.is_published else 0,
+        exam_created,
+        assignment_created,
+        getattr(exam, "sort_order", 0) or 0,
+        assignment.id,
+    )
+
+
+def _latest_teacher_default_exam_id(assignments, academic_year_id=None):
+    """Resolve the newest open exam assigned to this teacher.
+
+    The current academic year wins when it has open assignments.  The admin
+    default is only a fallback when no teacher-specific open assignment exists;
+    this prevents an old global setting from hiding a newly released exam.
+    """
+    if academic_year_id is not None:
+        candidates = [
+            item for item in assignments
+            if item.academic_year_id == academic_year_id
+            and _assignment_is_open_for_default(item)
+        ]
+    else:
+        current_year_candidates = [
+            item for item in assignments
+            if getattr(item.academic_year, "is_current", False)
+            and _assignment_is_open_for_default(item)
+        ]
+        candidates = current_year_candidates or [
+            item for item in assignments
+            if _assignment_is_open_for_default(item)
+        ]
+    if candidates:
+        return max(candidates, key=_assignment_priority_key).exam_id
+
+    configured_value = str(get_settings().get("teacher_portal_default_exam_id") or "").strip()
+    try:
+        configured_exam_id = int(configured_value) if configured_value else None
+    except (TypeError, ValueError):
+        configured_exam_id = None
+    if configured_exam_id and any(
+        item.exam_id == configured_exam_id
+        and (academic_year_id is None or item.academic_year_id == academic_year_id)
+        and _assignment_is_open_for_default(item)
+        for item in assignments
+    ):
+        return configured_exam_id
+    return None
 
 
 def _assignment_subject_available(assignment, year_level, year_class):
@@ -328,8 +406,14 @@ def _result_entry_scope(teacher):
     scoped = [item for item in assignments if not filters["academic_year_id"] or item.academic_year_id == filters["academic_year_id"]]
 
     exams = _unique_assignments(scoped, "exam_id")
-    if raw_filters["exam_id"] in {item.id for item in exams}:
-        filters["exam_id"] = raw_filters["exam_id"]
+    requested_exam_id = raw_filters["exam_id"]
+    if requested_exam_id is None:
+        requested_exam_id = _latest_teacher_default_exam_id(
+            scoped,
+            academic_year_id=filters["academic_year_id"],
+        )
+    if requested_exam_id in {item.id for item in exams}:
+        filters["exam_id"] = requested_exam_id
     scoped = [item for item in scoped if not filters["exam_id"] or item.exam_id == filters["exam_id"]]
 
     level_options_by_id = {}

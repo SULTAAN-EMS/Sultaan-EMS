@@ -994,6 +994,7 @@ def settings():
             "school_motto",
             "principal_name",
             "school_footer",
+            "teacher_portal_default_exam_id",
             "dashboard_title",
             "dashboard_subtitle",
             "dashboard_theme",
@@ -1319,9 +1320,22 @@ def settings():
             "verify_id_shadow_color",
             "verify_id_template_style",
         ]
+        configured_default_exam_id = ""
+        raw_default_exam_id = (request.form.get("teacher_portal_default_exam_id") or "").strip()
+        if raw_default_exam_id:
+            try:
+                candidate_exam_id = int(raw_default_exam_id)
+            except (TypeError, ValueError):
+                candidate_exam_id = None
+            if candidate_exam_id and Exam.query.filter_by(id=candidate_exam_id, is_active=True).first():
+                configured_default_exam_id = str(candidate_exam_id)
         for key in editable_keys:
             setting = db.session.get(Setting, key) or Setting(key=key)
-            setting.value = request.form.get(key, "").strip()
+            setting.value = (
+                configured_default_exam_id
+                if key == "teacher_portal_default_exam_id"
+                else request.form.get(key, "").strip()
+            )
             db.session.add(setting)
         upload_fields = {
             "logo": "logo_path",
@@ -1418,9 +1432,22 @@ def settings():
             return jsonify({"success": True, "message": "Settings saved."})
         flash("Settings saved.", "success")
         return redirect(url_for("admin.settings"))
+    teacher_default_exams = (
+        Exam.query
+        .join(AcademicYear, Exam.academic_year_id == AcademicYear.id)
+        .filter(Exam.is_active.is_(True))
+        .order_by(
+            AcademicYear.is_current.desc(),
+            AcademicYear.name.desc(),
+            Exam.created_at.desc(),
+            Exam.id.desc(),
+        )
+        .all()
+    )
     current_settings = get_settings()
     return render_template(
         "admin/settings.html",
+        teacher_default_exams=teacher_default_exams,
         settings=current_settings,
         top10_tunnel_tracks=_top10_tunnel_tracks(current_settings.get("top10_tunnel_music_tracks")),
         scales=GradeScale.query.order_by(GradeScale.sort_order.asc(), GradeScale.min_score.desc()).all(),

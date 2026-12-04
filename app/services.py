@@ -315,6 +315,9 @@ DEFAULT_SETTINGS = {
     "teacher_analytics_low_average_pct": "55",
     "teacher_analytics_low_pass_rate_pct": "65",
     "teacher_analytics_missing_results_pct": "8",
+    # Teacher result entry uses the newest assigned exam first.  This setting
+    # is a safe fallback when no teacher-specific open assignment is available.
+    "teacher_portal_default_exam_id": "",
     "student_results_portal_enabled": "on",
     # Empty shift values inherit the global switch until the administrator
     # explicitly chooses a Gelin Hore/Gelin Dambe scope.
