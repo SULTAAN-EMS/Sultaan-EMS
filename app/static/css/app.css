@@ -672,6 +672,8 @@ tbody tr:hover td { background: #f8fbff; }
   border-color: #d63a41;
   box-shadow: 0 0 0 4px rgba(214, 58, 65, .14), inset 0 1px 8px rgba(0, 0, 0, .06);
 }
+.student-id-floating-field { position: static; }
+.floating-input-control { position: relative; min-width: 0; }
 .premium-validation-message {
   display: flex;
   align-items: center;

@@ -463,9 +463,11 @@
     <section class="premium-search-shell glass-card">
       <form method="get" action="{{ url_for('public.result') }}" class="premium-search-form {% if settings.enable_phone_verification == 'on' %}has-phone{% endif %}" data-result-submit {% if settings.enable_phone_verification != 'on' %}novalidate{% endif %}>
         <div class="premium-input-icon"><i class="fa-regular fa-user"></i></div>
-        <div class="floating-field">
-          <input id="student_id" class="student-id-input premium-floating-input" name="student_id" value="{{ (prefill_student_id|default('', true) or invalid_student_id or unpublished_student_id or '')|e }}" required placeholder="Fadlan halakan geli tira-taxanaha">
-          <label for="student_id">Fadlan halakan geli tira-taxanaha</label>
+        <div class="floating-field student-id-floating-field">
+          <div class="floating-input-control">
+            <input id="student_id" class="student-id-input premium-floating-input" name="student_id" value="{{ (prefill_student_id|default('', true) or invalid_student_id or unpublished_student_id or '')|e }}" required placeholder="Fadlan halakan geli tira-taxanaha">
+            <label for="student_id">Fadlan halakan geli tira-taxanaha</label>
+          </div>
           <div class="premium-validation-message" id="studentIdValidation" role="alert" aria-live="polite" hidden><span class="premium-validation-message__icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 7v6.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"></path><circle cx="12" cy="17.5" r="1.35" fill="currentColor"></circle></svg></span><span>Fadlan Halakan Buuxi.</span></div>
         </div>
         {% if settings.enable_phone_verification == 'on' %}
