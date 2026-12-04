@@ -14,7 +14,7 @@
     '<section class="central-notification-card" role="dialog" aria-modal="true" aria-labelledby="central-notification-title">' +
       '<header class="central-notification-header">' +
         '<span class="central-notification-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"></path></svg></span>' +
-        '<div><small>OGEYSIISKA XAFIISKA IMTIXAANNADA</small><h2 id="central-notification-title"></h2></div>' +
+        '<div><small>OGEYSIISKA XAFIISKA IMTIXAANNADA</small><h2 id="central-notification-title"></h2><span class="central-notification-year">Ogeysiis rasmi ah</span></div>' +
         '<button type="button" class="central-notification-close" data-central-notification-close aria-label="Xir ogeysiiska">×</button>' +
       '</header>' +
       '<div class="central-notification-body"><p id="central-notification-message"></p><time id="central-notification-time"></time>' +
