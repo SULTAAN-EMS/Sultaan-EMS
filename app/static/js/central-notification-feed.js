@@ -18,7 +18,7 @@
         '<button type="button" class="central-notification-close" data-central-notification-close aria-label="Xir ogeysiiska">×</button>' +
       '</header>' +
       '<div class="central-notification-body"><p id="central-notification-message"></p><time id="central-notification-time"></time>' +
-        '<div class="central-notification-actions"><button type="button" class="central-notification-push" id="central-notification-push" hidden>Furo Ogeysiisyada</button><button type="button" class="central-notification-read" id="central-notification-read" hidden>Waan akhriyey</button></div>' +
+        '<div class="central-notification-actions"><button type="button" class="central-notification-push" id="central-notification-push" hidden><span class="central-notification-push__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"></path><path d="M10 20h4"></path></svg></span><span>Furo Ogeysiisyada</span></button><button type="button" class="central-notification-read" id="central-notification-read" hidden>Waan akhriyey</button></div>' +
       '</div>' +
     '</section>' +
   '</div>';
