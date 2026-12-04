@@ -86,6 +86,36 @@ def create_app(config_class=Config):
     def academic_number_filter(value, settings=None):
         return format_academic_number(value, settings=settings)
 
+    @app.template_filter("arabic_tatweel")
+    def arabic_tatweel_filter(value):
+        """Add one display-only Kashida to each Arabic word when it can stretch."""
+        if value in (None, ""):
+            return ""
+        text = str(value).strip()
+        if not text:
+            return ""
+
+        right_joining_only = set("اأإآؤدذرزووةى")
+
+        def is_arabic(character):
+            return "\u0600" <= character <= "\u06ff"
+
+        def stretch_word(word):
+            characters = list(word)
+            candidates = [
+                index
+                for index in range(len(characters) - 1)
+                if is_arabic(characters[index])
+                and is_arabic(characters[index + 1])
+                and characters[index] not in right_joining_only
+            ]
+            if not candidates:
+                return word
+            index = candidates[len(candidates) // 2]
+            return "".join(characters[: index + 1]) + "ـ" + "".join(characters[index + 1 :])
+
+        return " ".join(stretch_word(word) for word in text.split())
+
     @app.template_filter("behavior_points")
     def behavior_points_filter(value):
         """Render Behavior points without hiding thousandth-level attendance values."""

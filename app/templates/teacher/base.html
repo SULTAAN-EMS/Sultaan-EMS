@@ -17,7 +17,7 @@
     </span>
     <span class="teacher-brand-copy">
       <strong lang="so">{{ ui_settings.school_name_so or 'Dugsiyada Caalamiga ah ee Taysiir' }}</strong>
-      <small class="teacher-brand-ar" lang="ar" dir="rtl">{{ ui_settings.school_name_ar or 'مدارس تيسير العالمية' }}</small>
+      <small class="teacher-brand-ar" lang="ar" dir="rtl">{{ (ui_settings.school_name_ar or 'مدارس تيسير العالمية')|arabic_tatweel }}</small>
       <small class="teacher-brand-en" lang="en">{{ ui_settings.school_name or 'Taysiir International Schools' }}</small>
     </span>
   </a>
