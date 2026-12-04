@@ -18,7 +18,7 @@
         '<button type="button" class="central-notification-close" data-central-notification-close aria-label="Xir ogeysiiska">×</button>' +
       '</header>' +
       '<div class="central-notification-body"><p id="central-notification-message"></p><time id="central-notification-time"></time>' +
-        '<div class="central-notification-actions"><button type="button" class="central-notification-push" id="central-notification-push" hidden>Oggolow ogeysiisyada qalabka</button><button type="button" class="central-notification-read" id="central-notification-read">Waan akhriyey</button></div>' +
+        '<div class="central-notification-actions"><button type="button" class="central-notification-push" id="central-notification-push" hidden>Furo Ogeysiisyada</button><button type="button" class="central-notification-read" id="central-notification-read" hidden>Waan akhriyey</button></div>' +
       '</div>' +
     '</section>' +
   '</div>';
@@ -89,7 +89,10 @@
     var item = current;
     shell.hidden = true;
     current = null;
-    if (item) postEvent(item, itemEvent || 'closed').finally(renderNext);
+    if (item) {
+      remember(item);
+      postEvent(item, itemEvent || 'closed').finally(renderNext);
+    }
     else renderNext();
   }
 
@@ -101,13 +104,16 @@
     document.getElementById('central-notification-message').textContent = item.message || '';
     document.getElementById('central-notification-time').textContent = formatTime(item.created_at);
     var pushButton = document.getElementById('central-notification-push');
-    var canAsk = item.send_push && 'Notification' in window && Notification.permission !== 'granted' && Notification.permission !== 'denied';
-    pushButton.hidden = !canAsk;
-    document.getElementById('central-notification-read').textContent = item.url && item.url !== '/' ? 'Akhri oo fur' : 'Waan akhriyey';
+    var readButton = document.getElementById('central-notification-read');
+    var needsPermission = item.send_push && 'Notification' in window && Notification.permission !== 'granted';
+    pushButton.hidden = !needsPermission;
+    readButton.hidden = needsPermission;
+    readButton.textContent = item.url && item.url !== '/' ? 'Akhri oo fur' : 'Waan akhriyey';
     shell.hidden = false;
-    remember(item);
     postEvent(item, 'shown');
-    window.setTimeout(function () { document.getElementById('central-notification-read').focus(); }, 30);
+    window.setTimeout(function () {
+      (needsPermission ? pushButton : readButton).focus();
+    }, 30);
   }
 
   function receive(items) {
@@ -139,6 +145,7 @@
     var target = item.url && item.url !== '/' ? item.url : '';
     shell.hidden = true;
     current = null;
+    remember(item);
     postEvent(item, 'read').finally(function () {
       renderNext();
       if (target) window.location.assign(target);
@@ -148,7 +155,12 @@
   document.getElementById('central-notification-push').addEventListener('click', function () {
     if (!window.SultaanNotifications || !window.SultaanNotifications.enable) return;
     window.SultaanNotifications.enable().then(function (result) {
-      if (result && result.ok) document.getElementById('central-notification-push').hidden = true;
+      if (result && result.ok) {
+        document.getElementById('central-notification-push').hidden = true;
+        var readButton = document.getElementById('central-notification-read');
+        readButton.hidden = false;
+        readButton.focus();
+      }
     });
   });
 
