@@ -526,12 +526,12 @@ def resolve_notification_principal(payload=None):
                     return NotificationPrincipal("student", str(student.id), getattr(student, "school_id", None), "student")
             except (TypeError, ValueError):
                 pass
-    # Public books/reading surfaces may not have an account. Keep their push
-    # installation anonymous and portal-scoped; no student or staff identity
-    # is inferred from a browser cookie. The portal value is supplied by the
-    # server-rendered base template, never by a user identity field.
+    # Public books and the student landing page may not have an account. Keep
+    # their push installation anonymous and portal-scoped; no student or staff
+    # identity is inferred from a browser cookie. The portal value is supplied
+    # by the server-rendered base template, never by a user identity field.
     guest_portal = str(payload.get("portal") or "").strip().lower()
-    if guest_portal in {"books"}:
+    if guest_portal in {"books", "student"}:
         guest_id = str(request.cookies.get("sultaan_notification_guest") or "").strip()
         return NotificationPrincipal("guest", guest_id or secrets.token_urlsafe(24), _active_school_id(), guest_portal)
     return None
