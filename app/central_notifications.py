@@ -497,8 +497,21 @@ def resolve_notification_principal(payload=None):
             "invigilator",
         )
 
-    verified = session.get("student_portal_verified_codes") or {}
     requested_id = str(payload.get("student_id") or "").strip()
+    current_student_id = str(session.get("student_portal_notification_student_id") or "").strip()
+    if current_student_id:
+        if requested_id and requested_id != current_student_id:
+            return None
+        try:
+            from .models import Student
+
+            student = db.session.get(Student, int(current_student_id))
+            if student is not None:
+                return NotificationPrincipal("student", str(student.id), getattr(student, "school_id", None), "student")
+        except (TypeError, ValueError):
+            pass
+
+    verified = session.get("student_portal_verified_codes") or {}
     candidates = [requested_id] if requested_id else list(verified.keys())
     if len(candidates) == 1:
         student_id = candidates[0]
@@ -598,6 +611,34 @@ def enqueue_notification_push(notification):
     if created:
         db.session.flush()
     return created
+
+
+def enqueue_notification_push_for_subscription(notification, subscription):
+    """Queue one active subscription without scanning or duplicating others."""
+    if not notification or not subscription or not notification.send_push or not notification.is_active:
+        return False
+    target_keys = set()
+    if notification.audience == "selected":
+        target_keys = {
+            (row.principal_type, row.principal_id)
+            for row in PortalNotificationTarget.query.filter_by(notification_id=notification.id).all()
+        }
+    if not _subscription_matches_notification(subscription, notification, target_keys):
+        return False
+    revision = int(notification.revision or 1)
+    exists = NotificationPushOutbox.query.filter_by(
+        notification_id=notification.id,
+        subscription_id=subscription.id,
+        revision=revision,
+    ).first()
+    if exists:
+        return False
+    db.session.add(NotificationPushOutbox(
+        notification_id=notification.id,
+        subscription_id=subscription.id,
+        revision=revision,
+    ))
+    return True
 
 
 def cancel_notification_pushes(notification):
@@ -1088,6 +1129,20 @@ def subscribe_notification_push():
     row.is_active = True
     row.last_seen_at = now
     db.session.commit()
+    active_notifications = PortalNotification.query.filter(
+        PortalNotification.is_active.is_(True),
+        PortalNotification.send_push.is_(True),
+        or_(PortalNotification.starts_at.is_(None), PortalNotification.starts_at <= now),
+        or_(PortalNotification.expires_at.is_(None), PortalNotification.expires_at > now),
+    ).order_by(PortalNotification.created_at.desc()).limit(25).all()
+    queued = sum(
+        1
+        for notification in active_notifications
+        if enqueue_notification_push_for_subscription(notification, row)
+    )
+    if queued:
+        db.session.commit()
+        schedule_push_dispatch()
     response = jsonify({"ok": True, "subscription_id": row.id})
     if principal.principal_type == "guest" and not request.cookies.get("sultaan_notification_guest"):
         response.set_cookie(

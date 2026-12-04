@@ -621,6 +621,7 @@ def result():
     )
 
     if not student:
+        session.pop("student_portal_notification_student_id", None)
         return render_template(
             "portal.html",
             settings=get_settings(),
@@ -647,6 +648,7 @@ def result():
         if requested_exam:
             required_year_id = requested_exam.academic_year_id
     if access_code_required(student, settings, required_year_id) and not is_verified(student):
+        session.pop("student_portal_notification_student_id", None)
         return render_template(
             "portal.html",
             settings=settings,
@@ -658,6 +660,9 @@ def result():
                 "student": student,
             },
         )
+
+    session["student_portal_notification_student_id"] = str(student.id)
+    session.modified = True
 
     if student.is_result_locked:
         return render_template(
