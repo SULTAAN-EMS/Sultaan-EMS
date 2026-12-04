@@ -222,6 +222,19 @@ def _recipient_principal_type(role):
     return "user" if role == "admin" else role
 
 
+def _school_scoped_query(query, model, school_id):
+    """Apply tenant filtering only when the deployed model supports it.
+
+    The first production release is single-school and its legacy recipient
+    tables do not have ``school_id`` columns. The multi-school release does,
+    so the same notification picker must work safely in both schemas.
+    """
+    school_column = getattr(model, "school_id", None)
+    if school_column is not None and school_id is not None:
+        query = query.filter(school_column == school_id)
+    return query
+
+
 def _official_recipients(role, school_id, search="", limit=50, level_id=None, class_id=None):
     """Return active, school-scoped records that can receive a notification.
 
@@ -230,20 +243,29 @@ def _official_recipients(role, school_id, search="", limit=50, level_id=None, cl
     """
     role = str(role or "").strip().lower()
     search = str(search or "").strip()
-    if role not in _RECIPIENT_ROLES or not school_id:
+    if role not in _RECIPIENT_ROLES:
         return []
 
-    from .models import ExamInvigilator, School, SchoolMembership, Student, Teacher, User
+    from . import models as model_registry
+
+    ExamInvigilator = getattr(model_registry, "ExamInvigilator", None)
+    School = getattr(model_registry, "School", None)
+    SchoolMembership = getattr(model_registry, "SchoolMembership", None)
+    Student = getattr(model_registry, "Student", None)
+    Teacher = getattr(model_registry, "Teacher", None)
+    User = getattr(model_registry, "User", None)
 
     pattern = f"%{search}%" if search else None
     results = []
 
     if role == "teacher":
+        if Teacher is None:
+            return []
         query = Teacher.query.filter(
-            Teacher.school_id == school_id,
             Teacher.is_active.is_(True),
             Teacher.employment_status == "Active",
         )
+        query = _school_scoped_query(query, Teacher, school_id)
         if pattern:
             query = query.filter(
                 or_(
@@ -261,7 +283,10 @@ def _official_recipients(role, school_id, search="", limit=50, level_id=None, cl
                 "photo_path": item.photo_path or "",
             })
     elif role == "student":
-        query = Student.query.filter(Student.school_id == school_id, Student.is_active.is_(True))
+        if Student is None:
+            return []
+        query = Student.query.filter(Student.is_active.is_(True))
+        query = _school_scoped_query(query, Student, school_id)
         if level_id:
             query = query.filter(Student.academic_level_id == int(level_id))
         if class_id:
@@ -279,9 +304,11 @@ def _official_recipients(role, school_id, search="", limit=50, level_id=None, cl
                 "photo_path": item.photo_path or "",
             })
     elif role == "invigilator":
+        if ExamInvigilator is None:
+            return []
         # Invigilators predate the tenant FK and keep the school name as text.
         # Their active account is still the authoritative selectable record.
-        school = db.session.get(School, school_id)
+        school = db.session.get(School, school_id) if School is not None and school_id else None
         school_keys = {
             str(value).strip()
             for value in (
@@ -294,8 +321,9 @@ def _official_recipients(role, school_id, search="", limit=50, level_id=None, cl
         query = ExamInvigilator.query.filter(
             ExamInvigilator.is_active.is_(True),
             ExamInvigilator.status == "Active",
-            ExamInvigilator.school.in_(school_keys or {"__no_matching_school__"}),
         )
+        if school_keys and getattr(ExamInvigilator, "school", None) is not None:
+            query = query.filter(ExamInvigilator.school.in_(school_keys))
         if pattern:
             query = query.filter(
                 or_(
@@ -313,12 +341,17 @@ def _official_recipients(role, school_id, search="", limit=50, level_id=None, cl
                 "photo_path": item.photo_path or "",
             })
     else:
-        query = User.query.join(SchoolMembership, SchoolMembership.user_id == User.id).filter(
-            SchoolMembership.school_id == school_id,
-            SchoolMembership.is_active.is_(True),
+        if User is None:
+            return []
+        query = User.query.filter(
             User.is_active.is_(True),
             User.role.in_(("super_admin", "admin", "staff")),
         )
+        if SchoolMembership is not None and school_id is not None:
+            query = query.join(SchoolMembership, SchoolMembership.user_id == User.id).filter(
+                SchoolMembership.school_id == school_id,
+                SchoolMembership.is_active.is_(True),
+            )
         if pattern:
             query = query.filter(or_(User.full_name.ilike(pattern), User.username.ilike(pattern)))
         for item in query.order_by(User.full_name.asc()).limit(limit).all():
@@ -334,25 +367,26 @@ def _official_recipients(role, school_id, search="", limit=50, level_id=None, cl
 
 def _student_recipient_options(school_id, level_id=None, class_id=None):
     """Return the official student hierarchy for cascading recipient filters."""
-    if not school_id:
-        return {"levels": [], "classes": []}
-    from .models import AcademicClass, AcademicLevel, Student
+    from . import models as model_registry
 
-    active_students = Student.school_id == school_id
-    active_students = active_students & Student.is_active.is_(True)
+    AcademicClass = getattr(model_registry, "AcademicClass", None)
+    AcademicLevel = getattr(model_registry, "AcademicLevel", None)
+    Student = getattr(model_registry, "Student", None)
+    if AcademicClass is None or AcademicLevel is None or Student is None:
+        return {"levels": [], "classes": []}
+
+    active_students = Student.is_active.is_(True)
     levels = AcademicLevel.query.join(
         Student, Student.academic_level_id == AcademicLevel.id
-    ).filter(
-        active_students,
-        AcademicLevel.is_active.is_(True),
-    ).distinct().order_by(AcademicLevel.sort_order.asc(), AcademicLevel.name.asc()).all()
+    ).filter(active_students, AcademicLevel.is_active.is_(True))
+    levels = _school_scoped_query(levels, Student, school_id).distinct().order_by(
+        AcademicLevel.sort_order.asc(), AcademicLevel.name.asc()
+    ).all()
 
     classes_query = AcademicClass.query.join(
         Student, Student.academic_class_id == AcademicClass.id
-    ).filter(
-        active_students,
-        AcademicClass.is_active.is_(True),
-    )
+    ).filter(active_students, AcademicClass.is_active.is_(True))
+    classes_query = _school_scoped_query(classes_query, Student, school_id)
     if level_id:
         classes_query = classes_query.filter(AcademicClass.academic_level_id == int(level_id))
     classes = classes_query.distinct().order_by(AcademicClass.sort_order.asc(), AcademicClass.name.asc()).all()
@@ -372,47 +406,70 @@ def _official_recipient_by_id(role, school_id, principal_id):
         principal_id = int(principal_id)
     except (TypeError, ValueError):
         return None
-    if role not in _RECIPIENT_ROLES or not school_id:
+    if role not in _RECIPIENT_ROLES:
         return None
-    from .models import ExamInvigilator, School, SchoolMembership, Student, Teacher, User
+    from . import models as model_registry
+
+    ExamInvigilator = getattr(model_registry, "ExamInvigilator", None)
+    School = getattr(model_registry, "School", None)
+    SchoolMembership = getattr(model_registry, "SchoolMembership", None)
+    Student = getattr(model_registry, "Student", None)
+    Teacher = getattr(model_registry, "Teacher", None)
+    User = getattr(model_registry, "User", None)
 
     if role == "teacher":
-        item = Teacher.query.filter_by(id=principal_id, school_id=school_id, is_active=True, employment_status="Active").first()
+        if Teacher is None:
+            return None
+        query = Teacher.query.filter_by(id=principal_id, is_active=True, employment_status="Active")
+        item = _school_scoped_query(query, Teacher, school_id).first()
         return {"type": "teacher", "id": str(item.id), "label": item.full_name, "meta": item.teacher_code or item.teacher_id, "photo_path": item.photo_path or ""} if item else None
     if role == "student":
-        item = Student.query.filter_by(id=principal_id, school_id=school_id, is_active=True).first()
+        if Student is None:
+            return None
+        query = Student.query.filter_by(id=principal_id, is_active=True)
+        item = _school_scoped_query(query, Student, school_id).first()
         return {
             "type": "student", "id": str(item.id), "label": item.full_name, "meta": item.student_code,
             "level_id": item.academic_level_id, "class_id": item.academic_class_id, "photo_path": item.photo_path or "",
         } if item else None
     if role == "invigilator":
-        school = db.session.get(School, school_id)
+        if ExamInvigilator is None:
+            return None
+        school = db.session.get(School, school_id) if School is not None and school_id else None
         school_keys = {
             str(value).strip()
             for value in (getattr(school, "name", None), getattr(school, "slug", None), getattr(school, "code", None))
             if value
         }
-        item = ExamInvigilator.query.filter(
+        query = ExamInvigilator.query.filter(
             ExamInvigilator.id == principal_id,
             ExamInvigilator.is_active.is_(True),
             ExamInvigilator.status == "Active",
-            ExamInvigilator.school.in_(school_keys or {"__no_matching_school__"}),
-        ).first()
+        )
+        if school_keys and getattr(ExamInvigilator, "school", None) is not None:
+            query = query.filter(ExamInvigilator.school.in_(school_keys))
+        item = query.first()
         return {"type": "invigilator", "id": str(item.id), "label": item.full_name, "meta": item.invigilator_id or item.username, "photo_path": item.photo_path or ""} if item else None
-    item = User.query.join(SchoolMembership, SchoolMembership.user_id == User.id).filter(
+    if User is None:
+        return None
+    query = User.query.filter(
         User.id == principal_id,
         User.is_active.is_(True),
         User.role.in_(("super_admin", "admin", "staff")),
-        SchoolMembership.school_id == school_id,
-        SchoolMembership.is_active.is_(True),
-    ).first()
+    )
+    if SchoolMembership is not None and school_id is not None:
+        query = query.join(SchoolMembership, SchoolMembership.user_id == User.id).filter(
+            SchoolMembership.school_id == school_id,
+            SchoolMembership.is_active.is_(True),
+        )
+    item = query.first()
     return {"type": "user", "id": str(item.id), "label": item.full_name, "meta": f"@{item.username} · {item.role}", "photo_path": item.photo_path or ""} if item else None
 
 
 def _validate_official_recipients(role, school_id, recipient_ids):
     """Return only IDs belonging to active official records in this school."""
     role = str(role or "").strip().lower()
-    if role not in _RECIPIENT_ROLES or not school_id:
+    if role not in _RECIPIENT_ROLES:
         return set()
     requested = {str(value).strip() for value in recipient_ids if str(value).strip().isdigit()}
     if not requested:
@@ -428,7 +485,7 @@ def resolve_notification_principal(payload=None):
     if current_user.is_authenticated:
         teacher = getattr(current_user, "teacher_profile", None)
         if teacher is not None:
-            return NotificationPrincipal("teacher", str(teacher.id), teacher.school_id, "teacher")
+            return NotificationPrincipal("teacher", str(teacher.id), getattr(teacher, "school_id", None), "teacher")
         return NotificationPrincipal("user", str(current_user.id), _active_school_id(), "admin")
 
     if session.get("invigilator_logged_in") and session.get("invigilator_id"):
@@ -452,7 +509,7 @@ def resolve_notification_principal(payload=None):
 
                 student = db.session.get(Student, int(student_id))
                 if student is not None and is_verified(student):
-                    return NotificationPrincipal("student", str(student.id), student.school_id, "student")
+                    return NotificationPrincipal("student", str(student.id), getattr(student, "school_id", None), "student")
             except (TypeError, ValueError):
                 pass
     # Public books/reading surfaces may not have an account. Keep their push
@@ -1003,7 +1060,9 @@ def unsubscribe_notification_push():
 
 @central_notifications_bp.get("/notifications/feed")
 def central_notification_feed():
-    principal = resolve_notification_principal(request.args)
+    # ImmutableMultiDict is not a plain dict; preserve the portal scope for
+    # anonymous portal surfaces such as books while keeping identity server-side.
+    principal = resolve_notification_principal(request.args.to_dict())
     if principal is None:
         return jsonify({"notifications": []})
     now = datetime.utcnow()
@@ -1013,6 +1072,12 @@ def central_notification_feed():
         or_(PortalNotification.expires_at.is_(None), PortalNotification.expires_at > now),
     ).order_by(PortalNotification.created_at.desc()).limit(25).all()
     visible = [item for item in items if _notification_matches_principal(item, principal)]
+    def notification_url(item):
+        try:
+            return (json.loads(item.data_json or "{}").get("url") if item.data_json else "/") or "/"
+        except (TypeError, ValueError):
+            return "/"
+
     return jsonify({
         "notifications": [{
             "id": item.id,
@@ -1021,6 +1086,9 @@ def central_notification_feed():
             "show_popup": bool(item.show_popup),
             "send_push": bool(item.send_push),
             "revision": int(item.revision or 1),
+            "repeat_policy": item.repeat_policy or "visit",
+            "source_type": item.source_type or "central",
+            "url": notification_url(item),
             "created_at": (item.created_at or now).replace(tzinfo=None).isoformat() + "Z",
         } for item in visible]
     })
