@@ -52,7 +52,7 @@
 .teacher-announcement-head {
   position: relative;
   overflow: hidden;
-  padding: 16px 20px 18px;
+  padding: 22px 28px 24px;
   background: linear-gradient(135deg, #06382a, #0b6b4f 70%, #12a073);
   color: #fff;
 }
@@ -71,7 +71,7 @@
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
 }
 
 .teacher-announcement-mark {
@@ -79,36 +79,50 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 38px;
-  height: 38px;
+  width: 54px;
+  height: 54px;
   border: 1px solid rgba(255, 255, 255, .28);
-  border-radius: 12px;
+  border-radius: 17px;
   background: rgba(255, 255, 255, .16);
   color: #fff;
   font-size: 15px;
 }
 
+.teacher-announcement-mark::before {
+  content: "";
+  position: absolute;
+  inset: -9px;
+  border: 2px solid rgba(255, 255, 255, .2);
+  border-radius: 23px;
+  opacity: 0;
+  pointer-events: none;
+  animation: teacher-notice-halo 2.8s ease-out infinite;
+}
+
 .teacher-announcement-mark svg {
-  width: 19px;
-  height: 19px;
-  transform-origin: 50% 10%;
-  animation: teacher-notice-ring 3s ease-in-out infinite;
+  position: relative;
+  z-index: 1;
+  width: 27px;
+  height: 27px;
+  transform-origin: 50% 12%;
+  animation: teacher-notice-bell 2.2s ease-in-out infinite;
 }
 
 .teacher-announcement-mark::after {
   content: "";
   position: absolute;
-  inset: 0;
-  border: 2px solid currentColor;
-  border-radius: inherit;
+  inset: -2px;
+  border: 2px solid rgba(255, 255, 255, .78);
+  border-radius: 19px;
   opacity: 0;
-  animation: teacher-notice-pulse 2.4s ease-out infinite;
+  pointer-events: none;
+  animation: teacher-notice-pulse 2.4s ease-out infinite .8s;
 }
 
 .teacher-announcement-label {
   flex: 1;
   color: rgba(255, 255, 255, .95);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1.3;
 }
@@ -117,8 +131,8 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 32px;
-  height: 32px;
+  width: 38px;
+  height: 38px;
   border: 1px solid rgba(255, 255, 255, .3);
   border-radius: 50%;
   background: rgba(255, 255, 255, .12);
@@ -142,7 +156,7 @@
   z-index: 1;
   margin: 14px 0 0;
   color: #fff;
-  font-size: clamp(17px, 4.6vw, 21px);
+  font-size: clamp(18px, 4.6vw, 28px);
   font-weight: 800;
   line-height: 1.25;
   letter-spacing: -.01em;
@@ -159,7 +173,7 @@
   border: 1px solid rgba(255, 255, 255, .4);
   border-radius: 999px;
   background: rgba(255, 255, 255, .18);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -324,15 +338,23 @@
   from { opacity: 0; transform: translateY(16px) scale(.96); }
 }
 
-@keyframes teacher-notice-ring {
-  0%, 60%, 100% { transform: rotate(0); }
-  10%, 30%, 50% { transform: rotate(15deg); }
-  20%, 40% { transform: rotate(-15deg); }
+@keyframes teacher-notice-bell {
+  0%, 100% { transform: rotate(0); }
+  12% { transform: rotate(11deg); }
+  24% { transform: rotate(-9deg); }
+  36% { transform: rotate(6deg); }
+  48% { transform: rotate(-3deg); }
+  60% { transform: rotate(0); }
 }
 
 @keyframes teacher-notice-pulse {
-  0% { opacity: .7; transform: scale(1); }
-  100% { opacity: 0; transform: scale(1.9); }
+  0% { opacity: .75; transform: scale(.92); }
+  100% { opacity: 0; transform: scale(1.28); }
+}
+
+@keyframes teacher-notice-halo {
+  0% { opacity: .55; transform: scale(.82); }
+  75%, 100% { opacity: 0; transform: scale(1.18); }
 }
 
 @keyframes teacher-notice-blink {
@@ -374,6 +396,7 @@
   .teacher-announcement-backdrop,
   .teacher-announcement-modal,
   .teacher-announcement-mark svg,
+  .teacher-announcement-mark::before,
   .teacher-announcement-mark::after,
   .teacher-announcement-year i,
   .teacher-announcement-chip {
