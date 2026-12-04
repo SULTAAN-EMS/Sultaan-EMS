@@ -20,7 +20,10 @@
   function registration() {
     if (cachedRegistration) return Promise.resolve(cachedRegistration);
     return navigator.serviceWorker.register('/notification-sw.js', { scope: '/', updateViaCache: 'none' })
-      .then(function (value) { cachedRegistration = value; return value; });
+      .then(function (value) {
+        cachedRegistration = value;
+        return value.update().catch(function () { return value; }).then(function () { return value; });
+      });
   }
 
   function decodeKey(value) {

@@ -1,12 +1,20 @@
 /* Central SULTAAN EMS Web Push worker. Keep this file dependency-free. */
+self.addEventListener('install', function (event) {
+  event.waitUntil(self.skipWaiting());
+});
+
+self.addEventListener('activate', function (event) {
+  event.waitUntil(self.clients.claim());
+});
+
 self.addEventListener('push', function (event) {
   var payload = {};
   try { payload = event.data ? event.data.json() : {}; } catch (_) {}
   var title = payload.title || 'SULTAAN EMS';
   var options = {
     body: payload.message || 'Waxaad heshay ogeysiis cusub.',
-    icon: '/static/images/taysiir-school-icon-192.png',
-    badge: '/static/images/taysiir-school-icon-192.png',
+    icon: '/static/images/taysiir-school-notification-icon-192.png',
+    badge: '/static/images/taysiir-school-notification-badge-96.png',
     tag: 'sultaan-notification-' + String(payload.id || 'general') + '-' + String(payload.revision || 1),
     renotify: true,
     data: { url: payload.url || '/' },
