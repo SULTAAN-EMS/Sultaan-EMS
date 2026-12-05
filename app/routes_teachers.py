@@ -33,7 +33,7 @@ from .teacher_services import (
     teacher_performance_data,
     teacher_permission_set,
 )
-from .routes_advanced_results import students_for_scope_query, _year_scope_ids_from_legacy
+from .routes_advanced_results import stored_asset_url, students_for_scope_query, _year_scope_ids_from_legacy
 from .academic_hierarchy import is_year_subject_available_for_class
 from .services import resolve_subject_max_score
 from .teacher_result_history import record_teacher_result_event
@@ -647,9 +647,11 @@ def teacher_notifications():
             else:
                 duration_label = f"{duration // 60}m {duration % 60}s"
             announcement_delivery_rows[delivery.announcement_id].append({
+                "delivery_id": delivery.id,
                 "teacher_id": delivery.teacher_id,
                 "teacher_name": teacher.full_name,
                 "teacher_code": teacher.teacher_code,
+                "photo_url": stored_asset_url(teacher.photo_path),
                 "status": status,
                 "status_class": status_class,
                 "shown_at": local_shown.strftime("%b %d, %Y · %I:%M %p"),
@@ -672,9 +674,11 @@ def teacher_notifications():
                 if not teacher:
                     continue
                 announcement_delivery_rows[item.id].append({
+                    "delivery_id": None,
                     "teacher_id": teacher.id,
                     "teacher_name": teacher.full_name,
                     "teacher_code": teacher.teacher_code,
+                    "photo_url": stored_asset_url(teacher.photo_path),
                     "status": "Weli ma arag",
                     "status_class": "pending",
                     "shown_at": "--",
@@ -811,6 +815,37 @@ def delete_teacher_notification(announcement_id):
     db.session.delete(announcement)
     db.session.commit()
     flash(f'Ogeysiiska macallimiinta "{title}" si guul leh ayaa loo tirtiray.', "success")
+    return redirect(url_for("admin_teachers.teacher_notifications"))
+
+
+@teachers_bp.post("/notifications/<int:announcement_id>/deliveries/delete")
+def delete_teacher_notification_deliveries(announcement_id):
+    """Delete only the selected per-visit delivery history rows."""
+    school_id = current_school_id()
+    announcement = _teacher_announcement_scope_filter(
+        TeacherAnnouncement.query,
+        school_id,
+    ).filter(TeacherAnnouncement.id == announcement_id).first_or_404()
+
+    delivery_ids = {
+        value
+        for value in request.form.getlist("delivery_ids", type=int)
+        if value and value > 0
+    }
+    if not delivery_ids:
+        flash("Xulo ugu yaraan hal history row si loo tirtiro.", "warning")
+        return redirect(url_for("admin_teachers.teacher_notifications"))
+
+    deleted_count = db.session.query(TeacherAnnouncementDelivery).filter(
+        TeacherAnnouncementDelivery.announcement_id == announcement.id,
+        TeacherAnnouncementDelivery.id.in_(delivery_ids),
+    ).delete(synchronize_session=False)
+    audit(
+        "Teacher Announcement Delivery History Deleted",
+        f"Deleted {deleted_count} selected delivery row(s) from announcement {announcement.id}",
+    )
+    db.session.commit()
+    flash(f"{deleted_count} history row si guul leh ayaa loo tirtiray.", "success")
     return redirect(url_for("admin_teachers.teacher_notifications"))
 
 
