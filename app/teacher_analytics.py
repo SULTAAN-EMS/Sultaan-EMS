@@ -2,6 +2,7 @@ import statistics
 from collections import Counter, defaultdict
 from datetime import datetime
 from decimal import Decimal
+from types import SimpleNamespace
 
 from flask import g, has_request_context, url_for
 from sqlalchemy.orm import joinedload, selectinload
@@ -484,6 +485,81 @@ def _approval_counts(teacher, filters, assignments, students, results):
         state = state_by_pair.get((result.student_id, result.subject_id), "approved" if result.is_published else "draft")
         counts[state] += 1
     return counts
+
+
+def _teacher_preview_results(raw_results, assignments, students, student_subject_ids):
+    """Overlay submitted teacher marks on the published result snapshot.
+
+    The preview is intentionally local to teacher analytics.  It never writes
+    to ``Result`` and it never changes the published-result query used by
+    student portals, reports, or PDFs.  A submitted mark replaces its
+    published counterpart for this one teacher-only view until approval.
+    """
+    student_by_id = {student.id: student for student in students}
+    student_ids = set(student_by_id)
+    official_by_pair = {
+        (result.student_id, result.subject_id): result
+        for result in raw_results
+    }
+    pending_by_pair = {}
+    state_by_pair = {
+        pair: "approved"
+        for pair in official_by_pair
+    }
+
+    for assignment in assignments:
+        submissions = sorted(
+            getattr(assignment, "submissions", None) or [],
+            key=lambda item: item.id,
+            reverse=True,
+        )
+        submission = submissions[0] if submissions else None
+        if not submission:
+            continue
+        submission_status = str(getattr(submission, "status", "") or "").lower()
+        for mark in getattr(submission, "marks", None) or []:
+            if mark.student_id not in student_ids or mark.score is None:
+                continue
+            pair = (mark.student_id, assignment.subject_id)
+            if assignment.subject_id not in student_subject_ids.get(mark.student_id, set()):
+                continue
+
+            mark_status = str(getattr(mark, "status", "") or "").lower()
+            if mark_status == "approved" or submission_status == "approved":
+                state = "approved"
+            elif mark_status == "submitted" or submission_status in {"submitted", "reopened"}:
+                state = "review"
+            else:
+                # Draft marks are deliberately excluded from the preview.
+                continue
+
+            # A later approved/submitted mark wins if the same pair is present
+            # in more than one assignment record.
+            previous = pending_by_pair.get(pair)
+            if previous and previous[1] == "approved" and state != "approved":
+                continue
+            exam = assignment.exam
+            pending_by_pair[pair] = (
+                SimpleNamespace(
+                    id=f"preview-{assignment.id}-{mark.id}",
+                    student_id=mark.student_id,
+                    subject_id=assignment.subject_id,
+                    exam_id=assignment.exam_id,
+                    score=mark.score,
+                    student=student_by_id.get(mark.student_id),
+                    subject=assignment.subject,
+                    exam=exam,
+                    is_published=state == "approved",
+                ),
+                state,
+            )
+
+    selected_by_pair = dict(official_by_pair)
+    for pair, (result, state) in pending_by_pair.items():
+        selected_by_pair[pair] = result
+        state_by_pair[pair] = state
+
+    return list(selected_by_pair.values()), state_by_pair
 
 
 def _grade_metadata(exam_id, common_max):
@@ -1550,13 +1626,15 @@ def report_summary(teacher, filters):
     }
 
 
-def fallanqeyn_data(teacher, filters):
+def fallanqeyn_data(teacher, filters, analytics_mode="official"):
     """Build the real, assignment-scoped payload for the teacher analytics view.
 
-    The payload deliberately starts from ``scoped_results`` so unpublished or
-    out-of-assignment records cannot leak into the teacher portal. Missing
-    subjects are calculated against the teacher's assigned subjects and the
-    selected student scope, rather than being mistaken for zero scores.
+    Official mode deliberately starts from ``scoped_results`` so unpublished
+    or out-of-assignment records cannot leak into reports. Preview mode overlays
+    only submitted marks from the teacher's current assignments and is exposed
+    by the teacher-only analytics API. Missing subjects are calculated against
+    the teacher's assigned subjects and the selected student scope, rather than
+    being mistaken for zero scores.
     """
     filters = validate_filter_ids(teacher, filters)
     students = scoped_students(teacher, filters)
@@ -1586,6 +1664,18 @@ def fallanqeyn_data(teacher, filters):
         student_subject_ids[student.id] = allowed
 
     raw_results = scoped_results(teacher, filters, students)
+    preview_requested = analytics_mode == "preview"
+    result_state_by_pair = {
+        (result.student_id, result.subject_id): "approved"
+        for result in raw_results
+    }
+    if preview_requested:
+        raw_results, result_state_by_pair = _teacher_preview_results(
+            raw_results,
+            assignments,
+            students,
+            student_subject_ids,
+        )
     attendance = _attendance_snapshot(
         filters,
         {student.id for student in students},
@@ -1601,6 +1691,16 @@ def fallanqeyn_data(teacher, filters):
             # teacher analytics.
             continue
         results.append(result)
+    result_state_by_pair = {
+        (result.student_id, result.subject_id): result_state_by_pair.get(
+            (result.student_id, result.subject_id),
+            "approved" if result.is_published else "draft",
+        )
+        for result in results
+    }
+    pending_preview_pairs = {
+        pair for pair, state in result_state_by_pair.items() if state == "review"
+    }
     student_map = {student.id: student for student in students}
     expected = sum(len(subject_ids) for subject_ids in student_subject_ids.values())
     expected = max(expected, len(results))
@@ -1629,8 +1729,16 @@ def fallanqeyn_data(teacher, filters):
     trend_filters["exam_id"] = None
     trend_results = scoped_results(teacher, trend_filters, students)
     for result in trend_results:
+        if preview_requested and filters.get("exam_id") and result.exam_id == filters["exam_id"]:
+            # The selected exam is represented by submitted marks below, so do
+            # not append its older published snapshot a second time.
+            continue
         if result.subject_id in student_subject_ids.get(result.student_id, set()):
             result_by_exam[result.exam_id].append(result)
+    if preview_requested:
+        for result in results:
+            if result.subject_id in student_subject_ids.get(result.student_id, set()):
+                result_by_exam[result.exam_id].append(result)
 
     placement_cache = {}
 
@@ -1777,10 +1885,11 @@ def fallanqeyn_data(teacher, filters):
 
     def detail(result):
         pct = _pct(result)
+        pair = (result.student_id, result.subject_id)
         return {
             "subject": result.subject.name if result.subject else "Maaddo aan la cayimin",
             "status": "scored",
-            "state": "approved" if result.is_published else "draft",
+            "state": result_state_by_pair.get(pair, "approved" if result.is_published else "draft"),
             "pct": pct,
             "grade": grade_info_for_percentage(pct, result.exam_id).get("grade", "-"),
         }
@@ -2020,6 +2129,7 @@ def fallanqeyn_data(teacher, filters):
                 score = float(result.score or 0)
                 percentage = _pct(result)
                 grade = grade_info_for_percentage(percentage, result.exam_id).get("grade", "-")
+            state = result_state_by_pair.get(pair, "approved" if result and result.is_published else None)
             detail_rows.append(
                 {
                     "name": student.full_name,
@@ -2028,6 +2138,7 @@ def fallanqeyn_data(teacher, filters):
                     or str(student.id),
                     "photo": _analytics_asset_url(getattr(student, "photo_path", None)),
                     "status": status,
+                    "state": state,
                     "score": score,
                     "percentage": percentage,
                     "grade": grade,
@@ -2208,6 +2319,7 @@ def fallanqeyn_data(teacher, filters):
     no_result_students = sum(1 for row in students_payload if row["avg"] is None)
     missing = missing_pairs
     approval_states = _approval_counts(teacher, filters, assignments, students, results)
+    is_preview = bool(preview_requested and pending_preview_pairs)
     insights = []
     risky_subjects = [item for item in subjects_payload if item["risk"]["level"] != "none"]
     if risky_subjects:
@@ -2293,6 +2405,13 @@ def fallanqeyn_data(teacher, filters):
         )
 
     return {
+        "analytics_status": {
+            "mode": "preview" if is_preview else "official",
+            "is_preview": is_preview,
+            "label": "Hordhac — Ansixin sugaysa" if is_preview else "Rasmi — La ansixiyey",
+            "pending_results": len(pending_preview_pairs) if is_preview else 0,
+            "official_results": len(results) - len(pending_preview_pairs) if is_preview else len(results),
+        },
         "config": {"pass_mark": pass_mark, "prev_exam": previous_exam.name if previous_exam else "imtixaankii hore"},
         "counts": {
             "students": len(students),

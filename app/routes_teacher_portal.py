@@ -1948,7 +1948,10 @@ def analytics_api_data():
         request_cache = {}
         g._teacher_result_assignments_cache = request_cache
     request_cache[(teacher.id, _filter_cache_key(filters))] = matching
-    return jsonify(fallanqeyn_data(teacher, filters))
+    mode = (request.args.get("mode") or "preview").strip().lower()
+    if mode not in {"preview", "official"}:
+        mode = "preview"
+    return jsonify(fallanqeyn_data(teacher, filters, analytics_mode=mode))
 
 
 @teacher_portal_bp.route("/subject-analysis")
