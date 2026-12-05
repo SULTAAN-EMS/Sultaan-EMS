@@ -611,7 +611,9 @@ def scoped_students(teacher, filters):
     _, academic_classes, sections, _, _, class_ids, section_ids, _ = teacher_assignments(teacher)
     scoped_class_ids = set(class_ids)
     exact_assignments = []
-    if filters.get("academic_year_id") and filters.get("exam_id"):
+    # A year-scoped request must resolve the exact assignment scope even when
+    # exam_id is empty (as it is for a multi-exam trend comparison).
+    if filters.get("academic_year_id"):
         exact_assignments = scoped_teacher_result_assignments(teacher, filters)
         if not exact_assignments:
             if cache is not None:
@@ -723,7 +725,10 @@ def scoped_results(teacher, filters, students=None):
         return cache[cache_key]
 
     exact_assignments = []
-    if filters.get("academic_year_id") and filters.get("exam_id"):
+    # Keep year/shift/class/subject scope even when the trend deliberately
+    # clears exam_id to compare several exams.  Without this, trend data could
+    # fall back to every assignment owned by the teacher and mix shifts.
+    if filters.get("academic_year_id"):
         exact_assignments = scoped_teacher_result_assignments(teacher, filters)
         if not exact_assignments:
             if cache is not None:
@@ -731,11 +736,13 @@ def scoped_results(teacher, filters, students=None):
             return []
     if exact_assignments:
         subject_ids = {assignment.subject_id for assignment in exact_assignments}
+        exam_ids = {assignment.exam_id for assignment in exact_assignments if assignment.exam_id}
         class_subjects = defaultdict(set)
         for assignment in exact_assignments:
             class_subjects[assignment.class_id].add(assignment.subject_id)
     else:
         _, _, _, _, _, class_ids, _, subject_ids = teacher_assignments(teacher)
+        exam_ids = set()
         class_subjects = {}
     if not subject_ids:
         if cache is not None:
@@ -767,6 +774,10 @@ def scoped_results(teacher, filters, students=None):
         query = query.filter(Result.exam_id == filters["exam_id"])
     if filters.get("academic_year_id"):
         query = query.filter(Exam.academic_year_id == filters["academic_year_id"])
+    if exam_ids:
+        # Trend comparisons must use only exams represented by the selected
+        # assignment scope; otherwise another shift can leak into the graph.
+        query = query.filter(Result.exam_id.in_(exam_ids))
     results = query.all()
     if exact_assignments:
         allowed_results = []

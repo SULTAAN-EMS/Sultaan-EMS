@@ -304,9 +304,9 @@ nav button[aria-selected=true]{box-shadow:inset 0 -2px 0 currentColor}
   <summary><svg class="ic"><use href="#lucideFunnel"/></svg>Shaandheeyn<svg class="ui chev"><use href="#lucideChevronDown"/></svg></summary>
   <form class="fg" id="f" onsubmit="return false">
    <div><label for="year">Sannad waxbarasho</label><select id="year"></select></div>
+   <div><label for="shift">Gelinka</label><select id="shift"></select></div>
    <div><label for="exam">Nooca imtixaanka</label><select id="exam"></select></div>
    <div><label for="level">Heerka</label><select id="level"></select></div>
-   <div><label for="shift">Gelinka</label><select id="shift"></select></div>
    <div><label for="cls">Fasalka</label><select id="cls"></select></div>
    <div><label for="subject">Maadada</label><select id="subject"></select></div>
    <button class="btn" id="go"><svg class="ic"><use href="#lucideTarget"/></svg>Fallanqee</button>
@@ -346,7 +346,7 @@ const SCHOOL=cv(document.body.dataset.school,'Taysiir International Schools'),LO
 const API=(RAW&&!RAW.includes('{'+ '{')?RAW:location.pathname.replace(/\.html?$/,'')).replace(/\/+$/,'');
 const SAMPLE_DEFAULT=false; /* true = xog sample ah (API la'aan). Marka API-ga dhabta ah la xiro, ka dhig false (ama ?sample=0) */
 const QS=new URLSearchParams(location.search),SAMPLE=QS.get('sample')==='0'?false:(QS.get('sample')==='1'||SAMPLE_DEFAULT);
-const KEYS=['year','exam','level','shift','cls','subject'],OPT=['shift','cls','subject'];
+const KEYS=['year','shift','exam','level','cls','subject'],OPT=['shift','cls','subject'];
 let A=[],D=null,S={},activeLoad=null;
 // Keep completed reports only for this open page.  This makes returning to a
 // just-viewed filter instant without serving stale data after a page refresh.
@@ -523,7 +523,7 @@ function render(d){D=d;if(d.empty){$('#modeBanner').hidden=true;setState('empty'
  $('#p-ov').innerHTML=ov(d);$('#p-sb').innerHTML=sb(d);$('#p-st').innerHTML=st(d);$('#p-in').innerHTML=inn(d);
  setState('ok');stag();count();if(matchMedia('(max-width:759px)').matches)$('details.f').open=false;drawSupport();$('#q').addEventListener('input',drawSupport);$('#pf').addEventListener('change',drawSupport);
  requestAnimationFrame(()=>$$('.fg2').forEach(c=>c.style.strokeDashoffset=314.2*(1-(+c.dataset.v||0)/100)))}
-async function load(){const b=$('#go'),params=new URLSearchParams(KEYS.map(k=>[k,$(`#${k}`).value]));params.set('mode','preview');const path='/data?'+params;b.disabled=true;
+async function load(){const b=$('#go'),params=new URLSearchParams(KEYS.map(k=>[k,$(`#${k}`).value]));params.set('mode','preview');const visibleParams=new URLSearchParams(params);visibleParams.delete('mode');history.replaceState(null,'',`${location.pathname}?${visibleParams}`);const path='/data?'+params;b.disabled=true;
  const cached=reportCache.get(path);if(cached){render(cached);b.disabled=false;return}
  activeLoad?.abort();const controller=new AbortController();activeLoad=controller;setState('load');
  try{const report=await api(path,controller.signal);if(activeLoad!==controller)return;reportCache.set(path,report);if(reportCache.size>18)reportCache.delete(reportCache.keys().next().value);render(report)}catch(e){if(e.k!=='abort')setState('err',{msg:e.message,k:e.k})}finally{if(activeLoad===controller){activeLoad=null;b.disabled=false}}}
@@ -539,7 +539,7 @@ $$('#nav button').forEach(b=>b.addEventListener('click',()=>{$$('#nav button').f
  KEYS.forEach((k,i)=>{
   const el=$('#'+k),wanted=QS.get(k),values=[...el.options].map(o=>o.value);
   if(wanted&&values.includes(wanted))el.value=wanted;
-  else if(!el.value&&i<3)el.value=values[0]||'';
+  else if(!el.value&&['year','exam','level'].includes(k))el.value=values[0]||'';
   if(i<KEYS.length-1)fill(i+1);
  });
  load()})();

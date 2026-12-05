@@ -1792,6 +1792,7 @@ def _analytics_filter_rows(teacher):
         )
         .all()
     )
+    _prime_year_classes_for_assignments(assignments)
     rows = []
     seen = set()
     for assignment in assignments:
