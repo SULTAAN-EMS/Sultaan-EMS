@@ -5,7 +5,7 @@ from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from flask import Blueprint, abort, flash, jsonify, make_response, redirect, render_template, request, send_file, url_for
+from flask import Blueprint, abort, flash, jsonify, make_response, redirect, render_template, request, send_file, session, url_for
 from flask_login import current_user, login_required
 from openpyxl import Workbook
 from sqlalchemy import and_, func, or_
@@ -57,6 +57,8 @@ from .central_notifications import (
 )
 
 teachers_bp = Blueprint("admin_teachers", __name__)
+
+ADMIN_TEACHER_RESULT_SCOPE_SESSION_KEY = "admin_teacher_result_entry_scope"
 
 
 def _safe_int(value):
@@ -857,12 +859,19 @@ def dashboard():
 @teachers_bp.route("/result-entry", methods=["GET", "POST"])
 def result_entry_setup():
     """Assign exam/class/subject scopes, set deadlines, and review submissions."""
+    stored_scope = session.get(ADMIN_TEACHER_RESULT_SCOPE_SESSION_KEY)
+    if not isinstance(stored_scope, dict):
+        stored_scope = {}
+    stored_exam_ids = stored_scope.get("exam_ids")
+    if not isinstance(stored_exam_ids, dict):
+        stored_exam_ids = {}
     filter_years = AcademicYear.query.order_by(
         AcademicYear.is_current.desc(), AcademicYear.name.desc()
     ).all()
     requested_filter_year_id = _safe_int(
         request.form.get("return_academic_year_id")
         or request.args.get("academic_year_id")
+        or stored_scope.get("year_id")
     )
     filter_year_ids = {item.id for item in filter_years}
     selected_filter_year_id = (
@@ -887,6 +896,8 @@ def result_entry_setup():
     requested_filter_exam_id = _safe_int(
         request.form.get("return_exam_id") or request.args.get("exam_id")
     )
+    if requested_filter_exam_id is None and selected_filter_year_id:
+        requested_filter_exam_id = _safe_int(stored_exam_ids.get(str(selected_filter_year_id)))
     filter_exam_ids = {item.id for item in filter_exams}
     selected_filter_exam_id = (
         requested_filter_exam_id
@@ -901,6 +912,12 @@ def result_entry_setup():
         (item for item in filter_exams if item.id == selected_filter_exam_id),
         None,
     )
+    if selected_filter_year_id:
+        stored_exam_ids[str(selected_filter_year_id)] = selected_filter_exam_id
+    session[ADMIN_TEACHER_RESULT_SCOPE_SESSION_KEY] = {
+        "year_id": selected_filter_year_id,
+        "exam_ids": stored_exam_ids,
+    }
     filter_scope_ready = bool(selected_filter_year_id and selected_filter_exam_id)
 
     def apply_filter_scope(query):
