@@ -699,6 +699,7 @@ body.teacher-results-body .re-score-box input { background-color: transparent; c
 }
 @media (pointer: coarse) {
   .result-entry-page.keyboard-active { padding-bottom: calc(116px + env(safe-area-inset-bottom, 0px)); }
+  .result-entry-page.keyboard-active .re-dock { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .result-entry-page *, .result-entry-page *::before, .result-entry-page *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
