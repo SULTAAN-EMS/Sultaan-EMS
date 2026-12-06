@@ -952,13 +952,28 @@
     else input.blur();
   }
 
+  let activeCardScrollTimer = 0;
+
+  function keyboardHeight(viewport) {
+    return viewport ? Math.max(0, window.innerHeight - (viewport.height + viewport.offsetTop)) : 0;
+  }
+
   function dockAboveKeyboard() {
     const dock = document.getElementById("resultDock");
     const viewport = window.visualViewport;
     if (!dock || !viewport) return;
-    const keyboardHeight = window.innerHeight - (viewport.height + viewport.offsetTop);
-    dock.style.bottom = keyboardHeight > 60 ? `calc(${Math.round(keyboardHeight + 10)}px + env(safe-area-inset-bottom, 0px))` : "";
-    if (document.activeElement?.matches("[data-score-input]")) scrollActiveCardIntoView();
+    const height = keyboardHeight(viewport);
+    const bottom = height > 60 ? `calc(${Math.round(height + 10)}px + env(safe-area-inset-bottom, 0px))` : "";
+    if (dock.style.bottom !== bottom) dock.style.bottom = bottom;
+  }
+
+  function scheduleActiveCardVisibility(delay = 180) {
+    window.clearTimeout(activeCardScrollTimer);
+    activeCardScrollTimer = window.setTimeout(() => {
+      if (!document.activeElement?.matches("[data-score-input]")) return;
+      dockAboveKeyboard();
+      scrollActiveCardIntoView();
+    }, delay);
   }
 
   function scrollActiveCardIntoView() {
@@ -970,8 +985,8 @@
     const viewportTop = viewport?.offsetTop || 0;
     const viewportBottom = viewportTop + (viewport?.height || window.innerHeight) - dock.getBoundingClientRect().height - 16;
     const rect = card.getBoundingClientRect();
-    if (rect.bottom > viewportBottom) window.scrollBy({ top: rect.bottom - viewportBottom + 10, behavior: "smooth" });
-    else if (rect.top < viewportTop + 8) window.scrollBy({ top: rect.top - viewportTop - 8, behavior: "smooth" });
+    if (rect.bottom > viewportBottom) window.scrollBy({ top: rect.bottom - viewportBottom + 10, behavior: "auto" });
+    else if (rect.top < viewportTop + 8) window.scrollBy({ top: rect.top - viewportTop - 8, behavior: "auto" });
   }
 
   const filterToggle = document.getElementById("filterToggle");
@@ -1005,11 +1020,10 @@
       cards.forEach((item) => item.classList.toggle("active", item === card));
       page.querySelector(".re-student-list")?.classList.add("has-active");
       page.classList.add("keyboard-active");
-      window.setTimeout(scrollActiveCardIntoView, 80);
-      window.setTimeout(scrollActiveCardIntoView, 350);
-      window.setTimeout(scrollActiveCardIntoView, 600);
+      scheduleActiveCardVisibility();
     });
     input.addEventListener("blur", () => {
+      window.clearTimeout(activeCardScrollTimer);
       queueAutosave(input, 500);
       window.setTimeout(() => {
         if (document.activeElement?.matches("[data-score-input]")) return;
@@ -1032,7 +1046,6 @@
 
   if (window.visualViewport) {
     window.visualViewport.addEventListener("resize", dockAboveKeyboard);
-    window.visualViewport.addEventListener("scroll", dockAboveKeyboard);
   }
   window.addEventListener("resize", dockAboveKeyboard);
 

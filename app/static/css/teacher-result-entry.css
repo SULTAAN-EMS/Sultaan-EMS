@@ -247,7 +247,7 @@ body.teacher-results-body .teacher-main.teacher-main-results { display: block; p
 .re-segment.active { background: var(--re-ink); color: var(--re-surface); }
 .re-segment.active b { background: rgba(128,128,128,.35); }
 
-.re-student-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.re-student-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; touch-action: pan-y; }
 .re-student-list.has-active .re-student-card:not(.active) { opacity: .55; }
 .re-student-list.has-active .re-student-card:not(.active):has(.re-missing-report-button:not([hidden])) { opacity: 1; }
 .re-student-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; padding: 14px; border: 2px solid transparent; border-radius: 22px; background: var(--re-surface); box-shadow: var(--re-shadow); transition: opacity .2s, border-color .2s, box-shadow .2s, background .2s; }
@@ -698,7 +698,7 @@ body.teacher-results-body .re-score-box input { background-color: transparent; c
   .re-save-copy small { font-size: 8px; }
 }
 @media (pointer: coarse) {
-  .result-entry-page.keyboard-active { padding-bottom: 80vh; }
+  .result-entry-page.keyboard-active { padding-bottom: calc(116px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .result-entry-page *, .result-entry-page *::before, .result-entry-page *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
