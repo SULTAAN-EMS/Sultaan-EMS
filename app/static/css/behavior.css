@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap');
-
 .behavior-page {
   --behavior-ink: #16233f;
   --behavior-muted: #64748b;
@@ -1973,6 +1971,14 @@ body:has(.att-daily) .behavior-hero { display:none !important; }
 .att-records-bulk-button svg { width:16px; height:16px; }
 .att-records-bulk-button:hover:not(:disabled) { color:#fff; background:#b45309; }
 .att-records-bulk-button:disabled { opacity:.45; cursor:not-allowed; }
+.att-records-datebar { display:flex; align-items:center; gap:12px; margin-top:4px; padding:10px 2px 0; color:#64748b; font:600 12px/1.4 Figtree,system-ui,sans-serif; }
+.att-records-datebar__button { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:38px; padding:7px 12px; border:1px solid #2563eb; border-radius:10px; color:#1d4ed8; background:#eff6ff; font:800 12px Figtree,system-ui,sans-serif; cursor:pointer; white-space:nowrap; }
+.att-records-datebar__button:hover { color:#fff; background:#2563eb; }
+.att-records-datebar__button svg { width:16px; height:16px; }
+.att-action-date-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.att-action-move-result { padding:11px 13px; border:1px solid #bfdbfe; border-radius:12px; color:#1e3a8a; background:#eff6ff; font:700 13px/1.4 Figtree,system-ui,sans-serif; }
+.att-action-button--blue { color:#1d4ed8; border-color:#93c5fd; background:#eff6ff; }
+.att-action-button--blue:hover { color:#fff; background:#2563eb; }
 .att-record-select { display:inline-flex; flex:0 0 22px; align-items:center; justify-content:center; width:22px; height:32px; cursor:pointer; }
 .att-record-select::before { display:none !important; content:none !important; }
 @media (max-width:640px) {
@@ -1980,6 +1986,9 @@ body:has(.att-daily) .behavior-hero { display:none !important; }
   .att-records-bulkbar > label { flex:1 1 100%; }
   .att-records-bulk-count { margin-left:0; align-self:center; }
   .att-records-bulk-button { margin-left:auto; }
+  .att-records-datebar { align-items:stretch; flex-direction:column; }
+  .att-records-datebar__button { width:100%; }
+  .att-action-date-grid { grid-template-columns:1fr; }
 }
 @media (prefers-color-scheme:dark) {
   .att-records-bulkbar { border-color:#315343; color:#dbece2; background:#162d22; }

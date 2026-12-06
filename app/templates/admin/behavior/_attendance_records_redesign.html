@@ -59,6 +59,10 @@
   bulkbar.className = 'att-records-bulkbar';
   bulkbar.innerHTML = `<label><input type="checkbox" id="attBulkSelectVisible"><span>Dooro xaadirinta firfircoon ee muuqata</span></label><span class="att-records-bulk-count" id="attBulkSelectedCount">0 la doortay</span><button class="att-records-bulk-button" type="button" id="attBulkVoidButton" disabled>${icon('att-ban')} Kala-noqosho Bulk</button>`;
   recordsBody.querySelector('.att-records-toolbar')?.after(bulkbar);
+  const moveDateBar = document.createElement('div');
+  moveDateBar.className = 'att-records-datebar';
+  moveDateBar.innerHTML = `<button class="att-records-datebar__button" type="button" id="attMoveDateButton">${icon('att-cal')} Taariikhda U Wareeji</button><span>Haddii xaadirinta si khalad ah loo geliyey, xogta taariikh dhan ayaa si ammaan ah loogu wareejin karaa taariikh sax ah.</span>`;
+  recordsBody.querySelector('.att-records-pagination')?.before(moveDateBar);
   actionDialog.classList.add('att-action-dialog');
   actionDialog.setAttribute('aria-labelledby', 'attActionTitle');
   actionDialog.setAttribute('aria-modal', 'true');
@@ -194,6 +198,7 @@
   const actionBodyNode = actionBody;
   const post = async (url, data) => { data.append('csrf_token', csrf); const response = await fetch(url, {method:'POST', body:data, credentials:'same-origin', headers:{'X-Requested-With':'XMLHttpRequest','Accept':'application/json','X-CSRFToken':csrf}}); const payload = await response.json().catch(() => ({})); if (!response.ok || !payload.ok) throw new Error(payload.message || 'Ficilka lama fulin'); return payload; };
   const bulkVoidUrl = {{ url_for('behavior.bulk_void_attendance')|tojson }};
+  const moveDateUrl = {{ url_for('behavior.move_attendance_date')|tojson }};
   const updateBulkVoidConfirmation = () => {
     const confirmButton = get('attBulkVoidConfirm');
     if (confirmButton) {
@@ -211,6 +216,17 @@
     if (window.__attOpenDialog) window.__attOpenDialog(actionDialog, {keepOpen:[recordsDialog]});
     else if (!actionDialog.open) actionDialog.showModal();
   };
+  const openMoveDateDialog = () => {
+    const suggestedSource = get('recordsFrom')?.value || rows[0]?.date || '';
+    get('attActionTitle').textContent = 'Taariikhda U Wareeji';
+    get('attActionSubtitle').textContent = 'Dhammaan xaadirinta ku jirta baaxadda hadda la doortay ayaa hal mar loo wareejinayaa.';
+    get('attActionEyebrow').innerHTML = `${icon('att-cal')}Beddel taariikhda xaadirka`;
+    actionDialog.dataset.recordId = '';
+    get('attActionContent').innerHTML = `<div class="att-action-warning" style="--warning-color:#2563eb">${icon('att-alert')}<span><b>Hubin ayaa qasab ah.</b><br>System-ku ma dul-qori doono xog ku jirta taariikhda cusub, mana wareejin doono fasax rasmi ah.</span></div><div class="att-action-date-grid"><div class="att-action-field"><label for="attMoveSourceDate">Taariikhda khaldan</label><input type="date" id="attMoveSourceDate" value="${esc(suggestedSource)}"></div><div class="att-action-field"><label for="attMoveTargetDate">Taariikhda saxda ah</label><input type="date" id="attMoveTargetDate"></div></div><div class="att-action-move-result" id="attMoveDateResult">Geli labada taariikh, ka dib riix “Hubi diiwaannada”.</div><label class="att-action-check" for="attMoveDateAck"><input type="checkbox" id="attMoveDateAck"><span>Waxaan xaqiijinayaa in <strong>dhammaan diiwaannada taariikhdan</strong> loo wareejinayo taariikhda cusub.</span></label><div class="att-action-buttons"><button class="att-action-button" data-action-close>Jooji</button><button class="att-action-button att-action-button--blue" data-action-move-preview>${icon('att-search')} Hubi diiwaannada</button><button class="att-action-button att-action-button--gold" data-action-move-confirm hidden disabled>${icon('att-check')} Xaqiiji wareejinta</button></div>`;
+    if (window.__attOpenDialog) window.__attOpenDialog(actionDialog, {keepOpen:[recordsDialog]});
+    else if (!actionDialog.open) actionDialog.showModal();
+  };
+  get('attMoveDateButton')?.addEventListener('click', openMoveDateDialog);
   get('recordsBody').addEventListener('change', (event) => {
     const input = event.target.closest('[data-bulk-select-record]');
     if (!input) return;
@@ -283,6 +299,59 @@
       return;
     }
     if (event.target.closest('[data-action-close]')) { closeAction(); return; }
+    if (event.target.closest('[data-action-move-preview]')) {
+      const sourceDate = get('attMoveSourceDate')?.value || '';
+      const targetDate = get('attMoveTargetDate')?.value || '';
+      const resultNode = get('attMoveDateResult');
+      const confirmButton = actionBodyNode.querySelector('[data-action-move-confirm]');
+      if (!sourceDate || !targetDate) {
+        if (resultNode) resultNode.textContent = 'Geli taariikhda khaldan iyo taariikhda saxda ah.';
+        return;
+      }
+      const data = new FormData();
+      const scope = selectedScope();
+      ['year_id', 'level_id', 'class_id', 'config_id', 'session_id'].forEach((key) => data.append(key, scope[key]));
+      data.append('source_date', sourceDate);
+      data.append('target_date', targetDate);
+      data.append('mode', 'preview');
+      const button = event.target.closest('[data-action-move-preview]');
+      button.disabled = true;
+      try {
+        const payload = await post(moveDateUrl, data);
+        if (resultNode) resultNode.textContent = payload.message || `${payload.count} diiwaan ayaa diyaar ah.`;
+        if (confirmButton) { confirmButton.hidden = false; confirmButton.disabled = false; }
+      } catch (error) {
+        if (resultNode) resultNode.textContent = error.message;
+        if (confirmButton) { confirmButton.hidden = true; confirmButton.disabled = true; }
+      } finally { button.disabled = false; }
+      return;
+    }
+    if (event.target.closest('[data-action-move-confirm]')) {
+      const acknowledge = get('attMoveDateAck');
+      if (!acknowledge?.checked) {
+        toast('Marka hore xaqiiji wareejinta taariikhda.', true);
+        return;
+      }
+      const data = new FormData();
+      const scope = selectedScope();
+      ['year_id', 'level_id', 'class_id', 'config_id', 'session_id'].forEach((key) => data.append(key, scope[key]));
+      data.append('source_date', get('attMoveSourceDate')?.value || '');
+      data.append('target_date', get('attMoveTargetDate')?.value || '');
+      data.append('mode', 'move');
+      data.append('acknowledged', '1');
+      const button = event.target.closest('[data-action-move-confirm]');
+      button.disabled = true;
+      try {
+        const payload = await post(moveDateUrl, data);
+        closeAction();
+        await loadRows();
+        toast(payload.message || 'Taariikhda xaadirka waa la beddelay.');
+      } catch (error) {
+        toast(error.message, true);
+        button.disabled = false;
+      }
+      return;
+    }
     const row = rows.find((item) => String(item.record_id) === actionDialog.dataset.recordId);
     if (!row) return;
     const statusButton = event.target.closest('[data-edit-status]');
@@ -336,7 +405,15 @@
       }
     } catch (error) { toast(error.message, true); }
   });
-  actionBodyNode.addEventListener('change', (event) => { if (event.target.id === 'attDeleteAck') get('attDeleteConfirm').disabled = !event.target.checked; });
+  actionBodyNode.addEventListener('change', (event) => {
+    if (event.target.id === 'attDeleteAck') get('attDeleteConfirm').disabled = !event.target.checked;
+    if (['attMoveSourceDate', 'attMoveTargetDate'].includes(event.target.id)) {
+      const confirmButton = actionBodyNode.querySelector('[data-action-move-confirm]');
+      if (confirmButton) { confirmButton.hidden = true; confirmButton.disabled = true; }
+      const resultNode = get('attMoveDateResult');
+      if (resultNode) resultNode.textContent = 'Riix “Hubi diiwaannada” si loo xaqiijiyo in wareejintu ammaan tahay.';
+    }
+  });
   get('attRecordsClose')?.addEventListener('click', () => recordsDialog.close()); get('attActionClose')?.addEventListener('click', closeAction); recordsDialog.addEventListener('click', (event) => { if (event.target === recordsDialog) recordsDialog.close(); }); actionDialog.addEventListener('click', (event) => { if (event.target === actionDialog) closeAction(); }); document.addEventListener('keydown', (event) => { if (event.key !== 'Escape') return; if (actionDialog.open) closeAction(); else if (recordsDialog.open) recordsDialog.close(); });
   const openRecords = () => {
     renderRecords();

@@ -5894,6 +5894,139 @@ def bulk_void_attendance():
         return jsonify({"ok": False, "message": "Xaadirinta la doortay si wadajir ah loogama noqon karin."}), 400
 
 
+@behavior_bp.route("/attendance/records/move-date", methods=["POST"])
+def move_attendance_date():
+    """Move one complete Attendance date inside the selected admin scope."""
+    try:
+        year_id = _int(request.form.get("year_id"))
+        level_id = _int(request.form.get("level_id"))
+        config_id = _int(request.form.get("config_id"))
+        class_id = _int(request.form.get("class_id")) if request.form.get("class_id") else None
+        session_id = _int(request.form.get("session_id"))
+        if not all((year_id, level_id, config_id, session_id)):
+            raise BehaviorValidationError("Xulo sannad, heer, habayn iyo fadhi sax ah.")
+
+        context = _behavior_context(
+            year_id,
+            level_id,
+            config_id,
+            class_id,
+            session_id,
+            auto_select_config=False,
+        )
+        if (
+            context["scope_invalid"]
+            or not context["selected_year"]
+            or not context["selected_level"]
+            or not context["config"]
+            or not context["selected_session"]
+        ):
+            raise BehaviorValidationError("Baaxadda xaadirintu sax ma aha; dib u shaandhee diiwaanka.")
+
+        try:
+            source_date = date.fromisoformat((request.form.get("source_date") or "").strip())
+            target_date = date.fromisoformat((request.form.get("target_date") or "").strip())
+        except ValueError as exc:
+            raise BehaviorValidationError("Geli taariikhda khaldan iyo taariikhda saxda ah.") from exc
+        if source_date == target_date:
+            raise BehaviorValidationError("Taariikhda cusub waa inay ka duwan tahay taariikhdii khaldan.")
+        validate_session_date(context["selected_session"], target_date)
+
+        query = (
+            BehaviorAttendanceRecord.query
+            .join(StudentEnrollment, StudentEnrollment.id == BehaviorAttendanceRecord.student_enrollment_id)
+            .join(AcademicYearClass, AcademicYearClass.id == StudentEnrollment.academic_year_class_id)
+            .filter(
+                BehaviorAttendanceRecord.behavior_configuration_id == context["config"].id,
+                BehaviorAttendanceRecord.behavior_session_id == context["selected_session"].id,
+                BehaviorAttendanceRecord.academic_year_id == context["selected_year"].id,
+                BehaviorAttendanceRecord.academic_year_level_id == context["selected_level"].id,
+                BehaviorAttendanceRecord.attendance_date == source_date,
+                BehaviorAttendanceRecord.deleted_at.is_(None),
+                StudentEnrollment.academic_year_id == context["selected_year"].id,
+                StudentEnrollment.academic_year_level_id == context["selected_level"].id,
+                StudentEnrollment.status.in_(("active", "completed")),
+                AcademicYearClass.is_active.is_(True),
+            )
+        )
+        if context["selected_class"]:
+            query = query.filter(
+                BehaviorAttendanceRecord.academic_year_class_id == context["selected_class"].id
+            )
+        shift = (getattr(context["selected_session"], "applicable_shift", None) or "all").strip().lower()
+        if shift != "all":
+            query = query.filter(AcademicYearClass.school_shift == shift)
+        records = query.with_for_update().all()
+        if not records:
+            raise BehaviorValidationError("Taariikhda khaldan wax xaadirin ah kuma jirto baaxaddan.")
+
+        if any(item.behavior_attendance_closure_id for item in records):
+            raise BehaviorValidationError(
+                "Diiwaanka fasaxa rasmiga ah lama wareejin karo; ka maamul qaybta Maalin Dugsi Xiran."
+            )
+
+        target_closure = BehaviorAttendanceClosure.query.filter_by(
+            behavior_configuration_id=context["config"].id,
+            behavior_session_id=context["selected_session"].id,
+            attendance_date=target_date,
+            status="active",
+        ).first()
+        if target_closure:
+            raise BehaviorValidationError(
+                "Taariikhda cusub waxay leedahay fasax rasmi ah; dooro taariikh aan fasax ahayn."
+            )
+
+        enrollment_ids = [item.student_enrollment_id for item in records]
+        collisions = BehaviorAttendanceRecord.query.filter(
+            BehaviorAttendanceRecord.behavior_session_id == context["selected_session"].id,
+            BehaviorAttendanceRecord.attendance_date == target_date,
+            BehaviorAttendanceRecord.student_enrollment_id.in_(enrollment_ids),
+        ).options(joinedload(BehaviorAttendanceRecord.student)).all()
+        if collisions:
+            names = ", ".join(item.student.full_name for item in collisions[:3] if item.student)
+            suffix = "" if len(collisions) <= 3 else f" iyo {len(collisions) - 3} kale"
+            raise BehaviorValidationError(
+                f"Taariikhda cusub hore ayay xog ugu jirtaa {len(collisions)} arday" +
+                (f" ({names}{suffix})." if names else ".") +
+                " Marka hore hubi isku-dhaca si aan xog loo dul qorin."
+            )
+
+        mode = (request.form.get("mode") or "preview").strip().lower()
+        if mode != "move":
+            return jsonify({
+                "ok": True,
+                "can_move": True,
+                "count": len(records),
+                "source_date": source_date.isoformat(),
+                "target_date": target_date.isoformat(),
+                "message": f"{len(records)} diiwaan ayaa diyaar u ah in loo wareejiyo taariikhda cusub.",
+            })
+
+        if request.form.get("acknowledged") != "1":
+            raise BehaviorValidationError("Xaqiiji in dhammaan diiwaannada taariikhdan loo wareejinayo taariikhda cusub.")
+
+        for item in records:
+            item.attendance_date = target_date
+        audit(
+            "Behavior Attendance",
+            f"Moved {len(records)} Attendance records from {source_date.isoformat()} "
+            f"to {target_date.isoformat()}; configuration={context['config'].id}; "
+            f"session={context['selected_session'].id}; class={class_id or 'all'}",
+        )
+        db.session.commit()
+        return jsonify({
+            "ok": True,
+            "count": len(records),
+            "message": f"{len(records)} diiwaan ayaa loo wareejiyay {target_date.strftime('%B %d, %Y')}.",
+        })
+    except BehaviorValidationError as exc:
+        db.session.rollback()
+        return jsonify({"ok": False, "message": str(exc)}), 400
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({"ok": False, "message": "Wareejinta lama dhammaystiri karin; xog isku dhacday ayaa jirta."}), 409
+
+
 @behavior_bp.route("/attendance/records/<int:record_id>/edit", methods=["POST"])
 def edit_attendance(record_id):
     """Update one active Attendance record from the Records sheet."""
