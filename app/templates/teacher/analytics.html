@@ -50,6 +50,10 @@ details.f[open] .chev{transform:rotate(180deg)}.chev{margin-left:auto;transition
 .sp{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}.sp:first-of-type{border-top:0}.sp .ib{width:36px;height:36px}.sp div{flex:1;min-width:0}.sp b{font-size:18px;font-variant-numeric:tabular-nums}.sp small{display:block;color:var(--mut);font-size:12.5px}
 .cols{display:flex;align-items:flex-end;gap:6px;height:190px;padding-top:6px}
 .cols .c{flex:1 1 0;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px}
+.grade-cols .grade-bar{border:0;margin:0;padding:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.grade-cols .grade-bar:hover i{filter:brightness(1.1);transform:scaleX(1.05)}
+.grade-cols .grade-bar:hover small{color:var(--info);font-weight:700}
+.grade-cols .grade-bar:focus-visible{outline:2px solid var(--info);outline-offset:3px;border-radius:8px}
 .cols i{display:block;width:100%;border-radius:7px 7px 2px 2px;background:var(--c);min-height:3px;transform-origin:bottom;animation:grow .7s ease backwards}
 .cols b{font-size:12px;font-variant-numeric:tabular-nums}.cols small{font-size:11.5px;color:var(--mut)}
 .trend-scroll{max-width:100%;overflow-x:auto;overflow-y:hidden;padding-bottom:4px}.trend-scroll .trend{display:block;min-width:320px;max-width:none}.trend{height:auto}.trend text{font:11px Inter,sans-serif;fill:var(--mut)}
@@ -65,6 +69,23 @@ table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px;marg
 .sub-drill{border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden;padding:0}.sub-drill summary{padding:9px 12px;background:linear-gradient(135deg,var(--infob),var(--card));border-bottom:1px solid var(--line);list-style:none;transition:background .2s ease}.sub-drill summary:hover{background:var(--neub)}.sub-drill summary::before{content:'+';display:inline-grid;place-items:center;width:20px;height:20px;margin-right:7px;border:1px solid currentColor;border-radius:50%;font-size:15px;line-height:1}.sub-drill[open] summary::before{content:'-'}
 .sub-drill-scroll{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;scrollbar-color:#9bb9d2 #eef4f9;scrollbar-width:thin}.sub-drill table{margin:0;width:100%;min-width:620px;font-size:12px;table-layout:fixed}.sub-drill th{padding:9px 10px;background:var(--bg);color:var(--mut);font-size:10px;letter-spacing:0;text-transform:uppercase;white-space:nowrap;border-top:0}.sub-drill td{padding:10px 10px;border-top:1px solid var(--line);vertical-align:middle}.sub-drill th:first-child,.sub-drill td:first-child{width:48%;text-align:left}.sub-drill th:nth-child(2),.sub-drill td:nth-child(2){width:13%}.sub-drill th:nth-child(3),.sub-drill td:nth-child(3){width:13%}.sub-drill th:nth-child(4),.sub-drill td:nth-child(4){width:10%}.sub-drill th:nth-child(5),.sub-drill td:nth-child(5){width:16%}.sub-drill tbody tr{transition:background .18s ease,transform .18s ease}.sub-drill tbody tr:hover{background:var(--infob)}.student-detail{display:flex;align-items:center;gap:9px;min-width:0}.student-photo{width:34px;height:34px;flex:none;display:grid;place-items:center;overflow:hidden;border:1px solid color-mix(in srgb,var(--info) 24%,var(--line));border-radius:10px;background:var(--infob);color:var(--info);font-size:11px;font-weight:700}.student-photo img{width:100%;height:100%;display:block;object-fit:cover}.student-photo-fallback{display:grid;place-items:center;width:100%;height:100%}.student-copy{display:block;min-width:0}.student-copy b{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.25}.student-copy small{display:block;color:var(--mut);font-size:10.5px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.drill-score{font-variant-numeric:tabular-nums;font-weight:700}.drill-status{display:flex;align-items:center;justify-content:center;width:100%;max-width:100%;min-width:0;padding:3px 6px;border:1px solid currentColor;border-radius:8px;font-size:10px;font-weight:700;line-height:1.2;text-align:center;white-space:nowrap}.drill-status.scored{color:var(--ok);background:var(--okb)}.drill-status.missing{color:var(--warn);background:var(--warnb)}.drill-status.absent{color:var(--bad);background:var(--badb)}
 .drill-status.review{color:var(--info);background:var(--infob)}
+.grade-drill{margin-top:12px;border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}
+.grade-drill-scroll{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.grade-drill-table{min-width:860px;margin:0;table-layout:fixed;font-size:12px}
+.grade-drill-table th{padding:9px 8px;background:var(--bg);color:var(--mut);font-size:10px;white-space:nowrap}
+.grade-drill-table td{padding:9px 8px;border-top:1px solid var(--line);vertical-align:middle}
+.grade-drill-table th:nth-child(1),.grade-drill-table td:nth-child(1){width:42px;text-align:center}
+.grade-drill-table th:nth-child(2),.grade-drill-table td:nth-child(2){width:58px;text-align:center}
+.grade-drill-table th:nth-child(3),.grade-drill-table td:nth-child(3){width:105px}
+.grade-drill-table th:nth-child(4),.grade-drill-table td:nth-child(4){width:190px}
+.grade-drill-table th:nth-child(5),.grade-drill-table td:nth-child(5){width:120px}
+.grade-drill-table th:nth-child(6),.grade-drill-table td:nth-child(6){width:140px}
+.grade-drill-table th:nth-child(7),.grade-drill-table td:nth-child(7){width:78px;text-align:center}
+.grade-drill-table th:nth-child(8),.grade-drill-table td:nth-child(8){width:110px;text-align:right;font-variant-numeric:tabular-nums}
+.grade-drill-photo{width:38px;height:38px}
+.grade-drill-name{font-weight:700;line-height:1.25;overflow-wrap:anywhere}
+.grade-drill-points{font-weight:800;white-space:nowrap}
+.grade-drill-grade{display:inline-flex;align-items:center;justify-content:center;min-width:34px;padding:3px 7px;border-radius:8px;background:var(--infob);color:var(--info);font-weight:800}
  @media(max-width:600px){.sub-drill-scroll{overflow-x:visible;margin-right:0;padding-bottom:0}.sub-drill table{min-width:100%;width:100%;table-layout:fixed}.sub-drill th,.sub-drill td{padding:8px 4px}.sub-drill th{font-size:8px;line-height:1.15;white-space:normal}.sub-drill th:first-child,.sub-drill td:first-child{width:35%}.sub-drill th:nth-child(2),.sub-drill td:nth-child(2){width:13%}.sub-drill th:nth-child(3),.sub-drill td:nth-child(3){width:17%}.sub-drill th:nth-child(4),.sub-drill td:nth-child(4){width:11%}.sub-drill th:nth-child(5),.sub-drill td:nth-child(5){width:24%}.student-photo{width:28px;height:28px}.student-detail{gap:5px;align-items:flex-start}.student-copy b{line-height:1.18;overflow-wrap:anywhere}.drill-status{font-size:8.5px;padding:2px 3px;white-space:normal;overflow-wrap:anywhere}.student-copy small{font-size:8.5px}}
 .rsw{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 12px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:11px 4px;font:inherit;color:inherit;cursor:pointer;border-radius:8px}
@@ -456,7 +477,7 @@ const cnt=v=>{const m=/^(\d+(?:\.\d+)?)(%?)$/.exec(String(v));return m?` data-to
 const kpi=(i,t,l,v,x='')=>`<div class="kpi ${t}">${ib(i,t)}<div><small>${l}</small><b${cnt(v)}>${v}</b>${x}</div></div>`;
 const cols=(items,tone)=>`<div class="cols" role="img" aria-label="Jaantus tiirar ah">${items.map(([l,v,t,tt],j)=>`<div class="c" title="${esc(tt||l)}"><b>${f1(v)}</b><i class="${t||tone}" style="height:${Math.max(v/Math.max(...items.map(x=>x[1]),1)*100,0)*0.78}%;animation-delay:${j*50}ms"></i><small>${esc(l)}</small></div>`).join('')}</div>`;
 const safeColor=v=>/^#[\da-f]{3,8}$/i.test(String(v||''))?String(v):'';
-const gradeCols=items=>{const max=Math.max(...items.map(x=>x.n),1);return `<div class="cols" role="img" aria-label="Qaybinta darajooyinka">${items.map((g,j)=>`<div class="c" title="${esc(g.grade)}: ${f1(g.n)}"><b>${f1(g.n)}</b><i style="height:${Math.max(g.n/max*78,2)}%;background:${safeColor(g.color)||'var(--info)'};animation-delay:${j*50}ms"></i><small>${esc(g.grade)}</small></div>`).join('')}</div>`};
+const gradeCols=items=>{const max=Math.max(...items.map(x=>x.n),1);return `<div class="cols grade-cols" role="group" aria-label="Qaybinta darajooyinka">${items.map((g,j)=>`<button type="button" class="c grade-bar" data-grade-drill="${esc(g.grade)}" title="${esc(g.grade)}: ${f1(g.n)} arday" aria-label="Fur ardayda darajada ${esc(g.grade)}"><b>${f1(g.n)}</b><i style="height:${Math.max(g.n/max*78,2)}%;background:${safeColor(g.color)||'var(--info)'};animation-delay:${j*50}ms"></i><small>${esc(g.grade)}</small></button>`).join('')}</div>`};
 const PCT_BANDS=[['0–10%','#b91c1c'],['11–20%','#dc2626'],['21–30%','#ea580c'],['31–40%','#f97316'],['41–50%','#d97706'],['51–60%','#ca8a04'],['61–70%','#65a30d'],['71–80%','#16a34a'],['81–90%','#059669'],['91–100%','#0f766e']];
 const pctBand=v=>{const n=Math.max(0,Math.min(100,Number(v)||0));const i=n<=10?0:Math.min(9,Math.ceil(n/10)-1);return PCT_BANDS[i]};
 const genderBarLabel=g=>`${f2(g.avg)}% (${f2(g.score_total)}/${f2(g.max_total)})`;
@@ -515,6 +536,14 @@ function openStu(id){const s=S[id];if(!s)return;const p=PR[s.priority],R=s.resul
  <p class="sub" style="margin:14px 0 0">Natiijooyinka Maaddo walba</p>${R.length?`<table><thead><tr><th>Maado</th><th>Natiijo</th><th>Xaalad</th></tr></thead><tbody>${R.map(r=>`<tr><td>${esc(r.subject)}</td><td>${cell(r)}</td><td>${r.state?esc(STATE[r.state]||r.state):'—'}</td></tr>`).join('')}</tbody></table>`:'<p class="sub">Faahfaahin lama helin.</p>'}`;
  $('#dlg').showModal();$('#cl').addEventListener('click',()=>$('#dlg').close())}
 
+function openGrade(grade){
+ const bucket=(D?.grades||[]).find(item=>item.grade===grade),rows=bucket?.student_rows||[];
+ if(!bucket)return;
+ const body=rows.length?rows.map((row,index)=>{const photo=row.photo?`<img src="${esc(row.photo)}" alt="" loading="lazy" decoding="async" onerror="this.hidden=true;this.nextElementSibling.hidden=false">`:'';return `<tr><td>${index+1}</td><td><span class="student-photo grade-drill-photo">${photo}<span class="student-photo-fallback"${row.photo?' hidden':''}>${esc(ini(row.name))}</span></span></td><td>${esc(row.student_id||'-')}</td><td class="grade-drill-name">${esc(row.name||'-')}</td><td>${esc(row.class_name||'-')}</td><td>${esc(row.subject||'-')}</td><td><span class="grade-drill-grade">${esc(row.grade||grade)}</span></td><td class="grade-drill-points">${f2(row.points)} / ${f2(row.max_points)}</td></tr>`}).join(''):'<tr><td colspan="8" style="text-align:center;color:var(--mut);padding:18px">Darajadan xog arday lama helin.</td></tr>';
+ $('#dc').innerHTML=`<div class="ih"><span class="ib info">${IC('lucideAward')}</span><div class="t"><b id="dn" style="font-size:17px">Darajada ${esc(grade)}</b><small>${f1(rows.length)} natiijo oo darajadan ah</small></div><button class="x" id="gradeDrillClose" aria-label="Xir">${IC('close')}</button></div><div class="grade-drill"><div class="grade-drill-scroll"><table class="grade-drill-table"><thead><tr><th>#</th><th>Photo</th><th>ID</th><th>Name</th><th>Fasalka</th><th>Maaddada</th><th>Grade-ka</th><th>Points</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
+ $('#dlg').showModal();$('#gradeDrillClose').addEventListener('click',()=>$('#dlg').close());
+}
+
 const stag=()=>$$('.pane').forEach(p=>[...p.querySelectorAll('.card,.kpi,.item')].forEach((c,i)=>c.style.setProperty('--i',Math.min(i,10))));
 function count(){if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;$$('[data-to]').forEach(el=>{const to=+el.dataset.to,s=el.dataset.s||'',fin=el.textContent,dec=el.dataset.to.includes('.')?1:0,t0=performance.now(),f=t=>{const p=Math.min((t-t0)/1100,1);el.textContent=p<1?(to*(1-Math.pow(1-p,3))).toFixed(dec)+s:fin;if(p<1)requestAnimationFrame(f)};requestAnimationFrame(f)})}
 function render(d){D=d;if(d.empty){$('#modeBanner').hidden=true;setState('empty');return}
@@ -528,7 +557,7 @@ async function load(){const b=$('#go'),params=new URLSearchParams(KEYS.map(k=>[k
  activeLoad?.abort();const controller=new AbortController();activeLoad=controller;setState('load');
  try{const report=await api(path,controller.signal);if(activeLoad!==controller)return;reportCache.set(path,report);if(reportCache.size>18)reportCache.delete(reportCache.keys().next().value);render(report)}catch(e){if(e.k!=='abort')setState('err',{msg:e.message,k:e.k})}finally{if(activeLoad===controller){activeLoad=null;b.disabled=false}}}
 $('#go').addEventListener('click',load);
-document.addEventListener('click',e=>{const r=e.target.closest('[data-sid]');if(r)openStu(r.dataset.sid)});
+document.addEventListener('click',e=>{const gradeBar=e.target.closest('[data-grade-drill]');if(gradeBar){e.preventDefault();openGrade(gradeBar.dataset.grade);return}const r=e.target.closest('[data-sid]');if(r)openStu(r.dataset.sid)});
 $('#dlg').addEventListener('click',e=>{if(e.target===$('#dlg'))$('#dlg').close()});
 $$('#nav button').forEach(b=>b.addEventListener('click',()=>{$$('#nav button').forEach(x=>x.setAttribute('aria-selected',x===b));$$('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+b.dataset.t));scrollTo({top:0,behavior:'smooth'})}));
 (async()=>{if(SAMPLE)$('#dev').hidden=false;setState('load');

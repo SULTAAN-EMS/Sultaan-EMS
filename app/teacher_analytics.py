@@ -2197,10 +2197,27 @@ def fallanqeyn_data(teacher, filters, analytics_mode="official"):
 
     grade_counts = Counter()
     grade_scores = defaultdict(list)
+    grade_rows_by_name = defaultdict(list)
     for result, score in zip(results, scores):
         grade_name = grade_info_for_percentage(score, result.exam_id).get("grade", "-")
         grade_counts[grade_name] += 1
         grade_scores[grade_name].append(float(result.score))
+        student = student_map.get(result.student_id)
+        if student is not None:
+            grade_rows_by_name[grade_name].append(
+                {
+                    "student_id": getattr(student, "student_id", None)
+                    or getattr(student, "admission_number", None)
+                    or str(student.id),
+                    "photo": _analytics_asset_url(getattr(student, "photo_path", None)),
+                    "name": student.full_name,
+                    "class_name": class_name(student),
+                    "subject": result.subject.name if result.subject else "Maaddo aan la cayimin",
+                    "grade": grade_name,
+                    "points": round(float(result.score or 0), 2),
+                    "max_points": round(float(current_max(result)), 2),
+                }
+            )
     grade_total = sum(grade_counts.values())
     grades_payload = []
     ordered_grade_names = list(grade_metadata)
@@ -2233,6 +2250,13 @@ def fallanqeyn_data(teacher, filters, analytics_mode="official"):
                 "color": metadata.get("badge_color"),
                 "background": metadata.get("background_color"),
                 "border": metadata.get("border_color"),
+                "student_rows": sorted(
+                    grade_rows_by_name.get(grade_name, []),
+                    key=lambda row: (
+                        (row.get("name") or "").lower(),
+                        (row.get("subject") or "").lower(),
+                    ),
+                ),
             }
         )
 
