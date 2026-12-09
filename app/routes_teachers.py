@@ -2,6 +2,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from io import BytesIO
 from tempfile import NamedTemporaryFile
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
@@ -2702,7 +2703,13 @@ def _teacher_audit_filter_values(source):
 
 
 def _teacher_audit_scope_assignments(school_id):
-    """Return only live assignment scopes used by the teacher department."""
+    """Return active assignments whose year-scoped hierarchy is still valid.
+
+    TeacherResultAssignment keeps legacy IDs for backwards compatibility. The
+    visible audit filters must use the current year-level/class/subject
+    mappings, otherwise retired labels and unrelated legacy records leak into
+    the selectors.
+    """
     query = TeacherResultAssignment.query.options(
         joinedload(TeacherResultAssignment.teacher),
         joinedload(TeacherResultAssignment.academic_year),
@@ -2716,7 +2723,142 @@ def _teacher_audit_scope_assignments(school_id):
     deleted_column = getattr(TeacherResultAssignment, "deleted_at", None)
     if deleted_column is not None:
         query = query.filter(deleted_column.is_(None))
-    return query.order_by(TeacherResultAssignment.id.asc()).all()
+    assignments = query.order_by(TeacherResultAssignment.id.asc()).all()
+    if not assignments:
+        return []
+
+    def school_matches(row):
+        return not school_id or getattr(row, "school_id", None) in (None, school_id)
+
+    year_ids = {assignment.academic_year_id for assignment in assignments}
+    year_levels = (
+        AcademicYearLevel.query
+        .options(joinedload(AcademicYearLevel.legacy_level))
+        .filter(
+            AcademicYearLevel.academic_year_id.in_(year_ids),
+            AcademicYearLevel.is_active.is_(True),
+            AcademicYearLevel.legacy_level_id.isnot(None),
+        )
+        .order_by(AcademicYearLevel.sort_order, AcademicYearLevel.name, AcademicYearLevel.id)
+        .all()
+    )
+    year_levels = [
+        row for row in year_levels
+        if school_matches(row)
+        and row.legacy_level
+        and row.legacy_level.is_active
+    ]
+    level_by_scope = {}
+    for row in year_levels:
+        level_by_scope.setdefault((row.academic_year_id, row.legacy_level_id), row)
+
+    year_classes = (
+        AcademicYearClass.query
+        .options(
+            joinedload(AcademicYearClass.legacy_class),
+            joinedload(AcademicYearClass.academic_year_level).joinedload(AcademicYearLevel.legacy_level),
+        )
+        .filter(
+            AcademicYearClass.is_active.is_(True),
+            AcademicYearClass.legacy_class_id.isnot(None),
+            AcademicYearClass.academic_year_level_id.in_([row.id for row in year_levels] or {-1}),
+        )
+        .order_by(AcademicYearClass.sort_order, AcademicYearClass.name, AcademicYearClass.id)
+        .all()
+    )
+    year_classes = [
+        row for row in year_classes
+        if school_matches(row)
+        and row.legacy_class
+        and row.legacy_class.is_active
+        and row.academic_year_level
+        and row.academic_year_level.is_active
+        and row.academic_year_level.legacy_level
+        and row.academic_year_level.legacy_level.is_active
+        and row.academic_year_level.legacy_level_id == row.legacy_class.academic_level_id
+    ]
+    class_by_scope = {}
+    for row in year_classes:
+        class_by_scope.setdefault((row.academic_year_level_id, row.legacy_class_id), row)
+
+    year_subjects = (
+        AcademicYearSubject.query
+        .options(
+            joinedload(AcademicYearSubject.legacy_subject),
+            joinedload(AcademicYearSubject.academic_year_level).joinedload(AcademicYearLevel.legacy_level),
+        )
+        .filter(
+            AcademicYearSubject.academic_year_id.in_(year_ids),
+            AcademicYearSubject.is_active.is_(True),
+            AcademicYearSubject.subject_kind == "exam",
+            AcademicYearSubject.legacy_subject_id.isnot(None),
+            AcademicYearSubject.academic_year_level_id.in_([row.id for row in year_levels] or {-1}),
+        )
+        .order_by(AcademicYearSubject.sort_order, AcademicYearSubject.name, AcademicYearSubject.id)
+        .all()
+    )
+    year_subjects = [
+        row for row in year_subjects
+        if school_matches(row)
+        and row.legacy_subject
+        and row.legacy_subject.is_active
+        and row.academic_year_level
+        and row.academic_year_level.is_active
+        and row.academic_year_level.legacy_level
+        and row.academic_year_level.legacy_level.is_active
+        and row.academic_year_level.legacy_level_id
+        and (
+            row.legacy_subject.academic_level_id is None
+            or row.legacy_subject.academic_level_id == row.academic_year_level.legacy_level_id
+        )
+    ]
+    subject_by_scope = {}
+    for row in year_subjects:
+        subject_by_scope.setdefault(
+            (row.academic_year_id, row.academic_year_level_id, row.legacy_subject_id),
+            row,
+        )
+
+    valid_assignments = []
+    for assignment in assignments:
+        year = assignment.academic_year
+        exam = assignment.exam
+        school_class = assignment.school_class
+        subject = assignment.subject
+        level = level_by_scope.get(
+            (assignment.academic_year_id, getattr(school_class, "academic_level_id", None))
+        )
+        year_class = class_by_scope.get((level.id, assignment.class_id)) if level else None
+        year_subject = (
+            subject_by_scope.get((assignment.academic_year_id, level.id, assignment.subject_id))
+            if level else None
+        )
+        valid = bool(
+            assignment.teacher
+            and assignment.teacher.is_active
+            and assignment.teacher.employment_status == "Active"
+            and year
+            and exam
+            and exam.is_active
+            and exam.academic_year_id == assignment.academic_year_id
+            and school_class
+            and school_class.is_active
+            and subject
+            and subject.is_active
+            and level
+            and year_class
+            and year_subject
+            and is_year_subject_available_for_class(year_subject, year_class.id)
+            and (exam.academic_level_id is None or exam.academic_level_id == level.legacy_level_id)
+            and (exam.academic_class_id is None or exam.academic_class_id == school_class.id)
+        )
+        if not valid:
+            continue
+        assignment._teacher_audit_year_level = level
+        assignment._teacher_audit_year_class = year_class
+        assignment._teacher_audit_year_subject = year_subject
+        valid_assignments.append(assignment)
+    return valid_assignments
 
 
 def _teacher_audit_assignment_value(assignment, key):
@@ -2731,8 +2873,8 @@ def _teacher_audit_assignment_value(assignment, key):
     if key == "subject_id":
         return assignment.subject_id
     if key == "level_id":
-        school_class = assignment.school_class
-        return getattr(school_class, "academic_level_id", None) if school_class else None
+        year_level = getattr(assignment, "_teacher_audit_year_level", None)
+        return year_level.legacy_level_id if year_level else None
     return None
 
 
@@ -2741,10 +2883,30 @@ def _teacher_audit_matching_assignments(assignments, filters, ignore_key=None):
     expected = {key: filters.get(key) for key in scope_keys if key != ignore_key and filters.get(key)}
     if not expected:
         return assignments
+
+    selected_subject_name = None
+    if expected.get("subject_id"):
+        for assignment in assignments:
+            if str(assignment.subject_id) == str(expected["subject_id"]):
+                year_subject = getattr(assignment, "_teacher_audit_year_subject", None)
+                selected_subject_name = (year_subject.name if year_subject else assignment.subject.name).strip().casefold()
+                break
     return [
         assignment
         for assignment in assignments
-        if all(str(_teacher_audit_assignment_value(assignment, key)) == str(value) for key, value in expected.items())
+        if all(
+            (
+                selected_subject_name is not None
+                and key == "subject_id"
+                and (
+                    (getattr(assignment, "_teacher_audit_year_subject", None).name
+                     if getattr(assignment, "_teacher_audit_year_subject", None)
+                     else assignment.subject.name).strip().casefold() == selected_subject_name
+                )
+            )
+            or str(_teacher_audit_assignment_value(assignment, key)) == str(value)
+            for key, value in expected.items()
+        )
     ]
 
 
@@ -2753,8 +2915,40 @@ def _teacher_audit_unique_rows(assignments, key, name_getter, filters):
     for assignment in _teacher_audit_matching_assignments(assignments, filters, ignore_key=key):
         row = name_getter(assignment)
         if row and getattr(row, "id", None) is not None:
-            rows[row.id] = row
-    return sorted(rows.values(), key=lambda row: str(getattr(row, "name", getattr(row, "full_name", ""))).casefold())
+            if key == "level_id":
+                year_level = getattr(assignment, "_teacher_audit_year_level", None)
+                row = SimpleNamespace(
+                    id=year_level.legacy_level_id,
+                    name=year_level.name or row.name,
+                    sort_order=year_level.sort_order,
+                )
+            elif key == "class_id":
+                year_class = getattr(assignment, "_teacher_audit_year_class", None)
+                row = SimpleNamespace(
+                    id=row.id,
+                    name=year_class.name if year_class else row.name,
+                    sort_order=year_class.sort_order if year_class else 0,
+                )
+            elif key == "subject_id":
+                year_subject = getattr(assignment, "_teacher_audit_year_subject", None)
+                row = SimpleNamespace(
+                    id=row.id,
+                    name=year_subject.name if year_subject else row.name,
+                    sort_order=year_subject.sort_order if year_subject else 0,
+                )
+            dedupe_key = (
+                key,
+                str(row.name).strip().casefold() if key == "subject_id" else row.id,
+            )
+            rows.setdefault(dedupe_key, row)
+    return sorted(
+        rows.values(),
+        key=lambda row: (
+            getattr(row, "sort_order", 0),
+            str(getattr(row, "name", getattr(row, "full_name", ""))).casefold(),
+            getattr(row, "id", 0),
+        ),
+    )
 
 
 @teachers_bp.route("/audit")
