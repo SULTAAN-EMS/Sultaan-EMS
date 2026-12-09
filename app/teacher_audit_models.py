@@ -11,7 +11,9 @@ class TeacherAuditEvent(db.Model):
     __tablename__ = "teacher_audit_events"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
+    # Keep this nullable integer compatible with the legacy single-school
+    # production schema; the multi-school layer can scope it when available.
+    school_id = db.Column(db.Integer, nullable=True, index=True)
     teacher_id = db.Column(db.Integer, db.ForeignKey("teachers.id", ondelete="SET NULL"), nullable=True, index=True)
     actor_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False, index=True)
@@ -42,7 +44,6 @@ class TeacherAuditEvent(db.Model):
 
     teacher = db.relationship("Teacher")
     actor = db.relationship("User")
-    school = db.relationship("School")
 
     __table_args__ = (
         db.Index("idx_teacher_audit_event_school_time", "school_id", "created_at"),
@@ -57,7 +58,7 @@ class TeacherAuditRun(db.Model):
     __tablename__ = "teacher_audit_runs"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
+    school_id = db.Column(db.Integer, nullable=True, index=True)
     run_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False, index=True)
     completed_at = db.Column(db.DateTime)
@@ -76,7 +77,6 @@ class TeacherAuditRun(db.Model):
     informational_count = db.Column(db.Integer, nullable=False, default=0)
     duration_ms = db.Column(db.Integer)
 
-    school = db.relationship("School")
     run_by = db.relationship("User")
     findings = db.relationship("TeacherAuditFinding", back_populates="run", cascade="all, delete-orphan", order_by="TeacherAuditFinding.id")
 
@@ -88,7 +88,7 @@ class TeacherAuditFinding(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     audit_run_id = db.Column(db.Integer, db.ForeignKey("teacher_audit_runs.id", ondelete="CASCADE"), nullable=False, index=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
+    school_id = db.Column(db.Integer, nullable=True, index=True)
     teacher_id = db.Column(db.Integer, db.ForeignKey("teachers.id", ondelete="SET NULL"), nullable=True, index=True)
     assignment_id = db.Column(db.Integer, db.ForeignKey("teacher_result_assignments.id", ondelete="SET NULL"), nullable=True, index=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False, index=True)
@@ -112,7 +112,6 @@ class TeacherAuditFinding(db.Model):
     subject_name = db.Column(db.String(180))
 
     run = db.relationship("TeacherAuditRun", back_populates="findings")
-    school = db.relationship("School")
     teacher = db.relationship("Teacher")
     resolved_by = db.relationship("User")
 
