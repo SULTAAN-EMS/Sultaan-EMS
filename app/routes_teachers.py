@@ -2701,6 +2701,62 @@ def _teacher_audit_filter_values(source):
     return {key: (source.get(key) or "").strip() for key in keys}
 
 
+def _teacher_audit_scope_assignments(school_id):
+    """Return only live assignment scopes used by the teacher department."""
+    query = TeacherResultAssignment.query.options(
+        joinedload(TeacherResultAssignment.teacher),
+        joinedload(TeacherResultAssignment.academic_year),
+        joinedload(TeacherResultAssignment.exam),
+        joinedload(TeacherResultAssignment.school_class).joinedload(AcademicClass.academic_level),
+        joinedload(TeacherResultAssignment.subject),
+    ).filter(TeacherResultAssignment.is_active.is_(True))
+    school_column = getattr(TeacherResultAssignment, "school_id", None)
+    if school_id and school_column is not None:
+        query = query.filter(school_column == school_id)
+    deleted_column = getattr(TeacherResultAssignment, "deleted_at", None)
+    if deleted_column is not None:
+        query = query.filter(deleted_column.is_(None))
+    return query.order_by(TeacherResultAssignment.id.asc()).all()
+
+
+def _teacher_audit_assignment_value(assignment, key):
+    if key == "teacher_id":
+        return assignment.teacher_id
+    if key == "academic_year_id":
+        return assignment.academic_year_id
+    if key == "exam_id":
+        return assignment.exam_id
+    if key == "class_id":
+        return assignment.class_id
+    if key == "subject_id":
+        return assignment.subject_id
+    if key == "level_id":
+        school_class = assignment.school_class
+        return getattr(school_class, "academic_level_id", None) if school_class else None
+    return None
+
+
+def _teacher_audit_matching_assignments(assignments, filters, ignore_key=None):
+    scope_keys = ("teacher_id", "academic_year_id", "exam_id", "level_id", "class_id", "subject_id")
+    expected = {key: filters.get(key) for key in scope_keys if key != ignore_key and filters.get(key)}
+    if not expected:
+        return assignments
+    return [
+        assignment
+        for assignment in assignments
+        if all(str(_teacher_audit_assignment_value(assignment, key)) == str(value) for key, value in expected.items())
+    ]
+
+
+def _teacher_audit_unique_rows(assignments, key, name_getter, filters):
+    rows = {}
+    for assignment in _teacher_audit_matching_assignments(assignments, filters, ignore_key=key):
+        row = name_getter(assignment)
+        if row and getattr(row, "id", None) is not None:
+            rows[row.id] = row
+    return sorted(rows.values(), key=lambda row: str(getattr(row, "name", getattr(row, "full_name", ""))).casefold())
+
+
 @teachers_bp.route("/audit")
 @permission_required("teachers")
 def teacher_audit():
@@ -2713,6 +2769,13 @@ def teacher_audit():
         run = TeacherAuditRun.query.order_by(TeacherAuditRun.created_at.desc()).first()
     if run and school_id and run.school_id not in {None, school_id}:
         run = None
+    assignments = _teacher_audit_scope_assignments(school_id)
+    for key in ("teacher_id", "academic_year_id", "exam_id", "level_id", "class_id", "subject_id"):
+        if filters.get(key) and not any(
+            str(_teacher_audit_assignment_value(assignment, key)) == filters[key]
+            for assignment in assignments
+        ):
+            filters[key] = ""
     events = query_teacher_audit_events(filters, school_id)
     findings = []
     if run:
@@ -2733,12 +2796,20 @@ def teacher_audit():
             .limit(300)
             .all()
         )
-    teachers = Teacher.query.filter_by(is_active=True).order_by(Teacher.full_name.asc()).all()
-    years = AcademicYear.query.order_by(AcademicYear.name.desc()).limit(50).all()
-    exams = Exam.query.order_by(Exam.name.asc()).limit(100).all()
-    levels = AcademicLevel.query.order_by(AcademicLevel.name.asc()).all()
-    classes = AcademicClass.query.order_by(AcademicClass.name.asc()).all()
-    subjects = Subject.query.order_by(Subject.name.asc()).all()
+    teachers = [
+        teacher for teacher in _teacher_audit_unique_rows(assignments, "teacher_id", lambda item: item.teacher, filters)
+        if getattr(teacher, "is_active", True)
+    ]
+    years = _teacher_audit_unique_rows(assignments, "academic_year_id", lambda item: item.academic_year, filters)
+    exams = _teacher_audit_unique_rows(assignments, "exam_id", lambda item: item.exam, filters)
+    levels = _teacher_audit_unique_rows(
+        assignments,
+        "level_id",
+        lambda item: item.school_class.academic_level if item.school_class else None,
+        filters,
+    )
+    classes = _teacher_audit_unique_rows(assignments, "class_id", lambda item: item.school_class, filters)
+    subjects = _teacher_audit_unique_rows(assignments, "subject_id", lambda item: item.subject, filters)
     runs = TeacherAuditRun.query.order_by(TeacherAuditRun.created_at.desc()).limit(20).all()
     if school_id:
         runs = [row for row in runs if row.school_id in {None, school_id}]
@@ -2760,6 +2831,7 @@ def teacher_audit():
         levels=levels,
         classes=classes,
         subjects=subjects,
+        active_assignment_count=len(assignments),
         print_mode=request.args.get("print") == "1",
     )
 

@@ -59,7 +59,7 @@
 
   <section class="audit-panel no-print">
     <h2><i class="fa-solid fa-filter"></i> Scope-ka iyo dhacdooyinka la raadinayo</h2>
-    <p>Dooro scope cad si audit-ku u noqdo mid la cabbiri karo; event-ka macallinka wuxuu sidoo kale kaydiyaa device, browser, IP/location qiyaas ah iyo session.</p>
+    <p>Dooro scope cad si audit-ku u noqdo mid la cabbiri karo. Filters-ku waxay ka yimaadaan <strong>{{ active_assignment_count }}</strong> xilsaaris firfircoon oo rasmi ah oo keliya; event-ka macallinka wuxuu sidoo kale kaydiyaa device, browser, IP/location qiyaas ah iyo session.</p>
     <form class="audit-filters" method="get" action="{{ url_for('admin_teachers.teacher_audit') }}">
       {% if run %}<input type="hidden" name="run_id" value="{{ run.id }}">{% endif %}
       <label>Macallin<select name="teacher_id"><option value="">Dhammaan</option>{% for row in teachers %}<option value="{{ row.id }}" {% if filters.teacher_id == row.id|string %}selected{% endif %}>{{ row.full_name }}</option>{% endfor %}</select></label>
