@@ -112,4 +112,22 @@
 {% if active_endpoint in teacher_chart_endpoints %}<script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js', v='4.4.1') }}"></script>{% endif %}
 <script src="{{ url_for('static', filename='js/teacher-dashboard.js') }}"></script>
 <script src="{{ url_for('static', filename='js/teacher-announcements.js', v='teacher-announcements-20261203-4') }}"></script>
+<script>
+(function () {
+  const startedAt = Date.now();
+  const endpoint = {{ url_for('teacher_portal.audit_activity')|tojson }};
+  let sent = false;
+  function sendDuration() {
+    if (sent || !endpoint || !navigator.sendBeacon) return;
+    sent = true;
+    const body = new FormData();
+    const csrf = document.querySelector('input[name="csrf_token"]');
+    if (csrf && csrf.value) body.append('csrf_token', csrf.value);
+    body.append('duration_ms', String(Math.max(0, Date.now() - startedAt)));
+    body.append('page', window.location.pathname);
+    navigator.sendBeacon(endpoint, body);
+  }
+  window.addEventListener('pagehide', sendDuration, { once: true });
+})();
+</script>
 {% endblock %}

@@ -1,0 +1,124 @@
+{% extends "admin/base.html" %}
+{% block page_title %}Hanti-dhawrka Waaxda Macallimiinta{% endblock %}
+{% block admin_content %}
+<style>
+  .teacher-audit { --audit-ink:#13233d; --audit-muted:#64748b; --audit-line:#dbe5ef; --audit-blue:#2563eb; --audit-green:#078b6d; }
+  .teacher-audit .audit-hero { display:flex; justify-content:space-between; gap:18px; align-items:center; padding:22px 24px; border-radius:18px; background:linear-gradient(135deg,#10294d,#0b806a); color:#fff; box-shadow:0 10px 28px rgba(15,23,42,.14); }
+  .teacher-audit .audit-hero h1 { margin:0 0 6px; font-size:1.55rem; }
+  .teacher-audit .audit-hero p { margin:0; color:rgba(255,255,255,.8); }
+  .teacher-audit .audit-hero-actions { display:flex; gap:9px; flex-wrap:wrap; justify-content:flex-end; }
+  .teacher-audit .audit-btn { border:0; border-radius:10px; padding:10px 14px; font-weight:800; cursor:pointer; text-decoration:none; display:inline-flex; gap:8px; align-items:center; }
+  .teacher-audit .audit-btn-primary { background:#fff; color:#116b65; }
+  .teacher-audit .audit-btn-dark { background:rgba(255,255,255,.14); color:#fff; border:1px solid rgba(255,255,255,.3); }
+  .teacher-audit .audit-panel { margin-top:16px; border:1px solid var(--audit-line); background:#fff; border-radius:16px; padding:18px; }
+  .teacher-audit .audit-panel h2 { margin:0 0 4px; color:var(--audit-ink); font-size:1.04rem; }
+  .teacher-audit .audit-panel > p { margin:0 0 15px; color:var(--audit-muted); }
+  .teacher-audit .audit-filters { display:grid; grid-template-columns:repeat(5,minmax(130px,1fr)); gap:10px; align-items:end; }
+  .teacher-audit label { display:grid; gap:5px; color:#40516a; font-size:.76rem; font-weight:800; }
+  .teacher-audit select,.teacher-audit input { width:100%; min-height:39px; border:1px solid #cbd8e5; border-radius:9px; padding:8px 10px; background:#fff; color:#14233d; }
+  .teacher-audit .filter-submit { background:#e8f4ff; color:#1658ae; border:1px solid #b6d5f4; }
+  .teacher-audit .audit-cards { display:grid; grid-template-columns:repeat(6,minmax(120px,1fr)); gap:10px; margin-top:16px; }
+  .teacher-audit .audit-card { border:1px solid var(--audit-line); border-left:4px solid var(--audit-blue); border-radius:12px; padding:12px 13px; background:#f8fbff; }
+  .teacher-audit .audit-card:nth-child(2){border-left-color:#078b6d}.teacher-audit .audit-card:nth-child(3){border-left-color:#f59e0b}.teacher-audit .audit-card:nth-child(4){border-left-color:#dc2626}.teacher-audit .audit-card:nth-child(5){border-left-color:#7c3aed}.teacher-audit .audit-card:nth-child(6){border-left-color:#64748b}
+  .teacher-audit .audit-card small { display:block; color:var(--audit-muted); font-weight:800; font-size:.7rem; text-transform:uppercase; }
+  .teacher-audit .audit-card strong { display:block; margin-top:5px; color:var(--audit-ink); font-size:1.35rem; }
+  .teacher-audit .table-wrap { overflow:auto; border:1px solid var(--audit-line); border-radius:12px; }
+  .teacher-audit table { width:100%; border-collapse:collapse; min-width:940px; }
+  .teacher-audit th,.teacher-audit td { padding:10px 11px; border-bottom:1px solid #e5edf5; text-align:left; vertical-align:top; font-size:.8rem; }
+  .teacher-audit th { background:#f1f6fb; color:#475b73; font-size:.7rem; text-transform:uppercase; letter-spacing:.02em; white-space:nowrap; }
+  .teacher-audit td { color:#243a55; }
+  .teacher-audit tr:last-child td { border-bottom:0; }
+  .teacher-audit .pill { display:inline-flex; border-radius:999px; padding:4px 8px; font-size:.68rem; font-weight:900; white-space:nowrap; }
+  .teacher-audit .pill-critical { background:#fee2e2;color:#b91c1c }.teacher-audit .pill-high { background:#ffedd5;color:#c2410c }.teacher-audit .pill-medium { background:#fef3c7;color:#a16207 }.teacher-audit .pill-low { background:#dbeafe;color:#1d4ed8 }.teacher-audit .pill-informational { background:#e2e8f0;color:#475569 }.teacher-audit .pill-open { background:#fff7ed;color:#c2410c }.teacher-audit .pill-resolved { background:#dcfce7;color:#15803d }
+  .teacher-audit .mini-btn { border:1px solid #cbd8e5; background:#fff; border-radius:7px; padding:5px 8px; color:#1e4f92; font-weight:800; cursor:pointer; }
+  .teacher-audit .mini-btn.danger { color:#b91c1c; border-color:#fecaca; }
+  .teacher-audit .run-meta { color:#64748b; font-size:.76rem; }
+  .teacher-audit .empty { color:#718096; text-align:center; padding:22px; }
+  .teacher-audit .two-col { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr); gap:16px; }
+  @media (max-width:1100px){.teacher-audit .audit-filters{grid-template-columns:repeat(3,minmax(130px,1fr))}.teacher-audit .audit-cards{grid-template-columns:repeat(3,1fr)}}
+  @media (max-width:700px){.teacher-audit .audit-hero{display:block}.teacher-audit .audit-hero-actions{justify-content:flex-start;margin-top:14px}.teacher-audit .audit-filters{grid-template-columns:repeat(2,minmax(130px,1fr))}.teacher-audit .audit-cards{grid-template-columns:repeat(2,1fr)}.teacher-audit .two-col{grid-template-columns:1fr}}
+  @media print{.sidebar,.admin-topbar,.audit-hero-actions,.audit-filters,.no-print{display:none!important}.teacher-audit .audit-panel{break-inside:avoid;box-shadow:none}.teacher-audit .audit-hero{color:#000;background:#fff;border:1px solid #111}.teacher-audit .audit-hero p{color:#333}}
+</style>
+
+<div class="teacher-audit">
+  <section class="audit-hero">
+    <div>
+      <h1><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Hanti-dhawrka Buuxa ee Waaxda Macallimiinta</h1>
+      <p>Audit read-only ah oo isku keenaya assignment, natiijo, workflow, consistency iyo dhaqdhaqaaqa macallinka.</p>
+    </div>
+    <div class="audit-hero-actions no-print">
+      <form method="post" action="{{ url_for('admin_teachers.run_teacher_audit') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% for key, value in filters.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+        <button class="audit-btn audit-btn-primary" type="submit"><i class="fa-solid fa-play"></i> Run Full Audit</button>
+      </form>
+      {% if run %}<a class="audit-btn audit-btn-dark" href="{{ url_for('admin_teachers.export_teacher_audit', run_id=run.id) }}"><i class="fa-solid fa-file-excel"></i> Export Excel</a>{% endif %}
+      <a class="audit-btn audit-btn-dark" href="{{ url_for('admin_teachers.teacher_audit', run_id=run.id if run else None, print=1) }}" target="_blank"><i class="fa-solid fa-print"></i> Print</a>
+    </div>
+  </section>
+
+  <section class="audit-panel no-print">
+    <h2><i class="fa-solid fa-filter"></i> Scope-ka iyo dhacdooyinka la raadinayo</h2>
+    <p>Dooro scope cad si audit-ku u noqdo mid la cabbiri karo; event-ka macallinka wuxuu sidoo kale kaydiyaa device, browser, IP/location qiyaas ah iyo session.</p>
+    <form class="audit-filters" method="get" action="{{ url_for('admin_teachers.teacher_audit') }}">
+      {% if run %}<input type="hidden" name="run_id" value="{{ run.id }}">{% endif %}
+      <label>Macallin<select name="teacher_id"><option value="">Dhammaan</option>{% for row in teachers %}<option value="{{ row.id }}" {% if filters.teacher_id == row.id|string %}selected{% endif %}>{{ row.full_name }}</option>{% endfor %}</select></label>
+      <label>Event type<select name="event_type"><option value="">Dhammaan</option>{% for value,label in [('login','Login'),('failed_login','Failed login'),('page_view','Page view'),('page_exit','Page exit'),('action','Action')] %}<option value="{{ value }}" {% if filters.event_type == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label>Action<input name="action" value="{{ filters.action }}" placeholder="Tusaale: Saved"></label>
+      <label>Device<select name="device_type"><option value="">Dhammaan</option>{% for value in ['desktop','tablet','mobile'] %}<option value="{{ value }}" {% if filters.device_type == value %}selected{% endif %}>{{ value|capitalize }}</option>{% endfor %}</select></label>
+      <label>Sannad<select name="academic_year_id"><option value="">Dhammaan</option>{% for row in years %}<option value="{{ row.id }}" {% if filters.academic_year_id == row.id|string %}selected{% endif %}>{{ row.name }}</option>{% endfor %}</select></label>
+      <label>Imtixaan<select name="exam_id"><option value="">Dhammaan</option>{% for row in exams %}<option value="{{ row.id }}" {% if filters.exam_id == row.id|string %}selected{% endif %}>{{ row.name }}</option>{% endfor %}</select></label>
+      <label>Heer<select name="level_id"><option value="">Dhammaan</option>{% for row in levels %}<option value="{{ row.id }}" {% if filters.level_id == row.id|string %}selected{% endif %}>{{ row.name }}</option>{% endfor %}</select></label>
+      <label>Fasal<select name="class_id"><option value="">Dhammaan</option>{% for row in classes %}<option value="{{ row.id }}" {% if filters.class_id == row.id|string %}selected{% endif %}>{{ row.name }}</option>{% endfor %}</select></label>
+      <label>Maaddo<select name="subject_id"><option value="">Dhammaan</option>{% for row in subjects %}<option value="{{ row.id }}" {% if filters.subject_id == row.id|string %}selected{% endif %}>{{ row.name }}</option>{% endfor %}</select></label>
+      <label>Bilow<input type="date" name="date_from" value="{{ filters.date_from }}"></label>
+      <label>Dhammaad<input type="date" name="date_to" value="{{ filters.date_to }}"></label>
+      <button class="audit-btn filter-submit" type="submit"><i class="fa-solid fa-magnifying-glass"></i> Raadi</button>
+    </form>
+  </section>
+
+  <section class="audit-cards">
+    <div class="audit-card"><small>Completion score</small><strong>{{ '%.2f'|format(summary.completion) }}%</strong></div>
+    <div class="audit-card"><small>Submitted</small><strong>{{ summary.submitted }} / {{ summary.assignments }}</strong></div>
+    <div class="audit-card"><small>Draft</small><strong>{{ summary.draft }}</strong></div>
+    <div class="audit-card"><small>Missing</small><strong>{{ summary.missing }}</strong></div>
+    <div class="audit-card"><small>Open findings</small><strong>{{ summary.open_findings }}</strong></div>
+    <div class="audit-card"><small>Events la helay</small><strong>{{ summary.events }}</strong></div>
+  </section>
+
+  <div class="two-col">
+    <section class="audit-panel">
+      <h2><i class="fa-solid fa-triangle-exclamation"></i> Findings iyo severity</h2>
+      <p>{% if run %}Run #{{ run.id }} · {{ run.created_at.strftime('%b %d, %Y %I:%M %p') }} · {{ run.duration_ms or 0 }}ms{% else %}Weli audit run lama samayn.{% endif %}</p>
+      <div class="table-wrap"><table><thead><tr><th>Qaybta</th><th>Finding</th><th>Macallin / scope</th><th>Severity</th><th>Xaalad</th><th>Action</th></tr></thead><tbody>
+        {% for finding in findings %}<tr><td>{{ finding.category }}</td><td><strong>{{ finding.title }}</strong><br><span class="run-meta">{{ finding.description }}</span><br><span class="run-meta">La filayay: {{ finding.expected_value or '-' }} · Jirta: {{ finding.actual_value or '-' }}</span></td><td>{{ finding.teacher_name or '-' }}<br><span class="run-meta">{{ finding.class_name or '-' }} · {{ finding.subject_name or '-' }}</span></td><td><span class="pill pill-{{ finding.severity }}">{{ finding.severity|capitalize }}</span></td><td><span class="pill pill-{{ finding.status }}">{{ finding.status|capitalize }}</span></td><td class="no-print">{% if finding.status == 'open' %}<form method="post" action="{{ url_for('admin_teachers.resolve_teacher_audit_finding', finding_id=finding.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="mini-btn" type="submit">Resolved</button></form>{% else %}<form method="post" action="{{ url_for('admin_teachers.reopen_teacher_audit_finding', finding_id=finding.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="mini-btn danger" type="submit">Reopen</button></form>{% endif %}</td></tr>
+        {% else %}<tr><td class="empty" colspan="6">Run Full Audit marka hore si findings loo soo saaro.</td></tr>{% endfor %}
+      </tbody></table></div>
+    </section>
+
+    <section class="audit-panel">
+      <h2><i class="fa-solid fa-clock-rotate-left"></i> Audit history</h2>
+      <p>Runs-kii hore lama tirtirayo; mid kasta wuxuu leeyahay snapshot iyo audit_run_id.</p>
+      <div class="table-wrap"><table><thead><tr><th>Run</th><th>Goorma</th><th>Completion</th><th>Findings</th></tr></thead><tbody>
+        {% for row in runs %}<tr><td><a href="{{ url_for('admin_teachers.teacher_audit', run_id=row.id) }}">#{{ row.id }}</a></td><td>{{ row.created_at.strftime('%Y-%m-%d %H:%M') if row.created_at else '-' }}</td><td>{{ '%.2f'|format(row.completion_score or 0) }}%</td><td>{{ row.total_findings }}</td></tr>{% else %}<tr><td class="empty" colspan="4">No audit history yet.</td></tr>{% endfor %}
+      </tbody></table></div>
+    </section>
+  </div>
+
+  <section class="audit-panel">
+    <h2><i class="fa-solid fa-users-gear"></i> Teacher performance snapshot</h2>
+    <p>Waxaa laga soo ururiyey events-ka scope-kan; duration-ku wuxuu ka yimaadaa page-exit beacon marka browser-ku ka baxo page-ka.</p>
+    <div class="table-wrap"><table><thead><tr><th>Macallin</th><th>Events</th><th>Logins</th><th>Actions</th><th>Last seen</th></tr></thead><tbody>
+      {% for row in performance %}<tr><td><strong>{{ row.teacher }}</strong><br><span class="run-meta">{{ row.code }}</span></td><td>{{ row.events }}</td><td>{{ row.logins }}</td><td>{{ row.actions }}</td><td>{{ row.last_seen.strftime('%Y-%m-%d %H:%M:%S') if row.last_seen else '-' }}</td></tr>{% else %}<tr><td class="empty" colspan="5">Event activity lama helin.</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+
+  <section class="audit-panel">
+    <h2><i class="fa-solid fa-list-check"></i> Diiwaanka dhaqdhaqaaqa buuxa</h2>
+    <p>Login/logout, failed login, page/module, action, scope, device, IP/location qiyaas ah, session iyo duration.</p>
+    <div class="table-wrap"><table><thead><tr><th>Waqti</th><th>Macallin</th><th>Event / action</th><th>Module</th><th>Scope</th><th>Device</th><th>IP / location</th><th>Duration</th><th>Details</th></tr></thead><tbody>
+      {% for event in events %}<tr><td>{{ event.created_at.strftime('%Y-%m-%d %H:%M:%S') if event.created_at else '-' }}</td><td>{{ event.teacher.full_name if event.teacher else 'Unknown' }}<br><span class="run-meta">{{ event.teacher.teacher_code if event.teacher else '' }}</span></td><td><strong>{{ event.event_type }}</strong><br>{{ event.action }}{% if event.status %}<br><span class="run-meta">{{ event.status }}</span>{% endif %}</td><td>{{ event.route or '-' }}</td><td>{{ event.academic_year_name or '-' }}<br>{{ event.exam_name or '-' }}<br>{{ event.class_name or '-' }} · {{ event.subject_name or '-' }}</td><td>{{ event.device_type or '-' }}<br>{{ event.browser or '-' }} · {{ event.os_name or '-' }}</td><td>{{ event.ip_address or '-' }}<br>{{ event.location_label or '-' }}</td><td>{{ (event.duration_ms|string + ' ms') if event.duration_ms is not none else '-' }}</td><td>{{ event.details or '-' }}</td></tr>{% else %}<tr><td class="empty" colspan="9">Teacher activity lama helin. Marka teacher-ku galo ama action sameeyo ayay events-ku soo baxayaan.</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+</div>
+{% endblock %}

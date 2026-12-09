@@ -74,6 +74,7 @@ from .teacher_services import (
     teacher_activity_summary,
     validate_teacher_password,
 )
+from .teacher_audit import record_failed_teacher_login, record_teacher_page_exit
 from .services import get_settings, load_grade_scale_cache, resolve_subject_max_score
 from .routes_advanced_results import students_for_scope_query, _year_scope_ids_from_legacy
 from .exam_attendance_guard import attendance_score_block_message, exam_attendance_for_students
@@ -535,10 +536,13 @@ def login():
         password = request.form.get("password", "")
         user, teacher, error = authenticate_teacher_login(username, password)
         if error:
+            record_failed_teacher_login(username, error)
+            db.session.commit()
             flash(error, "danger")
             return render_template("teacher/login.html", login_username=username)
         else:
             login_user(user)
+            session["teacher_audit_session_id"] = secrets.token_urlsafe(18)
             session.pop("admin_last_activity", None)
             session.pop("admin_session_timeout_minutes", None)
             session["teacher_last_activity"] = datetime.utcnow().isoformat()
@@ -559,9 +563,24 @@ def logout():
     record_teacher_logout(teacher)
     db.session.commit()
     session.pop("teacher_last_activity", None)
+    session.pop("teacher_audit_session_id", None)
     logout_user()
     flash("You have been logged out.", "success")
     return redirect(url_for("teacher_portal.login"))
+
+
+@teacher_portal_bp.route("/audit/activity", methods=["POST"])
+@teacher_login_required
+def audit_activity():
+    """Receive one lightweight page-exit beacon for duration tracking."""
+    teacher = get_current_teacher()
+    payload = request.get_json(silent=True) or request.form
+    try:
+        duration_ms = max(0, min(86400000, int(payload.get("duration_ms", 0))))
+    except (TypeError, ValueError):
+        duration_ms = 0
+    record_teacher_page_exit(teacher, duration_ms, payload.get("page"))
+    return ("", 204)
 
 
 @teacher_portal_bp.route("/session-expired", methods=["GET"])
@@ -902,6 +921,8 @@ def mark_teacher_notification_device_notified(announcement_id):
 @teacher_login_required
 def result_entry():
     teacher = get_current_teacher()
+    record_teacher_visit(teacher, "Result Entry")
+    db.session.commit()
     assignments, entry_filter_options, filters, visible_assignments, assignment, assignment_scopes = _result_entry_scope(teacher)
     deadline_labels = {
         item.id: item.deadline_at.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo("Africa/Mogadishu"))

@@ -153,6 +153,25 @@ def log_teacher_activity(teacher, action, details=""):
             ip_address=ip_address,
         )
     )
+    from .teacher_audit import teacher_audit_event
+
+    normalized_action = str(action or "Activity")
+    action_key = normalized_action.casefold()
+    if action_key == "login":
+        event_type = "login"
+    elif action_key == "logout":
+        event_type = "logout"
+    elif action_key in {"analysis", "page view"}:
+        event_type = "page_view"
+    else:
+        event_type = "action"
+    teacher_audit_event(
+        teacher=teacher,
+        event_type=event_type,
+        action=normalized_action,
+        details=details,
+        status="completed",
+    )
 
 
 def parse_code_format(format_string):

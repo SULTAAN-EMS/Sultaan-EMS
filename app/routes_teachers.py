@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 from flask import Blueprint, abort, flash, jsonify, make_response, redirect, render_template, request, send_file, session, url_for
 from flask_login import current_user, login_required
 from openpyxl import Workbook
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.orm import joinedload, selectinload
 
 from . import db
@@ -16,7 +16,7 @@ from .audit import audit
 from .cloudinary_service import upload_image
 from .enrollment_service import EnrollmentValidationError
 from .models import AcademicClass, AcademicLevel, AcademicSection, AcademicYear, AcademicYearClass, AcademicYearClassSubjectExclusion, AcademicYearLevel, AcademicYearSubject, ClubTeam, ClubTeamLeaderAssignment, ClubTeamMembership, Exam, Result, Setting, Student, StudentClub, StudentEnrollment, Subject, Teacher, TeacherActivity, TeacherResultAssignment, TeacherResultEvent, TeacherResultMark, TeacherResultMarkRevision, TeacherResultMissingMarkReport, TeacherResultSubmission, User
-from .permissions import enforce_endpoint_permission
+from .permissions import enforce_endpoint_permission, permission_required
 from .security import ALLOWED_PHOTOS, allowed_file
 from .teacher_services import (
     TEACHER_PERMISSIONS,
@@ -37,6 +37,8 @@ from .routes_advanced_results import stored_asset_url, students_for_scope_query,
 from .academic_hierarchy import is_year_subject_available_for_class
 from .services import resolve_subject_max_score
 from .teacher_result_history import record_teacher_result_event
+from .teacher_audit import audit_summary, query_teacher_audit_events, run_full_teacher_audit, teacher_performance_from_events
+from .teacher_audit_models import TeacherAuditFinding, TeacherAuditRun
 from .exam_attendance_guard import exam_attendance_for_students
 from .tenant_context import current_school_id
 from .teacher_notifications import (
@@ -2689,6 +2691,154 @@ def activity():
         teacher_id=teacher_id,
         recent=recent,
     )
+
+
+def _teacher_audit_filter_values(source):
+    keys = (
+        "teacher_id", "event_type", "action", "academic_year_id", "exam_id",
+        "level_id", "class_id", "subject_id", "device_type", "date_from", "date_to",
+    )
+    return {key: (source.get(key) or "").strip() for key in keys}
+
+
+@teachers_bp.route("/audit")
+@permission_required("teachers")
+def teacher_audit():
+    """Read-only full audit dashboard for the teacher department."""
+    filters = _teacher_audit_filter_values(request.args)
+    school_id = current_school_id()
+    run_id = request.args.get("run_id", type=int)
+    run = TeacherAuditRun.query.filter_by(id=run_id).first() if run_id else None
+    if run is None:
+        run = TeacherAuditRun.query.order_by(TeacherAuditRun.created_at.desc()).first()
+    if run and school_id and run.school_id not in {None, school_id}:
+        run = None
+    events = query_teacher_audit_events(filters, school_id)
+    findings = []
+    if run:
+        findings = (
+            TeacherAuditFinding.query
+            .filter(TeacherAuditFinding.audit_run_id == run.id)
+            .order_by(
+                case((TeacherAuditFinding.status == "open", 0), else_=1),
+                case(
+                    (TeacherAuditFinding.severity == "critical", 0),
+                    (TeacherAuditFinding.severity == "high", 1),
+                    (TeacherAuditFinding.severity == "medium", 2),
+                    (TeacherAuditFinding.severity == "low", 3),
+                    else_=4,
+                ),
+                TeacherAuditFinding.id.desc(),
+            )
+            .limit(300)
+            .all()
+        )
+    teachers = Teacher.query.filter_by(is_active=True).order_by(Teacher.full_name.asc()).all()
+    years = AcademicYear.query.order_by(AcademicYear.name.desc()).limit(50).all()
+    exams = Exam.query.order_by(Exam.name.asc()).limit(100).all()
+    levels = AcademicLevel.query.order_by(AcademicLevel.name.asc()).all()
+    classes = AcademicClass.query.order_by(AcademicClass.name.asc()).all()
+    subjects = Subject.query.order_by(Subject.name.asc()).all()
+    runs = TeacherAuditRun.query.order_by(TeacherAuditRun.created_at.desc()).limit(20).all()
+    if school_id:
+        runs = [row for row in runs if row.school_id in {None, school_id}]
+    return render_template(
+        "admin/teacher_audit.html",
+        filters=filters,
+        run=run,
+        runs=runs,
+        findings=findings,
+        events=events,
+        performance=teacher_performance_from_events(events),
+        summary={
+            **audit_summary(run, events),
+            "open_findings": sum(1 for finding in findings if finding.status == "open"),
+        },
+        teachers=teachers,
+        years=years,
+        exams=exams,
+        levels=levels,
+        classes=classes,
+        subjects=subjects,
+        print_mode=request.args.get("print") == "1",
+    )
+
+
+@teachers_bp.route("/audit/run", methods=["POST"])
+@permission_required("teachers")
+def run_teacher_audit():
+    filters = _teacher_audit_filter_values(request.form)
+    run = run_full_teacher_audit(filters, current_school_id(), current_user.id)
+    audit("Teacher Full Audit Run", f"Run #{run.id}; findings={run.total_findings}; completion={run.completion_score}%")
+    db.session.commit()
+    flash(f"Hanti-dhawrka waa dhammaaday: {run.total_findings} findings ayaa la helay.", "success")
+    return redirect(url_for("admin_teachers.teacher_audit", run_id=run.id))
+
+
+@teachers_bp.route("/audit/findings/<int:finding_id>/resolve", methods=["POST"])
+@permission_required("teachers")
+def resolve_teacher_audit_finding(finding_id):
+    finding = TeacherAuditFinding.query.get_or_404(finding_id)
+    school_id = current_school_id()
+    if school_id and finding.school_id not in {None, school_id}:
+        abort(403)
+    finding.status = "resolved"
+    finding.resolved_at = datetime.utcnow()
+    finding.resolved_by_id = current_user.id
+    finding.resolution_note = (request.form.get("resolution_note") or "Resolved by administrator")[:2000]
+    db.session.commit()
+    flash("Finding-ka waa la calaamadeeyey inuu resolved yahay.", "success")
+    return redirect(url_for("admin_teachers.teacher_audit", run_id=finding.audit_run_id))
+
+
+@teachers_bp.route("/audit/findings/<int:finding_id>/reopen", methods=["POST"])
+@permission_required("teachers")
+def reopen_teacher_audit_finding(finding_id):
+    finding = TeacherAuditFinding.query.get_or_404(finding_id)
+    school_id = current_school_id()
+    if school_id and finding.school_id not in {None, school_id}:
+        abort(403)
+    finding.status = "open"
+    finding.resolved_at = None
+    finding.resolved_by_id = None
+    finding.resolution_note = None
+    db.session.commit()
+    flash("Finding-ka mar kale waa la furay.", "success")
+    return redirect(url_for("admin_teachers.teacher_audit", run_id=finding.audit_run_id))
+
+
+@teachers_bp.route("/audit/export.xlsx")
+@permission_required("teachers")
+def export_teacher_audit():
+    run_id = request.args.get("run_id", type=int)
+    run = TeacherAuditRun.query.filter_by(id=run_id).first() if run_id else TeacherAuditRun.query.order_by(TeacherAuditRun.created_at.desc()).first()
+    if not run:
+        flash("Audit run lama helin.", "warning")
+        return redirect(url_for("admin_teachers.teacher_audit"))
+    workbook = Workbook()
+    summary_sheet = workbook.active
+    summary_sheet.title = "Summary"
+    summary_sheet.append(["Teacher Department Full Audit", ""])
+    summary_sheet.append(["Run", run.id])
+    summary_sheet.append(["Created", run.created_at.strftime("%Y-%m-%d %H:%M:%S") if run.created_at else ""])
+    summary_sheet.append(["Completion", f"{float(run.completion_score or 0):.2f}%"])
+    summary_sheet.append(["Assignments", run.total_assignments])
+    summary_sheet.append(["Submitted", run.submitted_count])
+    summary_sheet.append(["Draft", run.draft_count])
+    summary_sheet.append(["Missing", run.missing_count])
+    findings_sheet = workbook.create_sheet("Findings")
+    findings_sheet.append(["ID", "Category", "Title", "Severity", "Status", "Teacher", "Class", "Subject", "Exam", "Expected", "Actual", "Evidence"])
+    for finding in TeacherAuditFinding.query.filter_by(audit_run_id=run.id).order_by(TeacherAuditFinding.id.asc()).all():
+        findings_sheet.append([finding.id, finding.category, finding.title, finding.severity, finding.status, finding.teacher_name, finding.class_name, finding.subject_name, finding.exam_name, finding.expected_value, finding.actual_value, finding.evidence])
+    events_sheet = workbook.create_sheet("Activity")
+    events_sheet.append(["Date", "Teacher", "Event", "Action", "Route", "Device", "Browser", "OS", "IP", "Location", "Duration ms", "Academic year", "Exam", "Class", "Subject", "Details"])
+    filters = _teacher_audit_filter_values(request.args)
+    for event in query_teacher_audit_events(filters, current_school_id(), limit=5000):
+        events_sheet.append([event.created_at.strftime("%Y-%m-%d %H:%M:%S") if event.created_at else "", event.teacher.full_name if event.teacher else "Unknown", event.event_type, event.action, event.route, event.device_type, event.browser, event.os_name, event.ip_address, event.location_label, event.duration_ms, event.academic_year_name, event.exam_name, event.class_name, event.subject_name, event.details])
+    output = BytesIO()
+    workbook.save(output)
+    output.seek(0)
+    return send_file(output, as_attachment=True, download_name=f"teacher-audit-{run.id}.xlsx", mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 @teachers_bp.route("/settings", methods=["GET", "POST"])

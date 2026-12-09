@@ -1,6 +1,7 @@
 from flask_login import current_user
 
 from . import db
+from .teacher_audit import teacher_audit_event
 from .models import (
     AcademicYearClass, AcademicYearLevel, AcademicYearSubject,
     Student, TeacherResultEvent, TeacherResultMarkRevision,
@@ -41,6 +42,22 @@ def record_teacher_result_mark_revision(
         entry_status=entry_status,
         submission_attempt=submission_attempt,
     ))
+    teacher_audit_event(
+        teacher=getattr(submission.assignment, "teacher", None),
+        event_type="result_change",
+        action="Result mark changed",
+        status=entry_status,
+        details=(
+            f"Student {student.student_code}; action={action}; "
+            f"previous={previous_score}; next={next_score}"
+        ),
+        scope={
+            "academic_year_id": submission.assignment.academic_year_id,
+            "exam_id": submission.assignment.exam_id,
+            "class_id": submission.assignment.class_id,
+            "subject_id": submission.assignment.subject_id,
+        },
+    )
 
 
 def record_teacher_result_event(
@@ -92,3 +109,16 @@ def record_teacher_result_event(
         class_name=year_class.name if year_class else assignment.school_class.name,
         subject_name=year_subject.name if year_subject else assignment.subject.name,
     ))
+    teacher_audit_event(
+        teacher=assignment.teacher,
+        event_type="result_workflow",
+        action=f"Result workflow: {event_type}",
+        status=status_to or status_from,
+        details=note or f"marks_count={marks_count}",
+        scope={
+            "academic_year_id": assignment.academic_year_id,
+            "exam_id": assignment.exam_id,
+            "class_id": assignment.class_id,
+            "subject_id": assignment.subject_id,
+        },
+    )
