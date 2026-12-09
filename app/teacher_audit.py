@@ -301,7 +301,12 @@ def _date_filter(value, end=False):
 
 
 def query_teacher_audit_events(filters, school_id, limit=250):
-    query = TeacherAuditEvent.query.order_by(TeacherAuditEvent.created_at.desc())
+    # The audit table renders teacher details twice (performance and activity).
+    # Eager-load the relationship so a busy audit page does not issue one query
+    # per event while Jinja builds the response.
+    query = TeacherAuditEvent.query.options(
+        joinedload(TeacherAuditEvent.teacher),
+    ).order_by(TeacherAuditEvent.created_at.desc())
     if school_id:
         query = query.filter(TeacherAuditEvent.school_id == school_id)
     for key, column in (

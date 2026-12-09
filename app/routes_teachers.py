@@ -2819,6 +2819,17 @@ def _teacher_audit_scope_assignments(school_id):
             row,
         )
 
+    # Validate class-specific subject exclusions in one query. The previous
+    # helper call performed a class join and exclusion lookup for every active
+    # assignment, which made this read-only page degrade as assignments grew.
+    excluded_pairs = {
+        (row.academic_year_class_id, row.academic_year_subject_id)
+        for row in AcademicYearClassSubjectExclusion.query.filter(
+            AcademicYearClassSubjectExclusion.academic_year_class_id.in_([row.id for row in year_classes] or {-1}),
+            AcademicYearClassSubjectExclusion.academic_year_subject_id.in_([row.id for row in year_subjects] or {-1}),
+        ).all()
+    }
+
     valid_assignments = []
     for assignment in assignments:
         year = assignment.academic_year
@@ -2848,7 +2859,7 @@ def _teacher_audit_scope_assignments(school_id):
             and level
             and year_class
             and year_subject
-            and is_year_subject_available_for_class(year_subject, year_class.id)
+            and (year_class.id, year_subject.id) not in excluded_pairs
             and (exam.academic_level_id is None or exam.academic_level_id == level.legacy_level_id)
             and (exam.academic_class_id is None or exam.academic_class_id == school_class.id)
         )
