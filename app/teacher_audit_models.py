@@ -35,6 +35,12 @@ class TeacherAuditEvent(db.Model):
     subject_name = db.Column(db.String(180))
     ip_address = db.Column(db.String(80))
     location_label = db.Column(db.String(160))
+    gps_status = db.Column(db.String(20))
+    gps_latitude = db.Column(db.Float)
+    gps_longitude = db.Column(db.Float)
+    gps_accuracy_m = db.Column(db.Float)
+    gps_captured_at = db.Column(db.DateTime)
+    gps_source = db.Column(db.String(24))
     device_type = db.Column(db.String(24))
     browser = db.Column(db.String(80))
     os_name = db.Column(db.String(80))
@@ -49,6 +55,7 @@ class TeacherAuditEvent(db.Model):
         db.Index("idx_teacher_audit_event_school_time", "school_id", "created_at"),
         db.Index("idx_teacher_audit_event_teacher_time", "teacher_id", "created_at"),
         db.Index("idx_teacher_audit_event_type_time", "event_type", "created_at"),
+        db.Index("idx_teacher_audit_event_teacher_session_time", "teacher_id", "session_id", "created_at"),
     )
 
 

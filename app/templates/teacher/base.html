@@ -114,6 +114,42 @@
 <script src="{{ url_for('static', filename='js/teacher-announcements.js', v='teacher-announcements-20261203-4') }}"></script>
 <script>
 (function () {
+  const endpoint = {{ url_for('teacher_portal.audit_location')|tojson }};
+  const sessionId = {{ session.get('teacher_audit_session_id', '')|tojson }};
+  if (!endpoint || !sessionId || !navigator.geolocation || !window.fetch) return;
+  const storageKey = `teacher-audit-gps:${sessionId}`;
+  if (sessionStorage.getItem(storageKey)) return;
+  const csrf = document.querySelector('meta[name="csrf-token"]');
+  const send = (payload) => {
+    fetch(endpoint, {
+      method: 'POST',
+      credentials: 'same-origin',
+      keepalive: true,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': csrf ? csrf.content : '',
+        'X-No-Loader': '1'
+      },
+      body: JSON.stringify(payload)
+    }).then(() => sessionStorage.setItem(storageKey, '1')).catch(() => {});
+  };
+  navigator.geolocation.getCurrentPosition(
+    (position) => send({
+      status: 'granted',
+      latitude: position.coords.latitude,
+      longitude: position.coords.longitude,
+      accuracy_m: position.coords.accuracy
+    }),
+    (error) => send({
+      status: error && error.code === 1 ? 'denied' : 'error',
+      details: error && error.message ? error.message : 'Browser GPS lama helin'
+    }),
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 300000 }
+  );
+})();
+</script>
+<script>
+(function () {
   const startedAt = Date.now();
   const endpoint = {{ url_for('teacher_portal.audit_activity')|tojson }};
   let sent = false;

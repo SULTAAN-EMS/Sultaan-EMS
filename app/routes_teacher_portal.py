@@ -74,7 +74,7 @@ from .teacher_services import (
     teacher_activity_summary,
     validate_teacher_password,
 )
-from .teacher_audit import record_failed_teacher_login, record_teacher_page_exit
+from .teacher_audit import record_failed_teacher_login, record_teacher_gps, record_teacher_page_exit
 from .services import get_settings, load_grade_scale_cache, resolve_subject_max_score
 from .routes_advanced_results import students_for_scope_query, _year_scope_ids_from_legacy
 from .exam_attendance_guard import attendance_score_block_message, exam_attendance_for_students
@@ -581,6 +581,24 @@ def audit_activity():
         duration_ms = 0
     record_teacher_page_exit(teacher, duration_ms, payload.get("page"))
     return ("", 204)
+
+
+@teacher_portal_bp.route("/audit/location", methods=["POST"])
+@teacher_login_required
+def audit_location():
+    """Receive one explicit browser GPS permission/capture result per session."""
+    teacher = get_current_teacher()
+    payload = request.get_json(silent=True) or request.form
+    status = str(payload.get("status") or "unavailable").strip().lower()
+    record_teacher_gps(
+        teacher,
+        status,
+        payload.get("latitude"),
+        payload.get("longitude"),
+        payload.get("accuracy_m"),
+        str(payload.get("details") or "")[:400],
+    )
+    return jsonify({"ok": True, "status": status}), 200
 
 
 @teacher_portal_bp.route("/session-expired", methods=["GET"])

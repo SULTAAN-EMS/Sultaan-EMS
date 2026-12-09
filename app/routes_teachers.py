@@ -2924,10 +2924,13 @@ def _teacher_audit_unique_rows(assignments, key, name_getter, filters):
                 )
             elif key == "class_id":
                 year_class = getattr(assignment, "_teacher_audit_year_class", None)
+                year_level = getattr(assignment, "_teacher_audit_year_level", None)
                 row = SimpleNamespace(
                     id=row.id,
                     name=year_class.name if year_class else row.name,
                     sort_order=year_class.sort_order if year_class else 0,
+                    level_sort_order=year_level.sort_order if year_level else 0,
+                    level_name=year_level.name if year_level else "",
                 )
             elif key == "subject_id":
                 year_subject = getattr(assignment, "_teacher_audit_year_subject", None)
@@ -2944,6 +2947,7 @@ def _teacher_audit_unique_rows(assignments, key, name_getter, filters):
     return sorted(
         rows.values(),
         key=lambda row: (
+            getattr(row, "level_sort_order", 0) if key == "class_id" else 0,
             getattr(row, "sort_order", 0),
             str(getattr(row, "name", getattr(row, "full_name", ""))).casefold(),
             getattr(row, "id", 0),
@@ -3097,10 +3101,10 @@ def export_teacher_audit():
     for finding in TeacherAuditFinding.query.filter_by(audit_run_id=run.id).order_by(TeacherAuditFinding.id.asc()).all():
         findings_sheet.append([finding.id, finding.category, finding.title, finding.severity, finding.status, finding.teacher_name, finding.class_name, finding.subject_name, finding.exam_name, finding.expected_value, finding.actual_value, finding.evidence])
     events_sheet = workbook.create_sheet("Activity")
-    events_sheet.append(["Date", "Teacher", "Event", "Action", "Route", "Device", "Browser", "OS", "IP", "Location", "Duration ms", "Academic year", "Exam", "Class", "Subject", "Details"])
+    events_sheet.append(["Date", "Teacher", "Event", "Action", "Route", "Device", "Browser", "OS", "IP", "Location", "GPS status", "GPS latitude", "GPS longitude", "GPS accuracy m", "Duration ms", "Academic year", "Exam", "Class", "Subject", "Details"])
     filters = _teacher_audit_filter_values(request.args)
     for event in query_teacher_audit_events(filters, current_school_id(), limit=5000):
-        events_sheet.append([event.created_at.strftime("%Y-%m-%d %H:%M:%S") if event.created_at else "", event.teacher.full_name if event.teacher else "Unknown", event.event_type, event.action, event.route, event.device_type, event.browser, event.os_name, event.ip_address, event.location_label, event.duration_ms, event.academic_year_name, event.exam_name, event.class_name, event.subject_name, event.details])
+        events_sheet.append([event.created_at.strftime("%Y-%m-%d %H:%M:%S") if event.created_at else "", event.teacher.full_name if event.teacher else "Unknown", event.event_type, event.action, event.route, event.device_type, event.browser, event.os_name, event.ip_address, event.location_label, event.gps_status, event.gps_latitude, event.gps_longitude, event.gps_accuracy_m, event.duration_ms, event.academic_year_name, event.exam_name, event.class_name, event.subject_name, event.details])
     output = BytesIO()
     workbook.save(output)
     output.seek(0)

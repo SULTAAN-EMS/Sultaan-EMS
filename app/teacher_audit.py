@@ -5,6 +5,7 @@ actions and page visits, never individual keystrokes or submitted passwords.
 """
 
 import json
+import math
 import re
 from collections import defaultdict
 from datetime import datetime, timedelta
@@ -87,6 +88,45 @@ def _network_location():
     return "IP location only"
 
 
+def _gps_number(value, minimum, maximum):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(number) or number < minimum or number > maximum:
+        return None
+    return number
+
+
+def _latest_session_gps(teacher):
+    """Return the latest browser GPS decision for this teacher session."""
+    if not has_request_context() or not teacher:
+        return None
+    session_id = str(session.get("teacher_audit_session_id") or "").strip()
+    if not session_id:
+        return None
+    event = (
+        TeacherAuditEvent.query
+        .filter(
+            TeacherAuditEvent.teacher_id == getattr(teacher, "id", None),
+            TeacherAuditEvent.session_id == session_id,
+            TeacherAuditEvent.gps_status.isnot(None),
+        )
+        .order_by(TeacherAuditEvent.created_at.desc(), TeacherAuditEvent.id.desc())
+        .first()
+    )
+    if not event:
+        return None
+    return {
+        "status": event.gps_status,
+        "latitude": event.gps_latitude,
+        "longitude": event.gps_longitude,
+        "accuracy_m": event.gps_accuracy_m,
+        "captured_at": event.gps_captured_at,
+        "source": event.gps_source,
+    }
+
+
 def _lookup_scope(scope=None):
     scope = dict(scope or {})
     if has_request_context():
@@ -128,6 +168,7 @@ def teacher_audit_event(
     status=None,
     duration_ms=None,
     scope=None,
+    gps=None,
     commit=False,
 ):
     """Queue one structured audit event in the current transaction."""
@@ -135,6 +176,13 @@ def teacher_audit_event(
         teacher = getattr(current_user, "teacher_profile", None)
     device, browser, os_name, user_agent = _client_fingerprint() if has_request_context() else ("unknown", "unknown", "unknown", "")
     scope_values = _lookup_scope(scope)
+    gps_context = gps if gps is not None else _latest_session_gps(teacher)
+    gps_context = gps_context or {}
+    gps_status = str(gps_context.get("status") or "")[:20] or None
+    gps_latitude = _gps_number(gps_context.get("latitude"), -90, 90)
+    gps_longitude = _gps_number(gps_context.get("longitude"), -180, 180)
+    gps_accuracy_m = _gps_number(gps_context.get("accuracy_m"), 0, 1000000)
+    gps_captured_at = gps_context.get("captured_at") or (datetime.utcnow() if gps_status == "granted" else None)
     event = TeacherAuditEvent(
         school_id=getattr(teacher, "school_id", None) or getattr(g, "active_school_id", None),
         teacher_id=getattr(teacher, "id", None),
@@ -157,6 +205,12 @@ def teacher_audit_event(
         subject_name=scope_values["subject_name"],
         ip_address=_request_ip(),
         location_label=_network_location(),
+        gps_status=gps_status,
+        gps_latitude=gps_latitude,
+        gps_longitude=gps_longitude,
+        gps_accuracy_m=gps_accuracy_m,
+        gps_captured_at=gps_captured_at,
+        gps_source=str(gps_context.get("source") or "browser")[:24] if gps_status else None,
         device_type=device,
         browser=browser,
         os_name=os_name,
@@ -168,6 +222,33 @@ def teacher_audit_event(
     if commit:
         db.session.commit()
     return event
+
+
+def record_teacher_gps(teacher, status, latitude=None, longitude=None, accuracy_m=None, details=""):
+    """Persist one browser GPS permission/capture result for this session."""
+    normalized_status = str(status or "unavailable").strip().lower()
+    if normalized_status not in {"granted", "denied", "unavailable", "unsupported", "error"}:
+        normalized_status = "error"
+    gps = {
+        "status": normalized_status,
+        "latitude": _gps_number(latitude, -90, 90) if normalized_status == "granted" else None,
+        "longitude": _gps_number(longitude, -180, 180) if normalized_status == "granted" else None,
+        "accuracy_m": _gps_number(accuracy_m, 0, 1000000) if normalized_status == "granted" else None,
+        "captured_at": datetime.utcnow() if normalized_status == "granted" else None,
+        "source": "browser",
+    }
+    if normalized_status == "granted" and (gps["latitude"] is None or gps["longitude"] is None):
+        normalized_status = "error"
+        gps["status"] = normalized_status
+    return teacher_audit_event(
+        teacher=teacher,
+        event_type="gps_permission",
+        action="GPS location captured" if normalized_status == "granted" else "GPS permission result",
+        status=normalized_status,
+        details=details or f"Browser GPS status: {normalized_status}",
+        gps=gps,
+        commit=True,
+    )
 
 
 def record_failed_teacher_login(username, reason="Invalid credentials"):
@@ -297,6 +378,11 @@ def run_full_teacher_audit(filters, school_id, actor_id):
         value = _int_filter(filters, key)
         if value:
             query = query.filter(column == value)
+    level_id = _int_filter(filters, "level_id")
+    if level_id:
+        query = query.join(AcademicClass, TeacherResultAssignment.class_id == AcademicClass.id).filter(
+            AcademicClass.academic_level_id == level_id
+        )
     assignments = query.order_by(TeacherResultAssignment.id.asc()).all()
     run.total_assignments = len(assignments)
     findings = []

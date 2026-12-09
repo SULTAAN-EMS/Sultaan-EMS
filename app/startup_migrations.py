@@ -12,6 +12,7 @@ def apply_teacher_result_report_migrations(database_url):
     from migrations.phase_48_teacher_announcement_tracking import upgrade as create_teacher_announcement_tracking
     from migrations.phase_49_central_notifications import upgrade as create_central_notifications
     from migrations.phase_51_teacher_full_audit import upgrade as create_teacher_full_audit
+    from migrations.phase_52_teacher_audit_gps import upgrade as add_teacher_audit_gps
 
     create_reports()
     extend_reasons()
@@ -22,4 +23,5 @@ def apply_teacher_result_report_migrations(database_url):
     create_teacher_announcement_tracking()
     create_central_notifications()
     create_teacher_full_audit()
+    add_teacher_audit_gps()
     return True
