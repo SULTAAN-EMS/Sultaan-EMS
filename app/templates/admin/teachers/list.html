@@ -12,7 +12,7 @@
     </div>
     <nav class="teacher-directory-actions" aria-label="Ficillada macallimiinta">
       <a class="btn premium" href="{{ url_for('admin_teachers.teacher_form') }}"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Macallin cusub</a>
-      <a class="btn ghost" href="{{ url_for('admin_teachers.teacher_audit') }}"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Hanti-dhawr buuxa</a>
+      <a class="btn ghost" href="{{ url_for('admin_teachers.teacher_audit') }}"><i class="fa-solid fa-clipboard-check" aria-hidden="true"></i> Hanti-dhawr buuxa</a>
       <a class="icon-btn" href="{{ url_for('admin_teachers.export_teachers', **filters) }}" title="Soo dejiso Excel" aria-label="Soo dejiso Excel"><i class="fa-solid fa-file-export" aria-hidden="true"></i></a>
       <a class="icon-btn" href="{{ url_for('admin_teachers.print_teachers', **filters) }}" target="_blank" rel="noopener" title="Daabac liiska" aria-label="Daabac liiska"><i class="fa-solid fa-print" aria-hidden="true"></i></a>
     </nav>
