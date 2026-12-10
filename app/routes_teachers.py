@@ -62,6 +62,11 @@ from .central_notifications import (
 teachers_bp = Blueprint("admin_teachers", __name__)
 
 ADMIN_TEACHER_RESULT_SCOPE_SESSION_KEY = "admin_teacher_result_entry_scope"
+TEACHER_AUDIT_FILTER_SESSION_KEY = "admin_teacher_audit_filters"
+TEACHER_AUDIT_FILTER_KEYS = (
+    "teacher_id", "event_type", "action", "academic_year_id", "exam_id",
+    "level_id", "class_id", "subject_id", "device_type", "date_from", "date_to",
+)
 
 
 def _safe_int(value):
@@ -2695,11 +2700,26 @@ def activity():
 
 
 def _teacher_audit_filter_values(source):
-    keys = (
-        "teacher_id", "event_type", "action", "academic_year_id", "exam_id",
-        "level_id", "class_id", "subject_id", "device_type", "date_from", "date_to",
-    )
-    return {key: (source.get(key) or "").strip() for key in keys}
+    return {key: (source.get(key) or "").strip() for key in TEACHER_AUDIT_FILTER_KEYS}
+
+
+def _teacher_audit_persist_filters(filters, school_id):
+    session[TEACHER_AUDIT_FILTER_SESSION_KEY] = {
+        "school_id": school_id,
+        "filters": {key: str(filters.get(key) or "") for key in TEACHER_AUDIT_FILTER_KEYS},
+    }
+
+
+def _teacher_audit_load_filters(source, school_id):
+    """Keep the last audit scope through refresh, history and print navigation."""
+    if any(key in source for key in TEACHER_AUDIT_FILTER_KEYS):
+        filters = _teacher_audit_filter_values(source)
+        _teacher_audit_persist_filters(filters, school_id)
+        return filters
+    stored = session.get(TEACHER_AUDIT_FILTER_SESSION_KEY) or {}
+    if stored.get("school_id") == school_id and isinstance(stored.get("filters"), dict):
+        return _teacher_audit_filter_values(stored["filters"])
+    return _teacher_audit_filter_values(source)
 
 
 def _teacher_audit_scope_assignments(school_id):
@@ -2970,8 +2990,8 @@ def _teacher_audit_unique_rows(assignments, key, name_getter, filters):
 @permission_required("teachers")
 def teacher_audit():
     """Read-only full audit dashboard for the teacher department."""
-    filters = _teacher_audit_filter_values(request.args)
     school_id = current_school_id()
+    filters = _teacher_audit_load_filters(request.args, school_id)
     run_id = request.args.get("run_id", type=int)
     run = TeacherAuditRun.query.filter_by(id=run_id).first() if run_id else None
     if run is None:
@@ -2985,6 +3005,7 @@ def teacher_audit():
             for assignment in assignments
         ):
             filters[key] = ""
+    _teacher_audit_persist_filters(filters, school_id)
     events = query_teacher_audit_events(filters, school_id)
     findings = []
     if run:
@@ -3049,7 +3070,9 @@ def teacher_audit():
 @permission_required("teachers")
 def run_teacher_audit():
     filters = _teacher_audit_filter_values(request.form)
-    run = run_full_teacher_audit(filters, current_school_id(), current_user.id)
+    school_id = current_school_id()
+    _teacher_audit_persist_filters(filters, school_id)
+    run = run_full_teacher_audit(filters, school_id, current_user.id)
     audit("Teacher Full Audit Run", f"Run #{run.id}; findings={run.total_findings}; completion={run.completion_score}%")
     db.session.commit()
     flash(f"Hanti-dhawrka waa dhammaaday: {run.total_findings} findings ayaa la helay.", "success")
