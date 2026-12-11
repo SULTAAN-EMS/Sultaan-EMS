@@ -3,8 +3,6 @@ from functools import wraps
 from flask import abort, request
 from flask_login import current_user
 
-from .tenant_context import school_membership_for_user
-
 
 PERMISSIONS = [
     ("dashboard", "Dashboard"),
@@ -33,12 +31,6 @@ PERMISSIONS = [
     ("restore", "Restore"),
     ("manage_academic_structure", "System Setup"),
     ("seat_arrangement", "Seat Arrangement"),
-    ("finance.view", "Finance View"),
-    ("finance.manage", "Finance Manage"),
-    ("finance.post", "Finance Post"),
-    ("finance.approve", "Finance Approve"),
-    ("finance.audit", "Finance Audit"),
-    ("finance.close_period", "Finance Close Period"),
     ("behavior.view", "Behavior View"),
     ("behavior.manage", "Behavior Manage"),
     ("behavior.record", "Behavior Record"),
@@ -83,8 +75,6 @@ ENDPOINT_PERMISSIONS = {
     "admin.switch_year": "academic_years",
     "admin.delete_academic_year": "academic_years",
     "admin.users": "users",
-    "admin.schools": ("users", "system_settings"),
-    "admin.school_settings": ("settings", "system_settings"),
     "admin.reset_user_password": "users",
     "admin.settings": ("settings", "system_settings"),
     "admin_advanced_results.update_top10_tunnel_teacher_settings": ("settings", "system_settings"),
@@ -185,16 +175,6 @@ ENDPOINT_PERMISSIONS = {
     "seat_mixer.api_delete_history_snapshot": "seat_arrangement",
     "seat_mixer.api_class_students": "seat_arrangement",
     "seat_mixer.print_arrangement": ("seat_arrangement", "print"),
-    "finance.dashboard": "finance.view",
-    "finance.receipt": "finance.view",
-    "finance.configure": "finance.manage",
-    "finance.create_fee_item": "finance.manage",
-    "finance.create_fee_schedule_route": "finance.manage",
-    "finance.issue_fee_schedule_route": "finance.post",
-    "finance.issue_invoice": "finance.post",
-    "finance.record_payment": "finance.post",
-    "finance.create_invoice_adjustment": "finance.approve",
-    "finance.refund_payment": "finance.approve",
     "behavior.dashboard": "behavior.view",
     "behavior.scope_api": "behavior.view",
     "behavior.create_subject": "behavior.configure",
@@ -236,39 +216,8 @@ ENDPOINT_PERMISSIONS = {
 }
 
 
-_ALL_PERMISSION_KEYS = {key for key, _label in PERMISSIONS}
-_SCHOOL_ROLE_PERMISSIONS = {
-    "platform_owner": _ALL_PERMISSION_KEYS,
-    "school_owner": _ALL_PERMISSION_KEYS,
-    "school_admin": _ALL_PERMISSION_KEYS - {"system_settings", "backup", "restore"},
-    "finance_manager": {
-        "dashboard", "students", "reports", "print", "finance.view", "finance.manage",
-        "finance.post", "finance.approve", "finance.audit", "finance.close_period",
-    },
-    "cashier": {"dashboard", "students", "finance.view", "finance.post", "reports", "print"},
-    "accountant": {
-        "dashboard", "students", "reports", "print", "finance.view", "finance.manage",
-        "finance.post", "finance.approve", "finance.audit",
-    },
-    "auditor": {"dashboard", "reports", "print", "finance.view", "finance.audit", "behavior.audit"},
-}
-
-
 def can(permission):
-    if not current_user.is_authenticated:
-        return False
-    if current_user.role == "super_admin":
-        return True
-    membership = school_membership_for_user()
-    if membership is None:
-        return False
-    # A teacher profile must not inherit school-admin powers merely because
-    # the legacy migration gave it a school membership for continuity.
-    teacher = getattr(current_user, "teacher_profile", None)
-    if teacher and getattr(teacher, "is_active", False):
-        return current_user.has_permission(permission)
-    allowed = _SCHOOL_ROLE_PERMISSIONS.get(membership.role, set())
-    return permission in allowed or current_user.has_permission(permission)
+    return current_user.is_authenticated and current_user.has_permission(permission)
 
 
 def permission_required(permission):

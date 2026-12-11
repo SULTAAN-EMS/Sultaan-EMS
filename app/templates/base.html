@@ -25,7 +25,7 @@
     }
   </style>
 </head>
-<body class="{% block body_class %}{% endblock %}" data-notification-portal="{% if request.path.startswith('/teacher') %}teacher{% elif request.path.startswith('/invigilator') %}invigilator{% elif request.path.startswith('/books') %}books{% elif request.path.startswith('/admin') or request.path.startswith('/owner') %}admin{% else %}student{% endif %}">
+<body class="{% block body_class %}{% endblock %}" data-notification-portal="{% if request.path.startswith('/teacher') %}teacher{% elif request.path.startswith('/invigilator') %}invigilator{% elif request.path.startswith('/books') %}books{% elif request.path.startswith('/admin') %}admin{% else %}student{% endif %}">
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
         <div class="toast-stack">
@@ -102,8 +102,8 @@
   {% if current_user.is_authenticated %}
   <script>
     (() => {
-      const timeoutMinutes = {{ ((session.get('owner_session_timeout_minutes', 15) | int) if session.get('owner_last_activity') else (30 if session.get('teacher_last_activity') else (session.get('admin_session_timeout_minutes', 15) | int))) | tojson }};
-      const timeoutUrl = {{ (url_for('owner.session_expired') if session.get('owner_last_activity') else (url_for('teacher_portal.session_expired') if session.get('teacher_last_activity') else url_for('auth.session_expired'))) | tojson }};
+      const timeoutMinutes = {{ (30 if session.get('teacher_last_activity') else (session.get('admin_session_timeout_minutes', 15) | int)) | tojson }};
+      const timeoutUrl = {{ (url_for('teacher_portal.session_expired') if session.get('teacher_last_activity') else url_for('auth.session_expired')) | tojson }};
       if (!Number.isFinite(timeoutMinutes) || timeoutMinutes <= 0 || !timeoutUrl) return;
 
       let idleTimer;

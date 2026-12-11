@@ -464,15 +464,6 @@ def appointment_letter(student_id):
         "total_received": 0,
         "balance": 0,
     }
-    try:
-        if school_id:
-            from .finance_accounting import student_finance_statement
-            statement = student_finance_statement(school_id=school_id, student_id=student.id)
-            finance_available = True
-    except (ImportError, ModuleNotFoundError, AttributeError, SQLAlchemyError):
-        # The letter remains usable while the separate finance module is still
-        # awaiting its own release; no financial write or fallback guess is made.
-        finance_available = False
     outstanding_invoices = [row for row in statement["invoices"] if row["balance"] > 0]
     invoice_numbers = ", ".join(
         str(row["invoice"].invoice_number)

@@ -5,7 +5,6 @@ from flask import abort, flash, redirect, request, url_for
 from flask_login import current_user
 
 from . import db
-from .tenant_context import school_membership_for_user
 from .teacher_services import (
     TEACHER_PERMISSIONS,
     get_teacher_settings,
@@ -40,11 +39,6 @@ def is_teacher_account():
 def teacher_can(permission):
     teacher = get_current_teacher()
     if not teacher:
-        return False
-    membership = school_membership_for_user()
-    if membership is None:
-        return False
-    if getattr(teacher, "school_id", None) and getattr(membership, "school_id", None) != teacher.school_id:
         return False
     return teacher_has_permission(teacher, permission)
 

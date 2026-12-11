@@ -3,7 +3,7 @@ import secrets
 from datetime import datetime, timedelta
 from time import perf_counter
 
-from flask import Flask, Request, abort, current_app, flash, g, jsonify, redirect, request, session, url_for
+from flask import Flask, Request, current_app, flash, g, jsonify, redirect, request, session, url_for
 from flask_login import LoginManager, current_user, logout_user
 from flask_sqlalchemy import SQLAlchemy
 from flask_wtf import CSRFProtect
@@ -86,8 +86,6 @@ def create_app(config_class=Config):
             db.session.remove()
 
     from .models import User, Setting
-    from .tenant_context import install_tenant_events
-    install_tenant_events()
     from .permissions import can
     from .services import format_academic_number, get_settings, seed_grade_scales, seed_missing_settings
     from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -269,25 +267,13 @@ def create_app(config_class=Config):
             "auth.login",
             "auth.logout",
             "auth.session_expired",
-            "owner.login",
-            "owner.logout",
-            "owner.session_expired",
             "teacher_portal.login",
             "teacher_portal.logout",
             "teacher_portal.session_expired",
         } or not current_user.is_authenticated:
             return None
         is_teacher = getattr(current_user, "teacher_profile", None) is not None
-        is_owner = request.blueprint == "owner" or request.path == "/owner" or request.path.startswith("/owner/")
-        if is_owner:
-            session.pop("admin_last_activity", None)
-            session.pop("admin_session_timeout_minutes", None)
-            session.pop("teacher_last_activity", None)
-            timeout_minutes = max(5, min(1440, int(current_app.config.get("OWNER_SESSION_TIMEOUT_MINUTES", 15))))
-            activity_key = "owner_last_activity"
-            login_endpoint = "owner.login"
-            expired_message = "Fadhiga mulkiilaha wuu dhacay. Fadlan mar kale gal."
-        elif is_teacher:
+        if is_teacher:
             # Teacher portal sessions must not inherit stale administrator activity timestamps.
             session.pop("admin_last_activity", None)
             session.pop("admin_session_timeout_minutes", None)
@@ -321,78 +307,6 @@ def create_app(config_class=Config):
             app.logger.info("%s session expired for %s", account_type, username)
             return redirect(url_for(login_endpoint, next=request.url))
         session[activity_key] = now.isoformat()
-        return None
-
-    @app.before_request
-    def load_active_school_context():
-        """Load the signed-in user's permitted school context for this request."""
-        # ``g`` can be backed by an outer application context in CLI jobs and
-        # tests. Clear request-local settings so one school's branding never
-        # survives into the next request.
-        g._sultaan_settings = None
-        g._active_school_resolved = False
-        g.active_membership = None
-        # Static assets are public, immutable files.  They must not trigger a
-        # tenant lookup (or any database work) when Flask serves them locally.
-        # In production WhiteNoise normally intercepts these requests first,
-        # but this also keeps development and fallback deployments fast.
-        if request.endpoint == "static" or request.path.startswith("/static/"):
-            g.owner_console = False
-            g.active_school = None
-            g.active_school_id = None
-            g.available_schools = []
-            g.public_school = None
-            return None
-        from .tenant_context import is_owner_console_host
-
-        owner_host = is_owner_console_host()
-        g.owner_console = owner_host
-        if owner_host:
-            g.active_school = None
-            g.active_school_id = None
-            g.available_schools = []
-            g.public_school = None
-            g.public_school_source = "owner_console"
-            owner_path = request.path == "/owner" or request.path.startswith("/owner/")
-            if request.path in {"/", ""}:
-                if not current_user.is_authenticated:
-                    return redirect(url_for("owner.login", next=request.full_path))
-                if current_user.role != "super_admin":
-                    abort(403, description="Boggan waxaa geli kara oo keliya mulkiilaha platform-ka.")
-                return redirect(url_for("owner.dashboard"))
-            if request.path.startswith("/static/") or owner_path:
-                return None
-            if not current_user.is_authenticated:
-                return redirect(url_for("owner.login", next=request.full_path))
-            if current_user.role != "super_admin":
-                abort(403, description="Boggan waxaa geli kara oo keliya mulkiilaha platform-ka.")
-            return None
-        if not current_user.is_authenticated:
-            g.active_school = None
-            g.active_school_id = None
-            g.available_schools = []
-            from .tenant_context import resolve_public_school
-            resolve_public_school()
-            return None
-        from .tenant_context import active_school
-
-        school = active_school(current_user)
-        protected_path = request.path == "/admin" or request.path.startswith(("/admin/", "/teacher/"))
-        exempt_endpoint = request.endpoint in {
-            "auth.logout",
-            "auth.session_expired",
-            "teacher_portal.logout",
-            "teacher_portal.session_expired",
-        }
-        if protected_path and school is None and not exempt_endpoint:
-            # An authenticated user with an active school already passed the
-            # tenant check above.  Only the exceptional no-school path needs
-            # this database lookup, keeping routine admin/teacher requests to
-            # one fewer query.
-            from .models import School
-
-            if School.query.filter_by(is_active=True).first() is not None:
-                abort(403, description="Akoonkan dugsiga kuma xirna.")
         return None
 
     if app.config.get("AUTO_INIT_DB", True):
@@ -431,8 +345,6 @@ def create_app(config_class=Config):
                 value = value[len("static/"):]
             return url_for("static", filename=value)
 
-        owner_host = str(current_app.config.get("OWNER_CONSOLE_HOST", "mulkiilaha.sultaan-ems.com")).strip().lower().rstrip(".")
-        owner_console_url = f"{request.scheme}://{owner_host}{url_for('owner.dashboard')}"
         return {
             "ui_settings": settings,
             "settings": settings,
@@ -442,11 +354,6 @@ def create_app(config_class=Config):
             "text_direction": "rtl" if lang == "ar" else "ltr",
             "can": can,
             "asset_url": asset_url,
-            "active_school": getattr(g, "active_school", None),
-            "available_schools": getattr(g, "available_schools", []),
-            "public_school": getattr(g, "public_school", getattr(g, "active_school", None)),
-            "owner_console": getattr(g, "owner_console", False),
-            "owner_console_url": owner_console_url,
         }
 
     from .routes_admin import admin_bp
@@ -463,8 +370,6 @@ def create_app(config_class=Config):
     from .routes_seat_arrangement import seat_arrangement_bp
     from .routes_seat_mixer import seat_mixer_bp
     from .routes_books import books_bp
-    from .routes_finance import finance_bp
-    from .routes_owner import owner_bp
     from .central_notifications import central_notifications_bp
 
     app.register_blueprint(public_bp)
@@ -481,8 +386,6 @@ def create_app(config_class=Config):
     app.register_blueprint(seat_arrangement_bp, url_prefix="/admin/seat-arrangement")
     app.register_blueprint(seat_mixer_bp, url_prefix="/admin/seat-mixer")
     app.register_blueprint(books_bp)
-    app.register_blueprint(finance_bp, url_prefix="/admin/finance")
-    app.register_blueprint(owner_bp, url_prefix="/owner")
     app.register_blueprint(central_notifications_bp)
 
     try:

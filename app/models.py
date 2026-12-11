@@ -64,11 +64,8 @@ class AcademicYear(TimestampMixin, db.Model):
     __tablename__ = "academic_years"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     name = db.Column(db.String(30), unique=True, nullable=False)
     is_current = db.Column(db.Boolean, default=False, nullable=False)
-
-    school = db.relationship("School", backref=db.backref("academic_years", lazy="dynamic"))
 
 
 class AcademicYearLevel(TimestampMixin, db.Model):
@@ -79,7 +76,6 @@ class AcademicYearLevel(TimestampMixin, db.Model):
     SCHOOL_STAGE_VALUES = ("secondary", "upper_primary", "lower_primary", "kindergarten")
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     academic_year_id = db.Column(
         db.Integer,
         db.ForeignKey("academic_years.id", ondelete="CASCADE"),
@@ -117,7 +113,6 @@ class AcademicYearClass(TimestampMixin, db.Model):
     __tablename__ = "academic_year_classes"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     academic_year_level_id = db.Column(
         db.Integer,
         db.ForeignKey("academic_year_levels.id", ondelete="CASCADE"),
@@ -157,7 +152,6 @@ class AcademicYearLevelAttendanceDay(TimestampMixin, db.Model):
     __tablename__ = "academic_year_level_attendance_days"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     academic_year_level_id = db.Column(
         db.Integer,
         db.ForeignKey("academic_year_levels.id", ondelete="CASCADE"),
@@ -192,7 +186,6 @@ class AcademicYearLevelShiftAttendanceDay(TimestampMixin, db.Model):
     __tablename__ = "academic_year_level_shift_attendance_days"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     academic_year_level_id = db.Column(
         db.Integer,
         db.ForeignKey("academic_year_levels.id", ondelete="CASCADE"),
@@ -232,7 +225,6 @@ class AcademicYearSubject(TimestampMixin, db.Model):
     __tablename__ = "academic_year_subjects"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     academic_year_id = db.Column(
         db.Integer,
         db.ForeignKey("academic_years.id", ondelete="CASCADE"),
@@ -298,7 +290,6 @@ class AcademicYearClassSubjectExclusion(TimestampMixin, db.Model):
     __tablename__ = "academic_year_class_subject_exclusions"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     academic_year_class_id = db.Column(
         db.Integer,
         db.ForeignKey("academic_year_classes.id", ondelete="CASCADE"),
@@ -332,7 +323,6 @@ class BehaviorConfiguration(TimestampMixin, db.Model):
     FREQUENCY_VALUES = ("daily", "weekly", "monthly", "ad_hoc")
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     academic_year_id = db.Column(
         db.Integer,
         db.ForeignKey("academic_years.id", ondelete="RESTRICT"),
@@ -365,7 +355,6 @@ class BehaviorConfiguration(TimestampMixin, db.Model):
     activated_at = db.Column(db.DateTime, nullable=True)
 
     academic_year = db.relationship("AcademicYear")
-    school = db.relationship("School", backref=db.backref("behavior_configurations", lazy="dynamic"))
     academic_year_level = db.relationship("AcademicYearLevel")
     behavior_subject = db.relationship("AcademicYearSubject")
     creator = db.relationship("User", foreign_keys=[created_by])
@@ -494,7 +483,6 @@ class BehaviorSession(TimestampMixin, db.Model):
     __tablename__ = "behavior_sessions"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     behavior_configuration_id = db.Column(
         db.Integer,
         db.ForeignKey("behavior_configurations.id", ondelete="CASCADE"),
@@ -849,7 +837,6 @@ class BehaviorEvent(TimestampMixin, db.Model):
     STATUS_VALUES = ("active", "voided")
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     student_id = db.Column(
         db.Integer,
         db.ForeignKey("students.id", ondelete="RESTRICT"),
@@ -927,15 +914,6 @@ class BehaviorEvent(TimestampMixin, db.Model):
     voider = db.relationship("User", foreign_keys=[voided_by])
 
     __table_args__ = (
-        db.Index(
-            "idx_behavior_event_session_scope",
-            "school_id",
-            "behavior_configuration_id",
-            "behavior_session_id",
-            "status",
-            "student_enrollment_id",
-            "occurred_at",
-        ),
         db.CheckConstraint(
             "polarity IN ('positive', 'negative')",
             name="ck_behavior_event_polarity",
@@ -1189,7 +1167,6 @@ class BehaviorAttendanceRecord(TimestampMixin, db.Model):
     STATUS_VALUES = ("active", "voided")
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     student_id = db.Column(
         db.Integer,
         db.ForeignKey("students.id", ondelete="RESTRICT"),
@@ -1287,16 +1264,6 @@ class BehaviorAttendanceRecord(TimestampMixin, db.Model):
             "behavior_session_id",
             "attendance_date",
             name="uq_behavior_attendance_enrollment_session_date",
-        ),
-        db.Index(
-            "idx_behavior_attendance_monthly_scope",
-            "school_id",
-            "behavior_configuration_id",
-            "behavior_session_id",
-            "status",
-            "deleted_at",
-            "attendance_date",
-            "student_enrollment_id",
         ),
         db.CheckConstraint(
             "polarity IN ('positive', 'negative', 'neutral')",
@@ -1545,7 +1512,6 @@ class Subject(TimestampMixin, db.Model):
     __tablename__ = "subjects"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     name = db.Column(db.String(120), nullable=False)
     academic_level_id = db.Column(db.Integer, db.ForeignKey("academic_levels.id"), nullable=True)
     max_score = db.Column(db.Numeric(8, 3), default=100, nullable=False)
@@ -1553,7 +1519,6 @@ class Subject(TimestampMixin, db.Model):
     is_active = db.Column(db.Boolean, default=True, nullable=False)
 
     academic_level = db.relationship("AcademicLevel", backref=db.backref("subjects", lazy="dynamic"))
-    school = db.relationship("School", backref=db.backref("subjects", lazy="dynamic"))
 
     __table_args__ = (
         UniqueConstraint("name", "academic_level_id", name="uq_subject_level"),
@@ -1564,7 +1529,6 @@ class Exam(TimestampMixin, db.Model):
     __tablename__ = "exams"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     name = db.Column(db.String(150), nullable=False)
     short_code = db.Column(db.String(20), nullable=True)  # e.g., "MT1", "MT2", "FIN"
     academic_year_id = db.Column(db.Integer, db.ForeignKey("academic_years.id"), nullable=False)
@@ -1585,7 +1549,6 @@ class Exam(TimestampMixin, db.Model):
     is_published = db.Column(db.Boolean, default=False, nullable=False)
 
     academic_year = db.relationship("AcademicYear")
-    school = db.relationship("School", backref=db.backref("exams", lazy="dynamic"))
     academic_level = db.relationship("AcademicLevel")
     academic_class = db.relationship("AcademicClass")
     academic_section = db.relationship("AcademicSection")
@@ -1690,7 +1653,6 @@ class Student(TimestampMixin, db.Model):
     __tablename__ = "students"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
 
     # ✅ THIS IS THE ID USERS TYPE (3007)
     student_code = db.Column(db.String(50), unique=True, nullable=False, index=True)
@@ -1728,7 +1690,6 @@ class Student(TimestampMixin, db.Model):
     is_active = db.Column(db.Boolean, default=True, nullable=False)
 
     school_class = db.relationship("SchoolClass")
-    school = db.relationship("School", backref=db.backref("students", lazy="dynamic"))
     academic_year = db.relationship("AcademicYear")
     academic_level = db.relationship("AcademicLevel")
     academic_class = db.relationship("AcademicClass")
@@ -1754,7 +1715,6 @@ class StudentPortalAccessCode(TimestampMixin, db.Model):
     STATUS_VALUES = ("draft", "pending", "approved", "revoked")
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     student_id = db.Column(
         db.Integer,
         db.ForeignKey("students.id", ondelete="CASCADE"),
@@ -1776,7 +1736,6 @@ class StudentPortalAccessCode(TimestampMixin, db.Model):
     notes = db.Column(db.String(300), nullable=True)
 
     student = db.relationship("Student", backref=db.backref("portal_access_code", uselist=False), passive_deletes=True)
-    school = db.relationship("School", backref=db.backref("portal_access_codes", lazy="dynamic"))
     approved_by = db.relationship("User", foreign_keys=[approved_by_id])
     generated_by = db.relationship("User", foreign_keys=[generated_by_id])
     updated_by = db.relationship("User", foreign_keys=[updated_by_id])
@@ -1796,7 +1755,6 @@ class StudentPortalAccessPolicy(TimestampMixin, db.Model):
     __tablename__ = "student_portal_access_policies"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     academic_year_id = db.Column(
         db.Integer,
         db.ForeignKey("academic_years.id", ondelete="CASCADE"),
@@ -1821,7 +1779,6 @@ class StudentPortalAccessPolicy(TimestampMixin, db.Model):
     updated_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
     academic_year = db.relationship("AcademicYear")
-    school = db.relationship("School", backref=db.backref("portal_access_policies", lazy="dynamic"))
     academic_year_level = db.relationship("AcademicYearLevel")
     academic_year_class = db.relationship("AcademicYearClass")
     created_by = db.relationship("User", foreign_keys=[created_by_id])
@@ -1875,7 +1832,6 @@ class StudentEnrollment(TimestampMixin, db.Model):
     SOURCE_VALUES = ("backfill", "manual", "import", "transfer", "promotion", "repeat")
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     student_id = db.Column(
         db.Integer,
         db.ForeignKey("students.id", ondelete="RESTRICT"),
@@ -1941,14 +1897,6 @@ class StudentEnrollment(TimestampMixin, db.Model):
             "academic_year_id",
             name="uq_student_enrollment_student_year",
         ),
-        db.Index(
-            "idx_student_enrollment_scope_status",
-            "school_id",
-            "academic_year_id",
-            "academic_year_level_id",
-            "academic_year_class_id",
-            "status",
-        ),
         db.CheckConstraint(
             "status IN ('active', 'completed', 'transferred', 'withdrawn', 'archived')",
             name="ck_student_enrollment_status",
@@ -1988,7 +1936,6 @@ class StudentEnrollmentMovement(TimestampMixin, db.Model):
     )
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     student_id = db.Column(
         db.Integer,
         db.ForeignKey("students.id", ondelete="RESTRICT"),
@@ -2222,7 +2169,6 @@ class Result(TimestampMixin, db.Model):
     __tablename__ = "results"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
 
     student_id = db.Column(db.Integer, db.ForeignKey("students.id", ondelete="CASCADE"), nullable=False)
     exam_id = db.Column(db.Integer, db.ForeignKey("exams.id", ondelete="CASCADE"), nullable=False)
@@ -2234,19 +2180,11 @@ class Result(TimestampMixin, db.Model):
     is_published = db.Column(db.Boolean, default=True, nullable=False)
 
     student = db.relationship("Student", backref=db.backref("results", cascade="all, delete-orphan"))
-    school = db.relationship("School", backref=db.backref("results", lazy="dynamic"))
     exam = db.relationship("Exam")
     subject = db.relationship("Subject")
 
     __table_args__ = (
         UniqueConstraint("student_id", "exam_id", "subject_id", name="uq_student_exam_subject"),
-        db.Index(
-            "idx_results_exam_published_student",
-            "school_id",
-            "exam_id",
-            "is_published",
-            "student_id",
-        ),
     )
 
 
@@ -2263,7 +2201,6 @@ class StudentFeedback(TimestampMixin, db.Model):
     __tablename__ = "student_feedback"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     student_id = db.Column(db.Integer, db.ForeignKey("students.id", ondelete="CASCADE"), nullable=False, index=True)
     exam_id = db.Column(db.Integer, db.ForeignKey("exams.id", ondelete="SET NULL"), nullable=True, index=True)
     ref_number = db.Column(db.String(40), unique=True, nullable=False, index=True)
@@ -2275,7 +2212,6 @@ class StudentFeedback(TimestampMixin, db.Model):
     read_at = db.Column(db.DateTime, nullable=True, index=True)
 
     student = db.relationship("Student", backref=db.backref("feedback_entries", cascade="all, delete-orphan"))
-    school = db.relationship("School", backref=db.backref("feedback_entries", lazy="dynamic"))
     exam = db.relationship("Exam")
 
 
@@ -2285,7 +2221,6 @@ class StudentComplaint(TimestampMixin, db.Model):
     __tablename__ = "student_complaints"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     student_id = db.Column(db.Integer, db.ForeignKey("students.id", ondelete="CASCADE"), nullable=False, index=True)
     exam_id = db.Column(db.Integer, db.ForeignKey("exams.id", ondelete="SET NULL"), nullable=True, index=True)
     ref_number = db.Column(db.String(40), unique=True, nullable=False, index=True)
@@ -2299,7 +2234,6 @@ class StudentComplaint(TimestampMixin, db.Model):
     read_at = db.Column(db.DateTime, nullable=True, index=True)
 
     student = db.relationship("Student", backref=db.backref("complaint_entries", cascade="all, delete-orphan"))
-    school = db.relationship("School", backref=db.backref("complaint_entries", lazy="dynamic"))
     exam = db.relationship("Exam")
 
 
@@ -2380,7 +2314,6 @@ class AttendanceRecord(TimestampMixin, db.Model):
     __tablename__ = "attendance_records"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     student_id = db.Column(db.Integer, db.ForeignKey("students.id", ondelete="CASCADE"), nullable=False, index=True)
     academic_year_id = db.Column(db.Integer, db.ForeignKey("academic_years.id"), nullable=False, index=True)
     
@@ -2411,7 +2344,6 @@ class AttendanceRecord(TimestampMixin, db.Model):
     marked_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
 
     student = db.relationship("Student")
-    school = db.relationship("School", backref=db.backref("attendance_records", lazy="dynamic"))
     academic_year = db.relationship("AcademicYear")
     school_class = db.relationship("SchoolClass")
     academic_level = db.relationship("AcademicLevel")
@@ -2426,15 +2358,6 @@ class AttendanceRecord(TimestampMixin, db.Model):
     exam_type = db.relationship("ExamType")
 
     __table_args__ = (
-        db.Index(
-            "idx_attendance_result_scope",
-            "school_id",
-            "academic_year_id",
-            "exam_id",
-            "student_id",
-            "subject_id",
-            "recorded_at",
-        ),
         UniqueConstraint(
             "student_id",
             "exam_hall_id",
@@ -2449,7 +2372,6 @@ class IdCardIssue(TimestampMixin, db.Model):
     __tablename__ = "id_card_issues"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     token = db.Column(db.String(120), unique=True, nullable=False, index=True)
     student_id = db.Column(db.Integer, db.ForeignKey("students.id", ondelete="CASCADE"), nullable=False, index=True)
     academic_year_id = db.Column(db.Integer, db.ForeignKey("academic_years.id"), nullable=False, index=True)
@@ -2470,7 +2392,6 @@ class IdCardIssue(TimestampMixin, db.Model):
     template_name = db.Column(db.String(80), default="default", nullable=False)
 
     student = db.relationship("Student")
-    school = db.relationship("School", backref=db.backref("id_card_issues", lazy="dynamic"))
     academic_year = db.relationship("AcademicYear")
     exam = db.relationship("Exam")
 
@@ -2519,7 +2440,6 @@ class Teacher(TimestampMixin, db.Model):
     __tablename__ = "teachers"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     teacher_id = db.Column(db.String(50), unique=True, nullable=False, index=True)
     teacher_code = db.Column(db.String(50), unique=True, nullable=False, index=True)
     full_name = db.Column(db.String(180), nullable=False)
@@ -2554,7 +2474,6 @@ class Teacher(TimestampMixin, db.Model):
     last_logout_at = db.Column(db.DateTime)
 
     user = db.relationship("User", backref=db.backref("teacher_profile", uselist=False))
-    school = db.relationship("School", backref=db.backref("teachers", lazy="dynamic"))
     subjects = db.relationship("Subject", secondary=teacher_subjects, backref=db.backref("assigned_teachers", lazy="dynamic"))
     classes = db.relationship("AcademicClass", secondary=teacher_classes, backref=db.backref("assigned_teachers", lazy="dynamic"))
     sections = db.relationship("AcademicSection", secondary=teacher_sections, backref=db.backref("assigned_teachers", lazy="dynamic"))
@@ -2567,7 +2486,6 @@ class TeacherResultAssignment(TimestampMixin, db.Model):
     __tablename__ = "teacher_result_assignments"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     teacher_id = db.Column(db.Integer, db.ForeignKey("teachers.id", ondelete="CASCADE"), nullable=False, index=True)
     academic_year_id = db.Column(db.Integer, db.ForeignKey("academic_years.id", ondelete="CASCADE"), nullable=False, index=True)
     exam_id = db.Column(db.Integer, db.ForeignKey("exams.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -2580,7 +2498,6 @@ class TeacherResultAssignment(TimestampMixin, db.Model):
     deleted_previous_is_active = db.Column(db.Boolean, nullable=True)
 
     teacher = db.relationship("Teacher")
-    school = db.relationship("School", backref=db.backref("teacher_result_assignments", lazy="dynamic"))
     academic_year = db.relationship("AcademicYear")
     exam = db.relationship("Exam")
     school_class = db.relationship("AcademicClass")
@@ -2589,13 +2506,6 @@ class TeacherResultAssignment(TimestampMixin, db.Model):
 
     __table_args__ = (
         UniqueConstraint("teacher_id", "academic_year_id", "exam_id", "class_id", "subject_id", name="uq_teacher_result_assignment_scope"),
-        db.Index(
-            "idx_teacher_result_assignment_active_lookup",
-            "school_id",
-            "teacher_id",
-            "is_active",
-            "deleted_at",
-        ),
         db.CheckConstraint("max_submissions >= 1", name="ck_teacher_result_assignment_max_submissions"),
     )
 
@@ -2606,7 +2516,6 @@ class TeacherResultSubmission(TimestampMixin, db.Model):
     __tablename__ = "teacher_result_submissions"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     assignment_id = db.Column(db.Integer, db.ForeignKey("teacher_result_assignments.id", ondelete="CASCADE"), nullable=False, index=True)
     status = db.Column(db.String(20), nullable=False, default="draft", index=True)
     submission_count = db.Column(db.Integer, nullable=False, default=0)
@@ -2893,7 +2802,6 @@ class IncidentReport(TimestampMixin, db.Model):
     __tablename__ = "incident_reports"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     report_number = db.Column(db.String(50), unique=True, nullable=False, index=True)
     
     student_id = db.Column(db.Integer, db.ForeignKey("students.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -2938,7 +2846,6 @@ class IncidentReport(TimestampMixin, db.Model):
     review_notes = db.Column(db.Text)
     
     student = db.relationship("Student", backref=db.backref("incident_reports", lazy="dynamic"))
-    school = db.relationship("School", backref=db.backref("incident_reports", lazy="dynamic"))
     teacher = db.relationship("Teacher", backref=db.backref("incident_reports", lazy="dynamic"))
     user = db.relationship("User", foreign_keys=[user_id], backref=db.backref("submitted_reports", lazy="dynamic"))
     invigilator = db.relationship("ExamInvigilator", backref=db.backref("submitted_reports", lazy="dynamic"))
@@ -3106,14 +3013,12 @@ class ExamType(TimestampMixin, db.Model):
     __tablename__ = "exam_types"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     academic_year_id = db.Column(db.Integer, db.ForeignKey("academic_years.id", ondelete="CASCADE"), nullable=False, index=True)
     name = db.Column(db.String(120), nullable=False)
     sort_order = db.Column(db.Integer, default=0, nullable=False)
     is_active = db.Column(db.Boolean, default=True, nullable=False)
 
     academic_year = db.relationship("AcademicYear", backref=db.backref("exam_types", cascade="all, delete-orphan"))
-    school = db.relationship("School", backref=db.backref("exam_types", lazy="dynamic"))
 
     __table_args__ = (
         UniqueConstraint("academic_year_id", "name", name="uq_exam_type_year_name"),
@@ -3125,7 +3030,6 @@ class ExamSession(TimestampMixin, db.Model):
     __tablename__ = "exam_sessions"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     academic_year_id = db.Column(
         db.Integer,
         db.ForeignKey("academic_years.id", ondelete="CASCADE"),
@@ -3141,7 +3045,6 @@ class ExamSession(TimestampMixin, db.Model):
     session_time = db.Column("time", db.Time, nullable=True)
 
     academic_year = db.relationship("AcademicYear")
-    school = db.relationship("School", backref=db.backref("exam_sessions", lazy="dynamic"))
     exam = db.relationship("Exam")
     exam_type = db.relationship("ExamType")
     subject_assignments = db.relationship(
@@ -3169,7 +3072,6 @@ class ExamSessionSubject(TimestampMixin, db.Model):
     __tablename__ = "exam_session_subjects"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     exam_session_id = db.Column(
         db.Integer,
         db.ForeignKey("exam_sessions.id", ondelete="CASCADE"),
@@ -3205,7 +3107,6 @@ class ExamHall(TimestampMixin, db.Model):
     __tablename__ = "exam_halls"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     name = db.Column(db.String(150), nullable=False)
     code = db.Column(db.String(50), unique=True, nullable=False, index=True)
     description = db.Column(db.String(255))
@@ -3267,7 +3168,6 @@ class ExamHallSubject(TimestampMixin, db.Model):
     __tablename__ = "exam_hall_subjects"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     exam_hall_id = db.Column(db.Integer, db.ForeignKey("exam_halls.id", ondelete="CASCADE"), nullable=False, index=True)
     subject_id = db.Column(db.Integer, db.ForeignKey("subjects.id", ondelete="CASCADE"), nullable=False, index=True)
 
@@ -3284,7 +3184,6 @@ class ExamHallEnrollment(TimestampMixin, db.Model):
     __tablename__ = "exam_hall_enrollments"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     exam_hall_id = db.Column(db.Integer, db.ForeignKey("exam_halls.id", ondelete="CASCADE"), nullable=False, index=True)
     student_id = db.Column(db.Integer, db.ForeignKey("students.id", ondelete="CASCADE"), nullable=False, index=True)
 
@@ -3309,7 +3208,6 @@ class ExamHallVersion(TimestampMixin, db.Model):
     __tablename__ = "exam_hall_versions"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     exam_hall_id = db.Column(db.Integer, db.ForeignKey("exam_halls.id", ondelete="CASCADE"), nullable=False, index=True)
     version_number = db.Column(db.Integer, nullable=False)
     label = db.Column(db.String(100), nullable=False)
@@ -3320,7 +3218,6 @@ class SeatMixerAssignment(TimestampMixin, db.Model):
     __tablename__ = "seat_mixer_assignments"
 
     id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(db.Integer, db.ForeignKey("schools.id", ondelete="RESTRICT"), nullable=True, index=True)
     version_id = db.Column(db.Integer, db.ForeignKey("exam_hall_versions.id", ondelete="CASCADE"), nullable=False, index=True)
     student_id = db.Column(db.Integer, db.ForeignKey("students.id", ondelete="CASCADE"), nullable=False, index=True)
 
@@ -3398,816 +3295,4 @@ class SeatAssignment(TimestampMixin, db.Model):
         db.UniqueConstraint('exam_id', 'exam_hall_id', 'student_id', name='uq_exam_hall_student'),
         db.UniqueConstraint('exam_id', 'exam_hall_id', 'row_number', 'table_number', 'seat_number', name='uq_exam_hall_seat_position'),
         db.Index('idx_exam_hall_combo', 'exam_id', 'exam_hall_id'),
-    )
-
-
-class School(TimestampMixin, db.Model):
-    """A tenant school used by the multi-school platform and finance domain."""
-
-    __tablename__ = "schools"
-
-    id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(180), nullable=False)
-    slug = db.Column(db.String(100), nullable=False, unique=True, index=True)
-    code = db.Column(db.String(40), nullable=False, unique=True, index=True)
-    timezone = db.Column(db.String(64), nullable=False, default="Africa/Mogadishu")
-    default_currency = db.Column(db.String(3), nullable=False, default="USD")
-    public_domain = db.Column(db.String(255), nullable=True, unique=True, index=True)
-    logo_path = db.Column(db.String(500), nullable=True)
-    is_active = db.Column(db.Boolean, nullable=False, default=True, index=True)
-
-
-class SchoolMembership(TimestampMixin, db.Model):
-    """Explicit user-to-school boundary; platform owners may have many memberships."""
-
-    __tablename__ = "school_memberships"
-
-    id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(
-        db.Integer,
-        db.ForeignKey("schools.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    user_id = db.Column(
-        db.Integer,
-        db.ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    role = db.Column(db.String(40), nullable=False, default="school_admin")
-    is_active = db.Column(db.Boolean, nullable=False, default=True, index=True)
-
-    school = db.relationship("School", backref=db.backref("memberships", cascade="all, delete-orphan"))
-    user = db.relationship("User", backref=db.backref("school_memberships", cascade="all, delete-orphan"))
-
-    __table_args__ = (
-        db.UniqueConstraint("school_id", "user_id", name="uq_school_membership"),
-        db.CheckConstraint(
-            "role IN ('platform_owner', 'school_owner', 'school_admin', 'finance_manager', 'cashier', 'accountant', 'auditor')",
-            name="ck_school_membership_role",
-        ),
-    )
-
-
-class SchoolSetting(TimestampMixin, db.Model):
-    """A school-owned setting override layered over platform defaults."""
-
-    __tablename__ = "school_settings"
-
-    id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(
-        db.Integer,
-        db.ForeignKey("schools.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    key = db.Column(db.String(120), nullable=False)
-    value = db.Column(db.Text, nullable=True)
-
-    school = db.relationship("School", backref=db.backref("settings", cascade="all, delete-orphan"))
-
-    __table_args__ = (
-        db.UniqueConstraint("school_id", "key", name="uq_school_setting_key"),
-    )
-
-
-class FinancePeriod(TimestampMixin, db.Model):
-    """A school financial period; academic years are not financial periods."""
-
-    __tablename__ = "finance_periods"
-
-    STATUS_VALUES = ("open", "locked", "closed")
-
-    id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(
-        db.Integer,
-        db.ForeignKey("schools.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    name = db.Column(db.String(100), nullable=False)
-    start_date = db.Column(db.Date, nullable=False)
-    end_date = db.Column(db.Date, nullable=False)
-    status = db.Column(db.String(20), nullable=False, default="open", index=True)
-    locked_at = db.Column(db.DateTime, nullable=True)
-    locked_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-
-    school = db.relationship("School", backref=db.backref("finance_periods", cascade="all, delete-orphan"))
-    locked_by = db.relationship("User", foreign_keys=[locked_by_id])
-
-    __table_args__ = (
-        db.UniqueConstraint("school_id", "name", name="uq_finance_period_school_name"),
-        db.CheckConstraint("end_date >= start_date", name="ck_finance_period_dates"),
-        db.CheckConstraint(
-            "status IN ('open', 'locked', 'closed')",
-            name="ck_finance_period_status",
-        ),
-        db.Index("idx_finance_period_scope_dates", "school_id", "start_date", "end_date"),
-    )
-
-
-class FinanceAccount(TimestampMixin, db.Model):
-    """School-scoped chart-of-accounts entry."""
-
-    __tablename__ = "finance_accounts"
-
-    ACCOUNT_TYPES = ("asset", "liability", "equity", "income", "expense")
-    NORMAL_SIDES = ("debit", "credit")
-
-    id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(
-        db.Integer,
-        db.ForeignKey("schools.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    parent_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_accounts.id", ondelete="RESTRICT"),
-        nullable=True,
-        index=True,
-    )
-    code = db.Column(db.String(30), nullable=False)
-    name = db.Column(db.String(160), nullable=False)
-    account_type = db.Column(db.String(20), nullable=False)
-    normal_side = db.Column(db.String(10), nullable=False)
-    is_posting = db.Column(db.Boolean, nullable=False, default=True)
-    is_active = db.Column(db.Boolean, nullable=False, default=True, index=True)
-
-    school = db.relationship("School", backref=db.backref("finance_accounts", cascade="all, delete-orphan"))
-    parent = db.relationship("FinanceAccount", remote_side=[id], backref="children")
-
-    __table_args__ = (
-        db.UniqueConstraint("school_id", "code", name="uq_finance_account_school_code"),
-        db.CheckConstraint(
-            "account_type IN ('asset', 'liability', 'equity', 'income', 'expense')",
-            name="ck_finance_account_type",
-        ),
-        db.CheckConstraint(
-            "normal_side IN ('debit', 'credit')",
-            name="ck_finance_account_normal_side",
-        ),
-        db.Index("idx_finance_account_scope_type", "school_id", "account_type", "is_active"),
-    )
-
-
-class FinanceJournal(TimestampMixin, db.Model):
-    """Immutable financial journal header; corrections use reversal journals."""
-
-    __tablename__ = "finance_journals"
-
-    STATUS_VALUES = ("draft", "posted", "reversed")
-
-    id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(
-        db.Integer,
-        db.ForeignKey("schools.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    period_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_periods.id", ondelete="RESTRICT"),
-        nullable=False,
-        index=True,
-    )
-    journal_number = db.Column(db.String(60), nullable=False)
-    entry_date = db.Column(db.Date, nullable=False, index=True)
-    currency = db.Column(db.String(3), nullable=False)
-    description = db.Column(db.String(500), nullable=False)
-    source_type = db.Column(db.String(50), nullable=False)
-    source_id = db.Column(db.Integer, nullable=True)
-    status = db.Column(db.String(20), nullable=False, default="draft", index=True)
-    posted_at = db.Column(db.DateTime, nullable=True)
-    posted_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    reversal_of_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_journals.id", ondelete="RESTRICT"),
-        nullable=True,
-        index=True,
-    )
-
-    school = db.relationship("School", backref=db.backref("finance_journals", cascade="all, delete-orphan"))
-    period = db.relationship("FinancePeriod", backref=db.backref("journals", passive_deletes=True))
-    posted_by = db.relationship("User", foreign_keys=[posted_by_id])
-    reversal_of = db.relationship("FinanceJournal", remote_side=[id], backref="reversals")
-    lines = db.relationship(
-        "FinanceJournalLine",
-        back_populates="journal",
-        cascade="all, delete-orphan",
-        order_by="FinanceJournalLine.line_number",
-    )
-
-    __table_args__ = (
-        db.UniqueConstraint("school_id", "journal_number", name="uq_finance_journal_school_number"),
-        db.CheckConstraint(
-            "status IN ('draft', 'posted', 'reversed')",
-            name="ck_finance_journal_status",
-        ),
-        db.Index("idx_finance_journal_scope_source", "school_id", "source_type", "source_id"),
-    )
-
-
-class FinanceJournalLine(TimestampMixin, db.Model):
-    """One debit or credit line; exactly one side must be positive."""
-
-    __tablename__ = "finance_journal_lines"
-
-    id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(
-        db.Integer,
-        db.ForeignKey("schools.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    journal_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_journals.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    account_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_accounts.id", ondelete="RESTRICT"),
-        nullable=False,
-        index=True,
-    )
-    line_number = db.Column(db.Integer, nullable=False)
-    description = db.Column(db.String(500), nullable=True)
-    debit = db.Column(db.Numeric(18, 2), nullable=False, default=0)
-    credit = db.Column(db.Numeric(18, 2), nullable=False, default=0)
-    student_id = db.Column(db.Integer, db.ForeignKey("students.id", ondelete="RESTRICT"), nullable=True, index=True)
-
-    school = db.relationship("School", backref=db.backref("finance_journal_lines", passive_deletes=True))
-    journal = db.relationship("FinanceJournal", back_populates="lines")
-    account = db.relationship("FinanceAccount", backref=db.backref("journal_lines", passive_deletes=True))
-    student = db.relationship("Student", backref=db.backref("finance_journal_lines", passive_deletes=True))
-
-    __table_args__ = (
-        db.UniqueConstraint("journal_id", "line_number", name="uq_finance_journal_line_number"),
-        db.CheckConstraint("debit >= 0 AND credit >= 0", name="ck_finance_journal_line_nonnegative"),
-        db.CheckConstraint(
-            "(debit > 0 AND credit = 0) OR (credit > 0 AND debit = 0)",
-            name="ck_finance_journal_line_one_side",
-        ),
-        db.Index("idx_finance_line_scope_account", "school_id", "account_id"),
-    )
-
-
-class FinancePostingProfile(TimestampMixin, db.Model):
-    """Explicit account mapping for student-finance postings in one school."""
-
-    __tablename__ = "finance_posting_profiles"
-
-    id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(
-        db.Integer,
-        db.ForeignKey("schools.id", ondelete="CASCADE"),
-        nullable=False,
-        unique=True,
-    )
-    student_receivable_account_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_accounts.id", ondelete="RESTRICT"),
-        nullable=False,
-    )
-    updated_by_id = db.Column(
-        db.Integer,
-        db.ForeignKey("users.id", ondelete="SET NULL"),
-        nullable=True,
-    )
-
-    school = db.relationship("School", backref=db.backref("finance_posting_profile", uselist=False))
-    student_receivable_account = db.relationship("FinanceAccount", foreign_keys=[student_receivable_account_id])
-    updated_by = db.relationship("User", foreign_keys=[updated_by_id])
-
-
-class FinanceFeeItem(TimestampMixin, db.Model):
-    """Reusable fee catalogue entry; historical invoice lines keep their own snapshot."""
-
-    __tablename__ = "finance_fee_items"
-
-    FREQUENCY_VALUES = ("one_time", "monthly", "termly", "annual", "ad_hoc")
-
-    id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(
-        db.Integer,
-        db.ForeignKey("schools.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    code = db.Column(db.String(40), nullable=False)
-    name = db.Column(db.String(180), nullable=False)
-    revenue_account_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_accounts.id", ondelete="RESTRICT"),
-        nullable=False,
-        index=True,
-    )
-    default_amount = db.Column(db.Numeric(18, 2), nullable=False, default=0)
-    frequency = db.Column(db.String(20), nullable=False, default="one_time")
-    is_required = db.Column(db.Boolean, nullable=False, default=True)
-    effective_from = db.Column(db.Date, nullable=True)
-    effective_to = db.Column(db.Date, nullable=True)
-    is_active = db.Column(db.Boolean, nullable=False, default=True, index=True)
-
-    school = db.relationship("School", backref=db.backref("finance_fee_items", cascade="all, delete-orphan"))
-    revenue_account = db.relationship("FinanceAccount", foreign_keys=[revenue_account_id])
-
-    __table_args__ = (
-        db.UniqueConstraint("school_id", "code", name="uq_finance_fee_item_school_code"),
-        db.CheckConstraint("default_amount >= 0", name="ck_finance_fee_item_amount_nonnegative"),
-        db.CheckConstraint(
-            "frequency IN ('one_time', 'monthly', 'termly', 'annual', 'ad_hoc')",
-            name="ck_finance_fee_item_frequency",
-        ),
-        db.CheckConstraint(
-            "effective_to IS NULL OR effective_from IS NULL OR effective_to >= effective_from",
-            name="ck_finance_fee_item_dates",
-        ),
-        db.Index("idx_finance_fee_item_scope_active", "school_id", "is_active"),
-    )
-
-
-class FinanceFeeSchedule(TimestampMixin, db.Model):
-    """A priced fee expectation for one academic scope; it never rewrites invoices."""
-
-    __tablename__ = "finance_fee_schedules"
-
-    id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(
-        db.Integer,
-        db.ForeignKey("schools.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    fee_item_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_fee_items.id", ondelete="RESTRICT"),
-        nullable=False,
-        index=True,
-    )
-    academic_year_id = db.Column(
-        db.Integer,
-        db.ForeignKey("academic_years.id", ondelete="RESTRICT"),
-        nullable=False,
-        index=True,
-    )
-    academic_year_level_id = db.Column(
-        db.Integer,
-        db.ForeignKey("academic_year_levels.id", ondelete="RESTRICT"),
-        nullable=True,
-        index=True,
-    )
-    academic_year_class_id = db.Column(
-        db.Integer,
-        db.ForeignKey("academic_year_classes.id", ondelete="RESTRICT"),
-        nullable=True,
-        index=True,
-    )
-    amount = db.Column(db.Numeric(18, 2), nullable=False)
-    due_date = db.Column(db.Date, nullable=True)
-    is_active = db.Column(db.Boolean, nullable=False, default=True, index=True)
-
-    school = db.relationship("School", backref=db.backref("finance_fee_schedules", cascade="all, delete-orphan"))
-    fee_item = db.relationship("FinanceFeeItem", backref=db.backref("schedules", passive_deletes=True))
-    academic_year = db.relationship("AcademicYear")
-    academic_year_level = db.relationship("AcademicYearLevel")
-    academic_year_class = db.relationship("AcademicYearClass")
-
-    __table_args__ = (
-        db.CheckConstraint("amount >= 0", name="ck_finance_fee_schedule_amount_nonnegative"),
-        db.Index(
-            "idx_finance_fee_schedule_scope",
-            "school_id",
-            "academic_year_id",
-            "academic_year_level_id",
-            "academic_year_class_id",
-            "is_active",
-        ),
-    )
-
-
-class FinanceInvoice(TimestampMixin, db.Model):
-    """Official student charge. Issued invoices are represented by journal postings."""
-
-    __tablename__ = "finance_invoices"
-
-    STATUS_VALUES = ("draft", "issued", "partially_paid", "paid", "overdue", "voided", "credited")
-
-    id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(
-        db.Integer,
-        db.ForeignKey("schools.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    student_id = db.Column(
-        db.Integer,
-        db.ForeignKey("students.id", ondelete="RESTRICT"),
-        nullable=False,
-        index=True,
-    )
-    academic_year_id = db.Column(
-        db.Integer,
-        db.ForeignKey("academic_years.id", ondelete="RESTRICT"),
-        nullable=True,
-        index=True,
-    )
-    period_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_periods.id", ondelete="RESTRICT"),
-        nullable=False,
-        index=True,
-    )
-    invoice_number = db.Column(db.String(60), nullable=False)
-    issued_date = db.Column(db.Date, nullable=False, index=True)
-    due_date = db.Column(db.Date, nullable=True, index=True)
-    currency = db.Column(db.String(3), nullable=False)
-    description = db.Column(db.String(500), nullable=False)
-    total_amount = db.Column(db.Numeric(18, 2), nullable=False)
-    status = db.Column(db.String(20), nullable=False, default="draft", index=True)
-    issued_journal_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_journals.id", ondelete="RESTRICT"),
-        nullable=True,
-        unique=True,
-    )
-    issued_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    idempotency_key = db.Column(db.String(120), nullable=True)
-
-    school = db.relationship("School", backref=db.backref("finance_invoices", cascade="all, delete-orphan"))
-    student = db.relationship("Student", backref=db.backref("finance_invoices", passive_deletes=True))
-    academic_year = db.relationship("AcademicYear")
-    period = db.relationship("FinancePeriod")
-    issued_journal = db.relationship("FinanceJournal", foreign_keys=[issued_journal_id])
-    issued_by = db.relationship("User", foreign_keys=[issued_by_id])
-    lines = db.relationship(
-        "FinanceInvoiceLine",
-        back_populates="invoice",
-        cascade="all, delete-orphan",
-        order_by="FinanceInvoiceLine.line_number",
-    )
-
-    __table_args__ = (
-        db.UniqueConstraint("school_id", "invoice_number", name="uq_finance_invoice_school_number"),
-        db.UniqueConstraint("school_id", "idempotency_key", name="uq_finance_invoice_school_idempotency"),
-        db.CheckConstraint("total_amount >= 0", name="ck_finance_invoice_total_nonnegative"),
-        db.CheckConstraint(
-            "status IN ('draft', 'issued', 'partially_paid', 'paid', 'overdue', 'voided', 'credited')",
-            name="ck_finance_invoice_status",
-        ),
-        db.Index("idx_finance_invoice_scope_student_status", "school_id", "student_id", "status"),
-    )
-
-
-class FinanceInvoiceLine(TimestampMixin, db.Model):
-    """Historical charge snapshot for an invoice; fee catalogue changes never alter this row."""
-
-    __tablename__ = "finance_invoice_lines"
-
-    id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(
-        db.Integer,
-        db.ForeignKey("schools.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    invoice_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_invoices.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    fee_item_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_fee_items.id", ondelete="RESTRICT"),
-        nullable=True,
-        index=True,
-    )
-    revenue_account_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_accounts.id", ondelete="RESTRICT"),
-        nullable=False,
-        index=True,
-    )
-    line_number = db.Column(db.Integer, nullable=False)
-    description = db.Column(db.String(500), nullable=False)
-    quantity = db.Column(db.Numeric(12, 3), nullable=False, default=1)
-    unit_amount = db.Column(db.Numeric(18, 2), nullable=False)
-    line_total = db.Column(db.Numeric(18, 2), nullable=False)
-
-    school = db.relationship("School", backref=db.backref("finance_invoice_lines", passive_deletes=True))
-    invoice = db.relationship("FinanceInvoice", back_populates="lines")
-    fee_item = db.relationship("FinanceFeeItem")
-    revenue_account = db.relationship("FinanceAccount", foreign_keys=[revenue_account_id])
-
-    __table_args__ = (
-        db.UniqueConstraint("invoice_id", "line_number", name="uq_finance_invoice_line_number"),
-        db.CheckConstraint("quantity > 0", name="ck_finance_invoice_line_quantity_positive"),
-        db.CheckConstraint("unit_amount >= 0", name="ck_finance_invoice_line_unit_nonnegative"),
-        db.CheckConstraint("line_total >= 0", name="ck_finance_invoice_line_total_nonnegative"),
-        db.Index("idx_finance_invoice_line_scope_account", "school_id", "revenue_account_id"),
-    )
-
-
-class FinancePayment(TimestampMixin, db.Model):
-    """Money received from a student. A payment may be allocated to many invoices."""
-
-    __tablename__ = "finance_payments"
-
-    METHOD_VALUES = ("cash", "bank", "mobile_money", "online", "other")
-    STATUS_VALUES = ("posted", "voided", "refunded")
-
-    id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(
-        db.Integer,
-        db.ForeignKey("schools.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    student_id = db.Column(
-        db.Integer,
-        db.ForeignKey("students.id", ondelete="RESTRICT"),
-        nullable=False,
-        index=True,
-    )
-    period_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_periods.id", ondelete="RESTRICT"),
-        nullable=False,
-        index=True,
-    )
-    deposit_account_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_accounts.id", ondelete="RESTRICT"),
-        nullable=False,
-        index=True,
-    )
-    payment_number = db.Column(db.String(60), nullable=False)
-    receipt_number = db.Column(db.String(60), nullable=False)
-    payment_date = db.Column(db.Date, nullable=False, index=True)
-    currency = db.Column(db.String(3), nullable=False)
-    amount = db.Column(db.Numeric(18, 2), nullable=False)
-    method = db.Column(db.String(20), nullable=False)
-    reference_number = db.Column(db.String(120), nullable=True)
-    note = db.Column(db.String(500), nullable=True)
-    status = db.Column(db.String(20), nullable=False, default="posted", index=True)
-    posted_journal_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_journals.id", ondelete="RESTRICT"),
-        nullable=True,
-        unique=True,
-    )
-    received_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    idempotency_key = db.Column(db.String(120), nullable=True)
-
-    school = db.relationship("School", backref=db.backref("finance_payments", cascade="all, delete-orphan"))
-    student = db.relationship("Student", backref=db.backref("finance_payments", passive_deletes=True))
-    period = db.relationship("FinancePeriod")
-    deposit_account = db.relationship("FinanceAccount", foreign_keys=[deposit_account_id])
-    posted_journal = db.relationship("FinanceJournal", foreign_keys=[posted_journal_id])
-    received_by = db.relationship("User", foreign_keys=[received_by_id])
-    allocations = db.relationship(
-        "FinancePaymentAllocation",
-        back_populates="payment",
-        cascade="all, delete-orphan",
-        order_by="FinancePaymentAllocation.id",
-    )
-
-    __table_args__ = (
-        db.UniqueConstraint("school_id", "payment_number", name="uq_finance_payment_school_number"),
-        db.UniqueConstraint("school_id", "receipt_number", name="uq_finance_receipt_school_number"),
-        db.UniqueConstraint("school_id", "idempotency_key", name="uq_finance_payment_school_idempotency"),
-        db.CheckConstraint("amount > 0", name="ck_finance_payment_amount_positive"),
-        db.CheckConstraint(
-            "method IN ('cash', 'bank', 'mobile_money', 'online', 'other')",
-            name="ck_finance_payment_method",
-        ),
-        db.CheckConstraint(
-            "status IN ('posted', 'voided', 'refunded')",
-            name="ck_finance_payment_status",
-        ),
-        db.Index("idx_finance_payment_scope_student_status", "school_id", "student_id", "status"),
-    )
-
-
-class FinancePaymentAllocation(TimestampMixin, db.Model):
-    """Link from a posted payment to one invoice without a second journal posting."""
-
-    __tablename__ = "finance_payment_allocations"
-
-    id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(
-        db.Integer,
-        db.ForeignKey("schools.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    payment_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_payments.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    invoice_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_invoices.id", ondelete="RESTRICT"),
-        nullable=False,
-        index=True,
-    )
-    amount = db.Column(db.Numeric(18, 2), nullable=False)
-
-    school = db.relationship("School", backref=db.backref("finance_payment_allocations", passive_deletes=True))
-    payment = db.relationship("FinancePayment", back_populates="allocations")
-    invoice = db.relationship("FinanceInvoice", backref=db.backref("payment_allocations", passive_deletes=True))
-
-    __table_args__ = (
-        db.UniqueConstraint("payment_id", "invoice_id", name="uq_finance_payment_invoice_allocation"),
-        db.CheckConstraint("amount > 0", name="ck_finance_payment_allocation_amount_positive"),
-        db.Index("idx_finance_allocation_scope_invoice", "school_id", "invoice_id"),
-    )
-
-
-class FinanceInvoiceAdjustment(TimestampMixin, db.Model):
-    """Posted discount, scholarship or credit note; never rewrites the invoice."""
-
-    __tablename__ = "finance_invoice_adjustments"
-
-    KIND_VALUES = ("discount", "scholarship", "credit_note")
-    STATUS_VALUES = ("posted", "voided")
-
-    id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(
-        db.Integer,
-        db.ForeignKey("schools.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    invoice_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_invoices.id", ondelete="RESTRICT"),
-        nullable=False,
-        index=True,
-    )
-    adjustment_account_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_accounts.id", ondelete="RESTRICT"),
-        nullable=False,
-        index=True,
-    )
-    adjustment_number = db.Column(db.String(60), nullable=False)
-    adjustment_date = db.Column(db.Date, nullable=False, index=True)
-    kind = db.Column(db.String(20), nullable=False)
-    reason = db.Column(db.String(500), nullable=False)
-    amount = db.Column(db.Numeric(18, 2), nullable=False)
-    status = db.Column(db.String(20), nullable=False, default="posted", index=True)
-    posted_journal_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_journals.id", ondelete="RESTRICT"),
-        nullable=True,
-        unique=True,
-    )
-    approved_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-
-    school = db.relationship("School", backref=db.backref("finance_invoice_adjustments", passive_deletes=True))
-    invoice = db.relationship("FinanceInvoice", backref=db.backref("adjustments", passive_deletes=True))
-    adjustment_account = db.relationship("FinanceAccount", foreign_keys=[adjustment_account_id])
-    posted_journal = db.relationship("FinanceJournal", foreign_keys=[posted_journal_id])
-    approved_by = db.relationship("User", foreign_keys=[approved_by_id])
-
-    __table_args__ = (
-        db.UniqueConstraint("school_id", "adjustment_number", name="uq_finance_adjustment_school_number"),
-        db.CheckConstraint("amount > 0", name="ck_finance_adjustment_amount_positive"),
-        db.CheckConstraint(
-            "kind IN ('discount', 'scholarship', 'credit_note')",
-            name="ck_finance_adjustment_kind",
-        ),
-        db.CheckConstraint(
-            "status IN ('posted', 'voided')",
-            name="ck_finance_adjustment_status",
-        ),
-        db.Index("idx_finance_adjustment_scope_invoice", "school_id", "invoice_id", "status"),
-    )
-
-
-class FinancePaymentRefund(TimestampMixin, db.Model):
-    """A posted return of money; it reverses value through its own journal."""
-
-    __tablename__ = "finance_payment_refunds"
-
-    STATUS_VALUES = ("posted", "voided")
-
-    id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(
-        db.Integer,
-        db.ForeignKey("schools.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    payment_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_payments.id", ondelete="RESTRICT"),
-        nullable=False,
-        index=True,
-    )
-    refund_account_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_accounts.id", ondelete="RESTRICT"),
-        nullable=False,
-        index=True,
-    )
-    refund_number = db.Column(db.String(60), nullable=False)
-    refund_date = db.Column(db.Date, nullable=False, index=True)
-    amount = db.Column(db.Numeric(18, 2), nullable=False)
-    reason = db.Column(db.String(500), nullable=False)
-    status = db.Column(db.String(20), nullable=False, default="posted", index=True)
-    posted_journal_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_journals.id", ondelete="RESTRICT"),
-        nullable=True,
-        unique=True,
-    )
-    approved_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-
-    school = db.relationship("School", backref=db.backref("finance_payment_refunds", passive_deletes=True))
-    payment = db.relationship("FinancePayment", backref=db.backref("refunds", passive_deletes=True))
-    refund_account = db.relationship("FinanceAccount", foreign_keys=[refund_account_id])
-    posted_journal = db.relationship("FinanceJournal", foreign_keys=[posted_journal_id])
-    approved_by = db.relationship("User", foreign_keys=[approved_by_id])
-    allocations = db.relationship(
-        "FinancePaymentRefundAllocation",
-        back_populates="refund",
-        cascade="all, delete-orphan",
-        order_by="FinancePaymentRefundAllocation.id",
-    )
-
-    __table_args__ = (
-        db.UniqueConstraint("school_id", "refund_number", name="uq_finance_refund_school_number"),
-        db.CheckConstraint("amount > 0", name="ck_finance_refund_amount_positive"),
-        db.CheckConstraint("status IN ('posted', 'voided')", name="ck_finance_refund_status"),
-        db.Index("idx_finance_refund_scope_payment", "school_id", "payment_id", "status"),
-    )
-
-
-class FinancePaymentRefundAllocation(TimestampMixin, db.Model):
-    """The exact original payment allocation reversed by a refund."""
-
-    __tablename__ = "finance_payment_refund_allocations"
-
-    id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(
-        db.Integer,
-        db.ForeignKey("schools.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    refund_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_payment_refunds.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    payment_allocation_id = db.Column(
-        db.Integer,
-        db.ForeignKey("finance_payment_allocations.id", ondelete="RESTRICT"),
-        nullable=False,
-        index=True,
-    )
-    amount = db.Column(db.Numeric(18, 2), nullable=False)
-
-    school = db.relationship("School", backref=db.backref("finance_payment_refund_allocations", passive_deletes=True))
-    refund = db.relationship("FinancePaymentRefund", back_populates="allocations")
-    payment_allocation = db.relationship("FinancePaymentAllocation", backref=db.backref("refund_allocations", passive_deletes=True))
-
-    __table_args__ = (
-        db.CheckConstraint("amount > 0", name="ck_finance_refund_allocation_amount_positive"),
-        db.Index("idx_finance_refund_allocation_scope_original", "school_id", "payment_allocation_id"),
-    )
-
-
-class FinanceAuditEvent(TimestampMixin, db.Model):
-    """School-scoped immutable audit trail for finance actions and approvals."""
-
-    __tablename__ = "finance_audit_events"
-
-    id = db.Column(db.Integer, primary_key=True)
-    school_id = db.Column(
-        db.Integer,
-        db.ForeignKey("schools.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    actor_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
-    entity_type = db.Column(db.String(50), nullable=False, index=True)
-    entity_id = db.Column(db.Integer, nullable=False, index=True)
-    event_type = db.Column(db.String(80), nullable=False, index=True)
-    details_json = db.Column(db.Text, nullable=False, default="{}")
-
-    school = db.relationship("School", backref=db.backref("finance_audit_events", passive_deletes=True))
-    actor = db.relationship("User", foreign_keys=[actor_id])
-
-    __table_args__ = (
-        db.Index("idx_finance_audit_scope_entity", "school_id", "entity_type", "entity_id"),
     )
