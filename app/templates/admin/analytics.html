@@ -23,6 +23,11 @@
             <option value="{{ year.id }}" {% if selected_year and selected_year.id == year.id %}selected{% endif %}>{{ year.name }}</option>
           {% endfor %}
         </select>
+        <select id="shift-selector" class="rh-compact-select context-shift" aria-label="Gelin">
+          <option value="" {% if not selected_shift %}selected{% endif %}>Dhammaan gelinnada</option>
+          <option value="morning" {% if selected_shift == 'morning' %}selected{% endif %}>Gelin Hore</option>
+          <option value="afternoon" {% if selected_shift == 'afternoon' %}selected{% endif %}>Gelin Dambe</option>
+        </select>
         <select id="exam-selector" class="rh-compact-select context-exam">
           <option value="">{{ rh_label("analytics.select_exam", default="Select Exam") }}</option>
           {% for exam in exams %}
@@ -85,20 +90,6 @@
           {% endfor %}
         </select>
       </div>
-      <div class="rh-filter-card context-shift">
-        <div class="rh-filter-icon"><i class="fa-solid fa-sun"></i></div>
-        <label>Gelin</label>
-        <select id="shift-selector">
-          <option value="" {% if not selected_shift %}selected{% endif %}>Dhammaan gelinnada</option>
-          <option value="morning" {% if selected_shift == 'morning' %}selected{% endif %}>Gelin Hore</option>
-          <option value="afternoon" {% if selected_shift == 'afternoon' %}selected{% endif %}>Gelin Dambe</option>
-        </select>
-      </div>
-      <div class="rh-filter-card context-apply" style="display: flex; align-items: flex-end;">
-        <button onclick="applyAnalyticsFilters()" class="rh-btn primary" style="width: 100%; height: 42px; font-size: 0.9rem; font-weight: 700; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
-          <i class="fa-solid fa-chart-line"></i> Apply Filters
-        </button>
-      </div>
     </div>
 
     <section class="rh-kpi-grid">
@@ -146,7 +137,9 @@
             ·
             <a href="javascript:void(0)" onclick="switchPassFailView('pass','student')" style="color: #2e7d32; font-weight: 600; text-decoration: underline; margin-left: 6px;">Students</a>
           </div>
-          <div class="rh-kpi-trend text-muted" style="margin-top: 2px;">{{ analytics.student_pass_fail.pass_count }} / {{ analytics.student_pass_fail.total_students }} students passed</div>
+          <div class="rh-kpi-trend text-muted" style="margin-top: 2px;">
+            <span id="pass-rate-count" data-student-count="{{ analytics.student_pass_fail.pass_count }} / {{ analytics.student_pass_fail.total_students }} students passed" data-subject-count="{{ analytics.pass_fail_ratio.pass }} / {{ analytics.pass_fail_ratio.total }} subject entries passed">{{ analytics.student_pass_fail.pass_count }} / {{ analytics.student_pass_fail.total_students }} students passed</span>
+          </div>
         </div>
       </div>
       <div class="rh-kpi-card">
@@ -163,7 +156,9 @@
             ·
             <a href="javascript:void(0)" onclick="switchPassFailView('fail','student')" style="color: #c62828; font-weight: 600; text-decoration: underline; margin-left: 6px;">Students</a>
           </div>
-          <div class="rh-kpi-trend text-muted" style="margin-top: 2px;">{{ analytics.student_pass_fail.fail_count }} / {{ analytics.student_pass_fail.total_students }} students failed</div>
+          <div class="rh-kpi-trend text-muted" style="margin-top: 2px;">
+            <span id="fail-rate-count" data-student-count="{{ analytics.student_pass_fail.fail_count }} / {{ analytics.student_pass_fail.total_students }} students failed" data-subject-count="{{ analytics.pass_fail_ratio.fail }} / {{ analytics.pass_fail_ratio.total }} subject entries failed">{{ analytics.student_pass_fail.fail_count }} / {{ analytics.student_pass_fail.total_students }} students failed</span>
+          </div>
         </div>
       </div>
     </section>
@@ -180,20 +175,22 @@
               <div class="rh-doughnut-label">Students</div>
             </div>
           </div>
-          <div class="rh-doughnut-legend">
+          <div class="rh-doughnut-legend" aria-label="Grade distribution">
             {% for label in gd.labels %}
               {% set value = gd.counts[loop.index0] %}
               {% set percentage = (value / gd.total * 100)|round(1) if gd.total else 0 %}
               {% set color = gd.colors[loop.index0] if gd.colors|length > loop.index0 else '#C9A227' %}
-              <div class="rh-legend-item" data-grade="{{ label }}"
-                   onclick="openGradeDrillDown('{{ label }}', '{{ color }}')"
-                   title="Click to view {{ label }} students">
+              <button type="button" class="rh-legend-item" data-grade="{{ label|e }}" data-color="{{ color|e }}"
+                      style="--grade-color: {{ color }}; --grade-index: {{ loop.index0 }};"
+                      title="Fur ardayda Darajada {{ label }} — {{ value }} arday ({{ percentage }}%)"
+                      aria-label="Fur ardayda Darajada {{ label }}">
                 <div class="rh-legend-color" style="background: {{ color }};"></div>
                 <div class="rh-legend-info">
                   <div class="rh-legend-grade">{{ label }}</div>
                   <div class="rh-legend-stats">{{ value }} ({{ percentage|academic_number(ui_settings) }}%)</div>
                 </div>
-              </div>
+                <i class="fa-solid fa-arrow-up-right-from-square rh-legend-action" aria-hidden="true"></i>
+              </button>
             {% else %}
               <span class="text-muted">No data available</span>
             {% endfor %}
@@ -364,28 +361,6 @@
 </div>
 
 <script>
-function applyAnalyticsFilters() {
-  const yearId = document.getElementById('year-selector')?.value || '';
-  const examId = document.getElementById('exam-selector')?.value || '';
-  const levelId = document.getElementById('level-selector')?.value || '';
-  const classId = document.getElementById('class-selector')?.value || '';
-  const sectionId = document.getElementById('section-selector')?.value || '';
-  const subjectId = document.getElementById('subject-selector')?.value || '';
-  const shift = document.getElementById('shift-selector')?.value || '';
-
-  const params = new URLSearchParams();
-  if (yearId) params.set('year_id', yearId);
-  if (examId) params.set('exam_id', examId);
-  if (levelId) params.set('level_id', levelId);
-  if (classId) params.set('class_id', classId);
-  if (sectionId) params.set('section_id', sectionId);
-  if (subjectId) params.set('subject_id', subjectId);
-  if (shift) params.set('shift', shift);
-
-  if (window.AdminLoader) window.AdminLoader.show();
-  window.location.href = `{{ url_for('admin_advanced_results.analytics') }}?${params.toString()}`;
-}
-
 document.addEventListener('DOMContentLoaded', () => {
   const year = document.getElementById('year-selector');
   const exam = document.getElementById('exam-selector');
@@ -393,6 +368,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const cls = document.getElementById('class-selector');
   const section = document.getElementById('section-selector');
   const subject = document.getElementById('subject-selector');
+  const shift = document.getElementById('shift-selector');
   const redirectWith = (updates) => {
     const url = new URL(window.location.href);
     Object.entries(updates).forEach(([key, value]) => {
@@ -403,6 +379,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   year?.addEventListener('change', () => redirectWith({year_id: year.value, exam_id: '', level_id: '', class_id: '', section_id: '', subject_id: ''}));
   exam?.addEventListener('change', () => redirectWith({year_id: year?.value || '', exam_id: exam.value, level_id: '', class_id: '', section_id: '', subject_id: ''}));
+  shift?.addEventListener('change', () => redirectWith({shift: shift.value, level_id: '', class_id: '', section_id: '', subject_id: ''}));
   level?.addEventListener('change', () => redirectWith({level_id: level.value, class_id: '', section_id: '', subject_id: ''}));
   cls?.addEventListener('change', () => redirectWith({class_id: cls.value, section_id: '', subject_id: ''}));
   section?.addEventListener('change', () => redirectWith({section_id: section.value, subject_id: ''}));
@@ -441,6 +418,8 @@ function switchPassFailView(card, view) {
   if (!el) return;
   const val = view === 'subject' ? el.dataset.subjectVal : el.dataset.studentVal;
   el.textContent = val + '%';
+  const count = document.getElementById(card + '-rate-count');
+  if (count) count.textContent = view === 'subject' ? count.dataset.subjectCount : count.dataset.studentCount;
 }
 
 function filterSubjectPerformance() {
@@ -487,7 +466,11 @@ const donutData = {
 };
 
 // Canvas Doughnut Chart Renderer
-function renderGradeDonutChart() {
+let gradeDonutSegments = [];
+let gradeDonutHoverIndex = -1;
+let gradeDonutAnimationFrame = null;
+
+function drawGradeDonut(progress = 1) {
   const canvas = document.getElementById('gradeDonutCanvas');
   if (!canvas) return;
 
@@ -500,6 +483,7 @@ function renderGradeDonutChart() {
   const total = parseInt(donutData.total, 10) || 0;
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  gradeDonutSegments = [];
 
   if (!total || counts.length === 0) {
     // Draw empty ring
@@ -520,16 +504,31 @@ function renderGradeDonutChart() {
   counts.forEach((count, i) => {
     if (count <= 0) return;
     const sliceAngle = (count / total) * 2 * Math.PI;
-    const endAngle = startAngle + sliceAngle;
+    const visibleAngle = sliceAngle * Math.min(progress, 1);
+    const endAngle = startAngle + visibleAngle;
     const color = colors[i] || '#C9A227';
+    const segment = { index: i, start: startAngle, end: startAngle + sliceAngle };
+    gradeDonutSegments.push(segment);
+    const isHovered = gradeDonutHoverIndex === i && progress >= 1;
+    const inset = isHovered ? -3 : 0;
+    const segmentOuterR = outerR + inset;
+    const segmentInnerR = innerR + inset;
 
     // Draw Ring Segment
     ctx.beginPath();
-    ctx.arc(cx, cy, outerR, startAngle, endAngle, false);
-    ctx.arc(cx, cy, innerR, endAngle, startAngle, true);
+    ctx.arc(cx, cy, segmentOuterR, startAngle, endAngle, false);
+    ctx.arc(cx, cy, segmentInnerR, endAngle, startAngle, true);
     ctx.closePath();
     ctx.fillStyle = color;
+    if (isHovered) {
+      ctx.shadowColor = `${color}66`;
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetY = 3;
+    }
     ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
 
     // Segment gap divider stroke
     ctx.lineWidth = 2;
@@ -538,7 +537,7 @@ function renderGradeDonutChart() {
 
     // Draw percentage text inside segment if wide enough
     const pct = ((count / total) * 100).toFixed(1);
-    if (sliceAngle > 0.25) {
+    if (sliceAngle > 0.25 && progress >= 1) {
       const midAngle = startAngle + sliceAngle / 2;
       const textR = (outerR + innerR) / 2;
       const tx = cx + Math.cos(midAngle) * textR;
@@ -555,8 +554,39 @@ function renderGradeDonutChart() {
       ctx.restore();
     }
 
-    startAngle = endAngle;
+    startAngle += sliceAngle;
   });
+}
+
+function renderGradeDonutChart() {
+  const canvas = document.getElementById('gradeDonutCanvas');
+  if (!canvas) return;
+  if (gradeDonutAnimationFrame) cancelAnimationFrame(gradeDonutAnimationFrame);
+  const startedAt = performance.now();
+  const duration = 650;
+  const animate = (now) => {
+    const progress = Math.min((now - startedAt) / duration, 1);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    drawGradeDonut(eased);
+    if (progress < 1) gradeDonutAnimationFrame = requestAnimationFrame(animate);
+  };
+  gradeDonutAnimationFrame = requestAnimationFrame(animate);
+}
+
+function gradeDonutSegmentAt(event) {
+  const canvas = document.getElementById('gradeDonutCanvas');
+  if (!canvas || !gradeDonutSegments.length) return -1;
+  const rect = canvas.getBoundingClientRect();
+  const x = (event.clientX - rect.left) * (canvas.width / rect.width) - 110;
+  const y = (event.clientY - rect.top) * (canvas.height / rect.height) - 110;
+  const radius = Math.hypot(x, y);
+  if (radius < 64 || radius > 101) return -1;
+  // Keep the pointer angle in the same coordinate system as the donut,
+  // whose first segment starts at -PI/2 (12 o'clock).
+  let angle = Math.atan2(y, x);
+  if (angle < -Math.PI / 2) angle += Math.PI * 2;
+  const segment = gradeDonutSegments.find(item => angle >= item.start && angle <= item.end);
+  return segment ? segment.index : -1;
 }
 
 // Grade Drill-Down Modal Logic
@@ -667,6 +697,31 @@ function closeGradeDrillDown() {
 // Close modal on click outside or Escape key
 document.addEventListener('DOMContentLoaded', () => {
   renderGradeDonutChart();
+
+  document.querySelectorAll('.rh-legend-item').forEach(item => {
+    item.addEventListener('click', () => openGradeDrillDown(item.dataset.grade, item.dataset.color));
+  });
+
+  const gradeCanvas = document.getElementById('gradeDonutCanvas');
+  if (gradeCanvas) {
+    gradeCanvas.addEventListener('pointermove', (event) => {
+      const nextIndex = gradeDonutSegmentAt(event);
+      if (nextIndex === gradeDonutHoverIndex) return;
+      gradeDonutHoverIndex = nextIndex;
+      const label = nextIndex >= 0 ? donutData.labels[nextIndex] : '';
+      gradeCanvas.title = nextIndex >= 0 ? `Fur ardayda Darajada ${label}` : '';
+      drawGradeDonut(1);
+    });
+    gradeCanvas.addEventListener('pointerleave', () => {
+      gradeDonutHoverIndex = -1;
+      gradeCanvas.title = '';
+      drawGradeDonut(1);
+    });
+    gradeCanvas.addEventListener('click', (event) => {
+      const index = gradeDonutSegmentAt(event);
+      if (index >= 0) openGradeDrillDown(donutData.labels[index], donutData.colors[index]);
+    });
+  }
 
   const modal = document.getElementById('gradeDrillModal');
   if (modal) {

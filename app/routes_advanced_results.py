@@ -3392,9 +3392,16 @@ def analytics():
     exam_scope_ready, scope_warning = validate_exam_year_scope(selected_exam)
     exam_scope_warning = exam_selection_warning or scope_warning
     
-    # Get filter data for selectors
+    # Get filter data for selectors.  Exam order is administrator-controlled;
+    # id-desc made Bileedka 2aad/1aad appear in an arbitrary order.
     years = AcademicYear.query.order_by(AcademicYear.name.desc()).all()
-    exams = Exam.query.filter_by(academic_year_id=selected_year.id).order_by(Exam.id.desc()).all() if selected_year else []
+    exams = (
+        Exam.query
+        .filter_by(academic_year_id=selected_year.id, is_active=True)
+        .order_by(Exam.sort_order.asc(), Exam.created_at.asc(), Exam.id.asc())
+        .all()
+        if selected_year else []
+    )
     levels = year_levels(selected_year.id)
     # Results Hub links historically carried legacy level/class IDs, while
     # Analytics selectors use the year-aware IDs. Resolve a stale/legacy value
@@ -3463,17 +3470,67 @@ def analytics():
                 for item in year_classes(level.id)
             )
         ]
+        if selected_year_level and not any(
+            level.id == selected_year_level.id for level in levels
+        ):
+            # A previously selected level may have no class in the new shift.
+            # Clear that stale hierarchy instead of rendering an empty scope
+            # while the selector still points at the old level.
+            selected_year_level = None
+            level_id = None
+            selected_year_class = None
+            class_id = None
+            effective_year_level_id = None
+            classes = [
+                item
+                for level in levels
+                for item in year_classes(level.id)
+                if getattr(item, "school_shift", None) == selected_shift
+            ]
     sections = (
-        AcademicSection.query.filter_by(academic_class_id=selected_year_class.legacy_class_id, is_active=True).order_by(AcademicSection.name).all()
+        AcademicSection.query
+        .filter_by(academic_class_id=selected_year_class.legacy_class_id, is_active=True)
+        .order_by(AcademicSection.sort_order.asc(), AcademicSection.name.asc(), AcademicSection.id.asc())
+        .all()
         if selected_year_class and selected_year_class.legacy_class_id
         else []
     )
-    year_scoped_subjects, legacy_scoped_subjects = analytics_subject_bridge(selected_year.id, effective_year_level_id)
+
+    # Subject options are the union of the exact active offerings of the
+    # classes currently visible in this scope.  A level-wide subject query
+    # made excluded subjects and other-shift subjects leak into the selector.
+    subject_items_by_id = {}
+    subject_classes = [selected_year_class] if selected_year_class else classes
+    for year_class in subject_classes:
+        if not year_class or not year_class.is_active:
+            continue
+        class_level_id = year_class.academic_year_level_id
+        for item in year_subjects_for_class_scope(
+            selected_year.id,
+            class_level_id,
+            year_class.id,
+            subject_kind="exam",
+        ):
+            subject_items_by_id[item.id] = item
+    if not subject_items_by_id and effective_year_level_id:
+        # A year-level with no class rows still needs its configured subjects
+        # to remain selectable while setup is being completed.
+        for item in year_subjects(
+            selected_year.id,
+            effective_year_level_id,
+            subject_kind="exam",
+        ):
+            subject_items_by_id[item.id] = item
+    year_scoped_subjects = sorted(
+        subject_items_by_id.values(),
+        key=lambda item: (item.sort_order, str(item.name or "").casefold(), item.id),
+    )
+    legacy_scoped_subjects = scoped_legacy_subjects(year_scoped_subjects)
     selected_year_subject = db.session.get(AcademicYearSubject, subject_id) if subject_id else None
     if selected_year_subject and (
         selected_year_subject.academic_year_id != selected_year.id
-        or (effective_year_level_id and selected_year_subject.academic_year_level_id != effective_year_level_id)
         or (getattr(selected_year_subject, "subject_kind", "exam") or "exam") != "exam"
+        or selected_year_subject.id not in subject_items_by_id
     ):
         selected_year_subject = None
         subject_id = None
@@ -3550,6 +3607,7 @@ def analytics():
         .order_by(Student.full_name)
         .all()
     )
+    placements = _year_placement_cache(students, selected_year.id)
     if selected_shift:
         shift_by_year_class_id = {
             year_class.id: getattr(year_class, "school_shift", None)
@@ -3560,7 +3618,7 @@ def analytics():
             student
             for student in students
             if (
-                (placement := resolve_student_academic_context(student, selected_year.id))
+                (placement := placements.get((student.id, selected_year.id)))
                 and shift_by_year_class_id.get(placement.get("academic_year_class_id")) == selected_shift
             )
         ]
@@ -3570,7 +3628,7 @@ def analytics():
     results_query = (
         Result.query.options(selectinload(Result.subject))
         .filter(
-            Result.student_id.in_(student_ids),
+            Result.student_id.in_(student_ids or [-1]),
             Result.exam_id == selected_exam.id,
             Result.is_published.is_(True),
         )
@@ -3578,19 +3636,34 @@ def analytics():
     if scope_info["subject"]:
         results_query = results_query.filter_by(subject_id=scope_info["subject"].legacy_subject_id)
     else:
-        # Never include a legacy result whose subject is not offered by the
-        # selected academic year (and level, when chosen).
-        allowed_subject_ids = [
-            item.legacy_subject_id
-            for item in year_scoped_subjects
-            if item.legacy_subject_id
-        ]
-        results_query = results_query.filter(Result.subject_id.in_(allowed_subject_ids))
+        # Resolve the exact class offering, including historical subjects that
+        # the class PDF retains for this year's roster. A year-level union is
+        # not sufficient because class exclusions and legacy evidence differ.
+        allowed_subject_ids = set()
+        students_by_class = defaultdict(list)
+        for student in students:
+            placement = placements.get((student.id, selected_year.id)) or {}
+            students_by_class[
+                (placement.get("academic_year_level_id"), placement.get("academic_year_class_id"))
+            ].append(student.id)
+        for (year_level_id, year_class_id), scoped_ids in students_by_class.items():
+            if not year_level_id:
+                continue
+            allowed_subject_ids.update(
+                subject.id
+                for subject in subjects_for_year_level(
+                    selected_exam,
+                    year_level_id,
+                    year_class_id,
+                    student_ids=scoped_ids,
+                )
+            )
+        results_query = results_query.filter(Result.subject_id.in_(allowed_subject_ids or [-1]))
     results = results_query.all()
     
     # Scoped subjects for completion rate calculation
     scoped_subjects = (
-        [db.session.get(Subject, scope_info["subject"].legacy_subject_id)]
+        scoped_legacy_subjects([scope_info["subject"]])
         if scope_info["subject"] and scope_info["subject"].legacy_subject_id
         else ([] if scope_info["subject"] else legacy_scoped_subjects)
     )
@@ -3605,6 +3678,12 @@ def analytics():
         scoped_subjects=scoped_subjects,
         academic_year_level_id=effective_year_level_id,
         year_scoped_subjects=year_scoped_subjects,
+        selected_shift=selected_shift,
+        selected_year_class_id=selected_year_class.id if selected_year_class else None,
+        selected_subject_legacy_id=(
+            scope_info["subject"].legacy_subject_id
+            if scope_info["subject"] else None
+        ),
     )
     
     return render_template(
@@ -4402,6 +4481,9 @@ def analytics_grade_drill_down():
     class_id   = int_or_none(request.args.get("class_id"))
     section_id = int_or_none(request.args.get("section_id"))
     subject_id = int_or_none(request.args.get("subject_id"))
+    selected_shift = (request.args.get("shift") or "").strip().lower() or None
+    if selected_shift not in (None, "morning", "afternoon"):
+        selected_shift = None
     grade_letter = (request.args.get("grade") or "").strip()
 
     if not year_id or not exam_id or not grade_letter:
@@ -4453,8 +4535,6 @@ def analytics_grade_drill_down():
         if selected_year_class and selected_section.academic_class_id != selected_year_class.legacy_class_id:
             return jsonify({"error": "Selected section does not belong to the selected class"}), 400
 
-    grade_cache = load_grade_scale_cache(selected_exam.id)
-
     students = (
         students_for_year_scope_query(
             selected_year.id,
@@ -4469,6 +4549,21 @@ def analytics_grade_drill_down():
         .order_by(Student.full_name)
         .all()
     )
+    placements = _year_placement_cache(students, selected_year.id)
+    shift_cache = {}
+    for placement in placements.values():
+        year_class_id = placement.get("academic_year_class_id") if placement else None
+        if year_class_id and year_class_id not in shift_cache:
+            year_class = db.session.get(AcademicYearClass, year_class_id)
+            shift_cache[year_class_id] = getattr(year_class, "school_shift", None)
+    if selected_shift:
+        students = [
+            student
+            for student in students
+            if shift_cache.get(
+                (placements.get((student.id, selected_year.id)) or {}).get("academic_year_class_id")
+            ) == selected_shift
+        ]
     student_ids = [s.id for s in students]
 
     results_query = (
@@ -4484,388 +4579,456 @@ def analytics_grade_drill_down():
             return jsonify([])
         results_query = results_query.filter_by(subject_id=selected_year_subject.legacy_subject_id)
     else:
-        allowed_subject_ids = [
-            item.legacy_subject_id
-            for item in year_subjects(
-                selected_year.id,
-                selected_year_level.id if selected_year_level else None,
-                subject_kind="exam",
-                academic_year_class_id=selected_year_class.id if selected_year_class else None,
-            )
-            if item.legacy_subject_id
-        ]
-        results_query = results_query.filter(Result.subject_id.in_(allowed_subject_ids))
-    results = results_query.all()
-
-    student_map = {s.id: s for s in students}
-    by_student = {}
-    for r in results:
-        if not r.subject:
-            continue
-        by_student.setdefault(r.student_id, []).append(r)
-
-    rows = []
-    subject_ids_by_class = {}
-    for sid, res_list in by_student.items():
-        student = student_map.get(sid)
-        if not student:
-            continue
-        placement = enrollment_placement_for_student(student, selected_year.id) or {}
-        student_year_class_id = placement.get("academic_year_class_id")
-        if selected_year_subject and not is_year_subject_available_for_class(
-            selected_year_subject,
-            student_year_class_id,
-        ):
-            continue
-        if not selected_year_subject and placement.get("academic_year_level_id"):
-            student_year_level_id = placement["academic_year_level_id"]
-            class_scope_key = (student_year_level_id, student_year_class_id)
-            if class_scope_key not in subject_ids_by_class:
-                subject_ids_by_class[class_scope_key] = {
-                    item.legacy_subject_id
-                    for item in year_subjects_for_class_scope(
-                        selected_year.id,
-                        student_year_level_id,
-                        student_year_class_id,
-                        subject_kind="exam",
-                    )
-                    if item.legacy_subject_id
-                }
-            applicable_ids = subject_ids_by_class[class_scope_key]
-            res_list = [result for result in res_list if result.subject_id in applicable_ids]
-            if not res_list:
+        allowed_legacy_subject_ids = set()
+        class_student_ids = defaultdict(list)
+        for student in students:
+            placement = placements.get((student.id, selected_year.id)) or {}
+            class_student_ids[
+                (placement.get("academic_year_level_id"), placement.get("academic_year_class_id"))
+            ].append(student.id)
+        for (year_level_id, year_class_id), scoped_ids in class_student_ids.items():
+            if not year_level_id:
                 continue
-        total_score = sum(float(r.score or 0) for r in res_list)
-        context_level_id = placement.get("academic_year_level_id") or level_id
-        total_max = sum(
-            float(resolve_subject_max_score(
-                r.subject,
-                exam=selected_exam,
-                academic_year_level_id=context_level_id,
-                academic_level_id=placement.get("academic_level_id"),
-            ))
-            for r in res_list
-            if r.subject
-        )
-        avg_pct     = round(total_score / total_max * 100, 2) if total_max else 0
-        grade_info  = grade_for_from_cache(avg_pct, grade_cache)
-
-        if grade_info.get("grade") != grade_letter:
+            allowed_legacy_subject_ids.update(
+                subject.id
+                for subject in subjects_for_year_level(
+                    selected_exam,
+                    year_level_id,
+                    year_class_id,
+                    student_ids=scoped_ids,
+                )
+            )
+        results_query = results_query.filter(Result.subject_id.in_(allowed_legacy_subject_ids or {-1}))
+    results = results_query.all()
+    class_student_ids = defaultdict(list)
+    for student in students:
+        placement = placements.get((student.id, selected_year.id)) or {}
+        class_student_ids[
+            (placement.get("academic_year_level_id"), placement.get("academic_year_class_id"))
+        ].append(student.id)
+    scoped_subject_views = {}
+    for (year_level_id, year_class_id), scoped_ids in class_student_ids.items():
+        if not year_level_id:
             continue
-
-        rows.append({
-            "student_id":    student.student_code or str(student.id),
-            "full_name":     student.full_name or "",
-            "mother_name":   student.mother_name or "",
-            "class_name":    placement.get("class_name") or (student.academic_class.name if student.academic_class else ""),
-            "academic_year": selected_year.name,
-            "exam_type":     selected_exam.name,
-            "total":         round(total_score, 2),
-            "percentage":    avg_pct,
-            "grade":         grade_info.get("grade", "-"),
-            "grade_point":   grade_info.get("grade_point", 0.0),
-        })
-
-    rows.sort(key=lambda x: x["percentage"], reverse=True)
+        for subject in subjects_for_year_level(
+            selected_exam,
+            year_level_id,
+            year_class_id,
+            student_ids=scoped_ids,
+        ):
+            scoped_subject_views[subject.id] = subject
+    scoped_subjects = list(scoped_subject_views.values())
+    selected_subject_legacy_id = selected_year_subject.legacy_subject_id if selected_year_subject else None
+    analytics_data = build_analytics_data(
+        results,
+        students,
+        selected_exam,
+        scoped_subjects=scoped_subjects,
+        academic_year_level_id=selected_year_level.id if selected_year_level else None,
+        selected_shift=selected_shift,
+        selected_year_class_id=selected_year_class.id if selected_year_class else None,
+        selected_subject_legacy_id=selected_subject_legacy_id,
+    )
+    rows = [
+        row for row in analytics_data.get("grade_drill_rows", [])
+        if row.get("grade") == grade_letter
+    ]
     for i, row in enumerate(rows, 1):
         row["row_num"] = i
 
     return jsonify(rows)
 
 
-def build_analytics_data(results, students, exam, top_limit=5, bottom_limit=5, scoped_subjects=None, academic_year_level_id=None, year_scoped_subjects=None):
-    """Build analytics data for charts using existing grade_for logic"""
-    total_students_count = len(students) if students else 0
-    scoped_subject_ids = {
-        subject.id for subject in (scoped_subjects or []) if subject
-    }
-    if not scoped_subject_ids and year_scoped_subjects:
-        scoped_subject_ids = {
-            item.legacy_subject_id
-            for item in year_scoped_subjects
-            if item.legacy_subject_id
-        }
-    placements_by_student = _year_placement_cache(students, exam.academic_year_id)
-    offerings_by_class = {}
-    applicable_subjects_by_student = {}
-    for student in students or []:
-        applicable_subjects_by_student[student.id] = _student_exam_subject_ids(
-            student,
-            exam,
-            scoped_subject_ids=scoped_subject_ids,
-            placement_cache=placements_by_student,
-            offering_cache=offerings_by_class,
-        )
-    expected_results = sum(len(subject_ids) for subject_ids in applicable_subjects_by_student.values())
-    results = [
-        result for result in (results or [])
-        if result.subject_id in applicable_subjects_by_student.get(result.student_id, set())
-    ]
+def build_analytics_data(
+    results,
+    students,
+    exam,
+    top_limit=5,
+    bottom_limit=5,
+    scoped_subjects=None,
+    academic_year_level_id=None,
+    year_scoped_subjects=None,
+    selected_shift=None,
+    selected_year_class_id=None,
+    selected_subject_legacy_id=None,
+):
+    """Build the admin analytics snapshot from the same scope as the PDF.
 
-    if not results:
-        return {
-            "grade_distribution": {"labels": [], "counts": [], "colors": [], "total": 0},
-            "subject_performance": {"labels": [], "scores": []},
-            "exam_trend": {"labels": [], "scores": []},
-            "pass_fail_ratio": {"pass": 0, "fail": 0, "total": 0},
-            "completion_rate": {"percentage": 0.0, "actual": 0, "expected": expected_results},
-            "student_pass_fail": {"pass_count": 0, "fail_count": 0, "total_students": total_students_count, "pass_pct": 0.0, "fail_pct": 0.0},
-            "overall_average": 0,
-            "top_performers": [],
-            "bottom_performers": [],
-            "total_students": total_students_count,
-            "highest_score": 0,
-            "lowest_score": 0,
-        }
-    
-    grade_cache = load_grade_scale_cache(exam.id)
+    The old implementation averaged individual ``Result`` rows.  That made a
+    class with missing marks look better than the official class PDF and let
+    the trend query include students from another shift.  This implementation
+    starts with the selected-year enrollment, resolves each student's exact
+    year/class subject offering, and calculates every aggregate from student
+    totals and subject maxima.
+    """
+    students = list(students or [])
+    total_students_count = len(students)
     students_by_id = {student.id: student for student in students}
-    scoped_subject_by_id = {
-        subject.id: subject for subject in (scoped_subjects or [])
-    }
-    year_subject_candidates = defaultdict(list)
-    for year_subject in year_scoped_subjects or []:
-        if year_subject.legacy_subject_id:
-            year_subject_candidates[year_subject.legacy_subject_id].append(year_subject)
+    placement_cache = _year_placement_cache(students, exam.academic_year_id)
+    year_class_shift_cache = {}
+    for placement in placement_cache.values():
+        year_class_id = placement.get("academic_year_class_id") if placement else None
+        if year_class_id and year_class_id not in year_class_shift_cache:
+            year_class = db.session.get(AcademicYearClass, year_class_id)
+            year_class_shift_cache[year_class_id] = getattr(year_class, "school_shift", None)
 
-    # The analytics page reuses the same maximum-mark lookup for many result
-    # rows.  Cache it per exam/scope/subject so a full-year dashboard does not
-    # issue one configuration query per mark.
+    # Keep the function defensive when called outside the route.  The route
+    # already filters students by shift/class/section, but this prevents a
+    # future caller from widening the snapshot accidentally.
+    scoped_students = []
+    for student in students:
+        placement = placement_cache.get((student.id, exam.academic_year_id)) or {}
+        if academic_year_level_id and placement.get("academic_year_level_id") != academic_year_level_id:
+            continue
+        if selected_year_class_id and placement.get("academic_year_class_id") != selected_year_class_id:
+            continue
+        if selected_shift and year_class_shift_cache.get(placement.get("academic_year_class_id")) != selected_shift:
+            continue
+        scoped_students.append(student)
+    students = scoped_students
+    students_by_id = {student.id: student for student in students}
+    placement_cache = {key: value for key, value in placement_cache.items() if key[0] in students_by_id}
+
+    grade_cache = load_grade_scale_cache(exam.id)
+    grade_cache_by_exam = {exam.id: grade_cache}
+    tier_cache = {}
     max_score_cache = {}
+    offering_cache = {}
 
-    def display_subject_for(result, placement=None):
-        candidates = year_subject_candidates.get(result.subject_id, [])
-        placement_level_id = placement.get("academic_year_level_id") if placement else academic_year_level_id
-        selected = next(
-            (item for item in candidates if item.academic_year_level_id == placement_level_id),
-            candidates[0] if len(candidates) == 1 else None,
-        )
-        if selected:
-            return ScopedSubjectView(result.subject, selected)
-        return scoped_subject_by_id.get(result.subject_id, result.subject)
+    def cached_grade_for(score, context_exam=None):
+        context_exam = context_exam or exam
+        if context_exam.id not in grade_cache_by_exam:
+            grade_cache_by_exam[context_exam.id] = load_grade_scale_cache(context_exam.id)
+        return grade_for_from_cache(score, grade_cache_by_exam[context_exam.id])
 
-    def cached_grade_for(score):
-        return grade_for_from_cache(score, grade_cache)
+    def report_tier_config(context_exam, legacy_level_id):
+        cache_key = (context_exam.id, legacy_level_id)
+        if cache_key not in tier_cache:
+            tier_cache[cache_key] = get_report_tier_configs(
+                year_id=context_exam.academic_year_id,
+                exam_id=context_exam.id,
+                level_id=legacy_level_id,
+            )
+        return tier_cache[cache_key]
 
-    def result_max_score(result, context_exam=None):
-        context_exam = context_exam or getattr(result, "exam", None) or exam
-        student = students_by_id.get(result.student_id) or result.student
-        placement_key = (student.id, context_exam.academic_year_id) if student and context_exam else None
-        if placement_key and placement_key not in placements_by_student:
-            placements_by_student[placement_key] = resolve_student_academic_context(student, context_exam.academic_year_id)
-        placement = placements_by_student.get(placement_key) if placement_key else None
-        display_subject = display_subject_for(result, placement)
-        scoped_year_level_id = (
-            placement.get("academic_year_level_id") if placement else academic_year_level_id
-        )
-        scoped_legacy_level_id = placement.get("academic_level_id") if placement else None
+    def class_subjects(context_exam, year_level_id, year_class_id, student_ids):
+        cache_key = (context_exam.id, year_level_id, year_class_id)
+        if cache_key not in offering_cache:
+            if year_level_id:
+                offering_cache[cache_key] = {
+                    subject.id: subject
+                    for subject in subjects_for_year_level(
+                        context_exam,
+                        year_level_id,
+                        year_class_id,
+                        student_ids=student_ids,
+                    )
+                }
+            else:
+                offering_cache[cache_key] = {}
+        return offering_cache[cache_key]
+
+    students_by_class = defaultdict(list)
+    for student in students:
+        placement = placement_cache.get((student.id, exam.academic_year_id)) or {}
+        students_by_class[
+            (placement.get("academic_year_level_id"), placement.get("academic_year_class_id"))
+        ].append(student.id)
+
+    def subject_maximum(subject, context_exam, placement):
+        context_year_level = placement.get("academic_year_level_id") if placement else None
+        context_legacy_level = placement.get("academic_level_id") if placement else None
         cache_key = (
-            context_exam.id if context_exam else None,
-            scoped_year_level_id,
-            scoped_legacy_level_id,
-            display_subject.id if display_subject else None,
+            context_exam.id,
+            context_year_level,
+            context_legacy_level,
+            getattr(subject, "id", None),
         )
         if cache_key not in max_score_cache:
             max_score_cache[cache_key] = resolve_subject_max_score(
-                display_subject,
+                subject,
                 exam=context_exam,
-                academic_year_level_id=scoped_year_level_id,
-                academic_level_id=scoped_legacy_level_id,
+                academic_year_level_id=context_year_level,
+                academic_level_id=context_legacy_level,
             )
         return max_score_cache[cache_key]
-    
-    # Calculate percentages for each result
-    percentages = []
-    for result in results:
-        max_score = result_max_score(result, exam)
-        if max_score > 0:
-            pct = round(float(result.score) / float(max_score) * 100, 2)
-            percentages.append(pct)
-    
-    # Calculate overall average
-    overall_average = round(sum(percentages) / len(percentages), 2) if percentages else 0
-    
-    # Calculate highest and lowest scores
-    highest_score = round(max(percentages), 2) if percentages else 0
-    lowest_score = round(min(percentages), 2) if percentages else 0
-    
-    # Grade distribution using actual grade scales
-    grade_counts = {}
-    grade_colors = {}
-    for pct in percentages:
-        grade_info = cached_grade_for(pct)
-        grade = grade_info["grade"]
-        grade_counts[grade] = grade_counts.get(grade, 0) + 1
-        if grade not in grade_colors:
-            grade_colors[grade] = grade_info["badge_color"]
-    
-    grade_labels = sorted(grade_counts.keys())
-    grade_values = [grade_counts[g] for g in grade_labels]
-    grade_color_list = [grade_colors[g] for g in grade_labels]
-    
-    # Subject-wise performance
-    subject_averages = {}
-    for result in results:
-        placement = placements_by_student.get((result.student_id, exam.academic_year_id))
-        subject_name = display_subject_for(result, placement).name
-        max_score = result_max_score(result, exam)
-        pct = round(float(result.score) / float(max_score) * 100, 2) if max_score > 0 else 0
-        if subject_name not in subject_averages:
-            subject_averages[subject_name] = []
-        subject_averages[subject_name].append(pct)
-    
-    subject_labels = sorted(subject_averages.keys())
-    subject_values = [round(sum(subject_averages[s]) / len(subject_averages[s]), 2) for s in subject_labels]
-    
-    # Exam trend (compare with other exams in same year)
-    year_exams = Exam.query.filter_by(academic_year_id=exam.academic_year_id).order_by(Exam.created_at).all()
-    exam_trend_labels = [e.name for e in year_exams]
-    year_exam_ids = [year_exam.id for year_exam in year_exams]
-    trend_results = (
-        Result.query.options(
-            selectinload(Result.subject),
-            selectinload(Result.student),
-            selectinload(Result.exam),
-        )
-        .filter(Result.exam_id.in_(year_exam_ids), Result.is_published.is_(True))
-        .all()
-        if year_exam_ids else []
-    )
-    trend_students = {result.student.id: result.student for result in trend_results if result.student}
-    placements_by_student.update(
-        _year_placement_cache(trend_students.values(), exam.academic_year_id)
-    )
-    trend_percentages = {}
-    for result in trend_results:
-        trend_student = result.student
-        trend_exam = result.exam
-        trend_placement_key = (
-            (trend_student.id, trend_exam.academic_year_id)
-            if trend_student and trend_exam
-            else None
-        )
-        if trend_placement_key and trend_placement_key not in placements_by_student:
-            placements_by_student[trend_placement_key] = resolve_student_academic_context(
-                trend_student,
-                trend_exam.academic_year_id,
-            )
-        trend_placement = placements_by_student.get(trend_placement_key) if trend_placement_key else None
-        if trend_placement and trend_placement.get("academic_year_level_id"):
-            trend_offering_key = (
-                trend_exam.academic_year_id,
-                trend_placement["academic_year_level_id"],
-                trend_placement.get("academic_year_class_id"),
-            )
-            if trend_offering_key not in offerings_by_class:
-                offerings_by_class[trend_offering_key] = {
-                    subject.id
-                    for subject in subjects_for_year_level(
-                        trend_exam,
-                        trend_placement["academic_year_level_id"],
-                        trend_placement.get("academic_year_class_id"),
-                        student_ids=[trend_student.id],
+
+    def behavior_totals(context_exam):
+        totals = {}
+        by_level = defaultdict(list)
+        for student in students:
+            placement = placement_cache.get((student.id, exam.academic_year_id)) or {}
+            by_level[placement.get("academic_year_level_id")].append(student)
+        for year_level_id, level_students in by_level.items():
+            if year_level_id:
+                summaries = get_behavior_scores_for_students(
+                    level_students,
+                    context_exam,
+                    year_level_id,
+                )
+                for student in level_students:
+                    summary = summaries.get(student.id) or {}
+                    details = [
+                        item
+                        for item in (summary.get("by_configuration") or {}).values()
+                        if item.get("has_reports")
+                    ]
+                    totals[student.id] = {
+                        "score": sum(float(item.get("session_score") or 0) for item in details),
+                        "maximum": sum(float(item.get("session_maximum") or 0) for item in details),
+                    }
+            else:
+                for student in level_students:
+                    reports = get_behavior_report_data(
+                        student,
+                        context_exam,
+                        placement=placement_cache.get((student.id, exam.academic_year_id)),
                     )
-                }
-            if result.subject_id not in offerings_by_class[trend_offering_key]:
-                continue
-        max_score = result_max_score(result, result.exam)
-        if max_score > 0:
-            trend_percentages.setdefault(result.exam_id, []).append(
-                round(float(result.score) / float(max_score) * 100, 2)
+                    totals[student.id] = {
+                        "score": sum(float(item.get("session_score") or 0) for item in reports if item.get("available")),
+                        "maximum": sum(float(item.get("session_maximum") or 0) for item in reports if item.get("available")),
+                    }
+        return totals
+
+    def calculate_exam(context_exam, context_results):
+        context_result_by_slot = {}
+        for result in context_results or []:
+            if result.student_id in students_by_id:
+                context_result_by_slot[(result.student_id, result.subject_id)] = result
+
+        context_offerings = {}
+        applicable_by_student = {}
+        for class_key, student_ids in students_by_class.items():
+            year_level_id, year_class_id = class_key
+            context_offerings[class_key] = class_subjects(
+                context_exam,
+                year_level_id,
+                year_class_id,
+                student_ids,
             )
-    exam_trend_values = [
-        round(sum(trend_percentages.get(year_exam.id, [])) / len(trend_percentages[year_exam.id]), 2)
-        if trend_percentages.get(year_exam.id) else 0
-        for year_exam in year_exams
+        for student in students:
+            placement = placement_cache.get((student.id, exam.academic_year_id)) or {}
+            class_key = (placement.get("academic_year_level_id"), placement.get("academic_year_class_id"))
+            offerings = dict(context_offerings.get(class_key) or {})
+            if selected_subject_legacy_id:
+                offerings = {
+                    subject_id: subject
+                    for subject_id, subject in offerings.items()
+                    if subject_id == selected_subject_legacy_id
+                }
+            applicable_by_student[student.id] = offerings
+
+        # A subject filter represents that exam subject only. Behavior is part
+        # of the whole-class PDF total, but must not change a subject-specific
+        # percentage or grade when the admin selects one subject.
+        behavior = {} if selected_subject_legacy_id else behavior_totals(context_exam)
+        rows = []
+        subject_stats = {}
+        result_percentages = []
+        for student in students:
+            placement = placement_cache.get((student.id, exam.academic_year_id)) or {}
+            offerings = applicable_by_student.get(student.id, {})
+            ordinary_score = 0.0
+            ordinary_maximum = 0.0
+            for subject_id, subject in offerings.items():
+                maximum = subject_maximum(subject, context_exam, placement)
+                if maximum <= 0:
+                    continue
+                ordinary_maximum += float(maximum)
+                result = context_result_by_slot.get((student.id, subject_id))
+                score = float(result.score or 0) if result else 0.0
+                ordinary_score += score
+                stat = subject_stats.setdefault(
+                    subject_id,
+                    {
+                        "subject": subject,
+                        "score": 0.0,
+                        "maximum": 0.0,
+                        "eligible": 0,
+                        "entered": 0,
+                        "passed": 0,
+                    },
+                )
+                stat["score"] += score
+                stat["maximum"] += float(maximum)
+                stat["eligible"] += 1
+                if result:
+                    stat["entered"] += 1
+                    result_pct = round(score / float(maximum) * 100, 2)
+                    result_percentages.append(result_pct)
+                    tier_config = report_tier_config(
+                        context_exam,
+                        placement.get("academic_level_id"),
+                    )
+                    if not performance_tier_for(result_pct, tier_config["weak"], tier_config["fail"])["is_fail"]:
+                        stat["passed"] += 1
+            behavior_total = behavior.get(student.id) or {"score": 0.0, "maximum": 0.0}
+            total_score = ordinary_score + behavior_total["score"]
+            total_maximum = ordinary_maximum + behavior_total["maximum"]
+            percentage = round(total_score / total_maximum * 100, 2) if total_maximum > 0 else 0.0
+            tier_config = report_tier_config(
+                context_exam,
+                placement.get("academic_level_id"),
+            )
+            tier = performance_tier_for(percentage, tier_config["weak"], tier_config["fail"])
+            rows.append({
+                "student": student,
+                "placement": placement,
+                "score": total_score,
+                "maximum": total_maximum,
+                "percentage": percentage,
+                "grade": cached_grade_for(percentage, context_exam),
+                "is_fail": bool(tier.get("is_fail")),
+            })
+
+        expected = sum(len(subjects) for subjects in applicable_by_student.values())
+        actual = sum(stat["entered"] for stat in subject_stats.values())
+        return rows, subject_stats, expected, actual, result_percentages
+
+    current_rows, subject_stats, expected_results, actual_results, percentages = calculate_exam(exam, results)
+    grade_counts = defaultdict(int)
+    grade_colors = {}
+    for row in current_rows:
+        if row["maximum"] <= 0:
+            continue
+        grade = row["grade"].get("grade", "-")
+        grade_counts[grade] += 1
+        grade_colors.setdefault(grade, row["grade"].get("badge_color", "#94a3b8"))
+    configured_grade_order = []
+    for bucket in ("exam", "global", "fallback"):
+        for item in grade_cache.get(bucket, []):
+            label = str((item.get("payload") or {}).get("grade") or "").strip()
+            if label and label not in configured_grade_order:
+                configured_grade_order.append(label)
+    grade_labels = [label for label in configured_grade_order if label in grade_counts]
+    grade_labels.extend(sorted(label for label in grade_counts if label not in grade_labels))
+    grade_values = [grade_counts[label] for label in grade_labels]
+    grade_color_list = [grade_colors.get(label, "#94a3b8") for label in grade_labels]
+
+    subject_items = sorted(
+        subject_stats.values(),
+        key=lambda item: (
+            getattr(item["subject"], "sort_order", 0),
+            str(getattr(item["subject"], "name", "") or "").casefold(),
+            getattr(item["subject"], "id", 0),
+        ),
+    )
+    subject_labels = [subject_display_name(item["subject"]) for item in subject_items]
+    subject_values = [
+        round(item["score"] / item["maximum"] * 100, 2) if item["maximum"] else 0
+        for item in subject_items
     ]
-    
-    # Pass/fail ratio (entry-based)
-    pass_count = sum(1 for pct in percentages if cached_grade_for(pct).get("is_pass"))
-    fail_count = len(percentages) - pass_count
-    
-    # Completion Rate calculation
-    actual_results = len(results)
-    completion_rate_pct = round((actual_results / expected_results * 100), 1) if expected_results > 0 else 0.0
+    subject_pass_count = sum(item["passed"] for item in subject_items)
+    subject_entered_count = sum(item["entered"] for item in subject_items)
+    subject_total_count = sum(item["eligible"] for item in subject_items)
 
-    # Student overall averages for top/bottom performers and student-based pass/fail
-    student_averages = {}
-    for result in results:
-        student_id = result.student_id
-        max_score = result_max_score(result, exam)
-        pct = round(float(result.score) / float(max_score) * 100, 2) if max_score > 0 else 0
-        if student_id not in student_averages:
-            student_averages[student_id] = []
-        student_averages[student_id].append(pct)
-    
-    student_avg_list = [(sid, round(sum(pcts) / len(pcts), 2)) for sid, pcts in student_averages.items()]
-    student_avg_list.sort(key=lambda x: x[1], reverse=True)
+    total_score = sum(row["score"] for row in current_rows)
+    total_maximum = sum(row["maximum"] for row in current_rows)
+    overall_average = round(total_score / total_maximum * 100, 2) if total_maximum else 0
+    student_rows = [row for row in current_rows if row["maximum"] > 0]
+    student_pass_count = sum(1 for row in student_rows if not row["is_fail"])
+    student_fail_count = max(len(student_rows) - student_pass_count, 0)
+    student_pass_pct = round(student_pass_count / len(student_rows) * 100, 1) if student_rows else 0.0
+    student_fail_pct = round(student_fail_count / len(student_rows) * 100, 1) if student_rows else 0.0
+    ordered_rows = sorted(student_rows, key=lambda row: (-row["percentage"], row["student"].full_name or ""))
 
-    # Student-based pass/fail ratio (overall average per student)
-    student_pass_count = sum(1 for sid, avg in student_avg_list if cached_grade_for(avg).get("is_pass"))
-    student_fail_count = total_students_count - student_pass_count
-    student_pass_pct = round((student_pass_count / total_students_count * 100), 1) if total_students_count > 0 else 0.0
-    student_fail_pct = round((student_fail_count / total_students_count * 100), 1) if total_students_count > 0 else 0.0
+    def performer_payload(row):
+        placement = row["placement"] or {}
+        student = row["student"]
+        return {
+            "name": student.full_name,
+            "mother_name": student.mother_name,
+            "code": student.student_code,
+            "average": row["percentage"],
+            "grade": row["grade"].get("grade", "-"),
+            "class_name": placement.get("class_name") or (student.academic_class.name if student.academic_class else None),
+            "section_name": placement.get("section_name") or (student.academic_section.name if student.academic_section else None),
+        }
 
-    top_performers = []
-    bottom_performers = []
-    
-    for student_id, avg in student_avg_list[:top_limit]:
-        student = students_by_id.get(student_id)
-        if student:
-            placement = placements_by_student.get((student.id, exam.academic_year_id)) or {}
-            top_performers.append({
-                "name": student.full_name,
-                "mother_name": student.mother_name,
-                "code": student.student_code,
-                "average": avg,
-                "grade": cached_grade_for(avg)["grade"],
-                "class_name": placement.get("class_name") or (student.academic_class.name if student.academic_class else None),
-                "section_name": placement.get("section_name") or (student.academic_section.name if student.academic_section else None),
-            })
-    
-    for student_id, avg in student_avg_list[-bottom_limit:]:
-        student = students_by_id.get(student_id)
-        if student:
-            placement = placements_by_student.get((student.id, exam.academic_year_id)) or {}
-            bottom_performers.append({
-                "name": student.full_name,
-                "mother_name": student.mother_name,
-                "code": student.student_code,
-                "average": avg,
-                "grade": cached_grade_for(avg)["grade"],
-                "class_name": placement.get("class_name") or (student.academic_class.name if student.academic_class else None),
-                "section_name": placement.get("section_name") or (student.academic_section.name if student.academic_section else None),
-            })
-    
+    top_performers = [performer_payload(row) for row in ordered_rows[:top_limit]]
+    bottom_performers = [performer_payload(row) for row in sorted(student_rows, key=lambda row: (row["percentage"], row["student"].full_name or ""))[:bottom_limit]]
+
+    grade_drill_rows = []
+    for row in student_rows:
+        student = row["student"]
+        placement = row["placement"] or {}
+        grade_info = row["grade"]
+        grade_drill_rows.append({
+            "student_id": student.student_code or str(student.id),
+            "full_name": student.full_name or "",
+            "mother_name": student.mother_name or "",
+            "class_name": placement.get("class_name") or (
+                student.academic_class.name if student.academic_class else ""
+            ),
+            "academic_year": exam.academic_year.name if exam.academic_year else "",
+            "exam_type": exam.name,
+            "total": round(row["score"], 2),
+            "percentage": row["percentage"],
+            "grade": grade_info.get("grade", "-"),
+            "grade_point": grade_info.get("grade_point", 0.0),
+        })
+
+    # Compare only this page's exact student population.  The old query used
+    # every result in the year, which mixed Gelin Hore and Gelin Dambe.
+    year_exams = (
+        Exam.query.filter_by(academic_year_id=exam.academic_year_id, is_active=True)
+        .order_by(Exam.sort_order.asc(), Exam.created_at.asc(), Exam.id.asc())
+        .all()
+    )
+    student_ids = set(students_by_id)
+    trend_results = (
+        Result.query.options(selectinload(Result.subject))
+        .filter(
+            Result.exam_id.in_([item.id for item in year_exams] or [-1]),
+            Result.student_id.in_(student_ids or {-1}),
+            Result.is_published.is_(True),
+        )
+        .all()
+        if student_ids and year_exams else []
+    )
+    trend_by_exam = defaultdict(list)
+    for result in trend_results:
+        trend_by_exam[result.exam_id].append(result)
+    trend_labels = []
+    trend_scores = []
+    for trend_exam in year_exams:
+        trend_rows, _stats, _expected, trend_actual, _pcts = calculate_exam(
+            trend_exam,
+            trend_by_exam.get(trend_exam.id, []),
+        )
+        trend_total_score = sum(row["score"] for row in trend_rows)
+        trend_total_max = sum(row["maximum"] for row in trend_rows)
+        if trend_actual or trend_exam.id == exam.id:
+            trend_labels.append(trend_exam.name)
+            trend_scores.append(round(trend_total_score / trend_total_max * 100, 2) if trend_total_max else 0)
+
     return {
         "grade_distribution": {
             "labels": grade_labels,
             "counts": grade_values,
             "colors": grade_color_list,
-            "total": sum(grade_values) if grade_values else 0,
+            "total": sum(grade_values),
         },
-        "subject_performance": {
-            "labels": subject_labels,
-            "scores": subject_values,
-        },
-        "exam_trend": {
-            "labels": exam_trend_labels,
-            "scores": exam_trend_values,
-        },
+        "subject_performance": {"labels": subject_labels, "scores": subject_values},
+        "exam_trend": {"labels": trend_labels, "scores": trend_scores},
         "pass_fail_ratio": {
-            "pass": pass_count,
-            "fail": fail_count,
-            "total": len(percentages),
+            "pass": subject_pass_count,
+            # Match the class PDF: a subject slot is counted against the
+            # enrolled roster even when its result is missing. Missing marks
+            # therefore remain visible as an unsuccessful subject slot.
+            "fail": max(subject_total_count - subject_pass_count, 0),
+            "total": subject_total_count,
+            "entered": subject_entered_count,
         },
         "completion_rate": {
-            "percentage": completion_rate_pct,
+            "percentage": round(actual_results / expected_results * 100, 1) if expected_results else 0.0,
             "actual": actual_results,
             "expected": expected_results,
         },
         "student_pass_fail": {
             "pass_count": student_pass_count,
             "fail_count": student_fail_count,
-            "total_students": total_students_count,
+            "total_students": len(student_rows),
             "pass_pct": student_pass_pct,
             "fail_pct": student_fail_pct,
         },
@@ -4873,8 +5036,9 @@ def build_analytics_data(results, students, exam, top_limit=5, bottom_limit=5, s
         "top_performers": top_performers,
         "bottom_performers": bottom_performers,
         "total_students": total_students_count,
-        "highest_score": highest_score,
-        "lowest_score": lowest_score,
+        "highest_score": round(max((row["percentage"] for row in student_rows), default=0), 2),
+        "lowest_score": round(min((row["percentage"] for row in student_rows), default=0), 2),
+        "grade_drill_rows": grade_drill_rows,
     }
 
 

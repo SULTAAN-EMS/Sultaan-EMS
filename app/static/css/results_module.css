@@ -1658,6 +1658,8 @@
     display: block;
     width: 220px;
     height: 220px;
+    cursor: pointer;
+    filter: drop-shadow(0 10px 16px rgba(15, 23, 42, 0.10));
 }
 
 .rh-doughnut-center {
@@ -1696,14 +1698,33 @@
     align-items: center;
     gap: 8px;
     padding: 6px 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
     border-radius: 8px;
-    transition: background 0.2s ease;
+    transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
     cursor: pointer;
     min-width: 0;
+    animation: gradeLegendIn 0.45s ease both;
+    animation-delay: calc(var(--grade-index, 0) * 55ms);
 }
 
 .rh-legend-item:hover {
-    background: var(--paper-line);
+    background: color-mix(in srgb, var(--grade-color) 10%, white);
+    border-color: color-mix(in srgb, var(--grade-color) 36%, white);
+    box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
+    transform: translateY(-2px);
+}
+
+.rh-legend-item:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--grade-color) 35%, white);
+    outline-offset: 2px;
+}
+
+.rh-legend-item:active {
+    transform: translateY(0) scale(0.98);
 }
 
 .rh-legend-color {
@@ -1711,6 +1732,7 @@
     height: 12px;
     border-radius: 50%;
     flex-shrink: 0;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--grade-color) 14%, white);
 }
 
 .rh-legend-info {
@@ -1734,6 +1756,26 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+.rh-legend-action {
+    margin-left: auto;
+    color: var(--grade-color);
+    font-size: 0.68rem;
+    opacity: 0;
+    transform: translateX(-3px);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.rh-legend-item:hover .rh-legend-action,
+.rh-legend-item:focus-visible .rh-legend-action {
+    opacity: 1;
+    transform: translateX(0);
+}
+
+@keyframes gradeLegendIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 
 .rh-subject-scroll {

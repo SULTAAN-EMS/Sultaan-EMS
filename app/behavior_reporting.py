@@ -295,11 +295,11 @@ def get_behavior_scores_for_students(students, exam, academic_year_level_id):
                 },
             )
             student_events = {
-                session.id: events_by_enrollment[enrollment.id].get(session.id, [])
+                session.id: events_by_enrollment.get(enrollment.id, {}).get(session.id, [])
                 for session in configuration.sessions
             }
             student_attendance = {
-                session.id: attendance_by_enrollment[enrollment.id].get(session.id, [])
+                session.id: attendance_by_enrollment.get(enrollment.id, {}).get(session.id, [])
                 for session in configuration.sessions
             }
             try:
