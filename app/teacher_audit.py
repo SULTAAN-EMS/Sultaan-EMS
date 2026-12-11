@@ -312,7 +312,7 @@ def query_teacher_audit_events(filters, school_id, limit=250):
     # Eager-load the relationship so a busy audit page does not issue one query
     # per event while Jinja builds the response.
     query = TeacherAuditEvent.query.options(
-        joinedload(TeacherAuditEvent.teacher),
+        joinedload(TeacherAuditEvent.teacher).joinedload(Teacher.user),
     ).order_by(TeacherAuditEvent.created_at.desc())
     if school_id:
         query = query.filter(TeacherAuditEvent.school_id == school_id)
@@ -469,7 +469,13 @@ def run_full_teacher_audit(filters, school_id, actor_id):
             ))
 
     duplicate_groups = defaultdict(list)
-    all_assignments = TeacherResultAssignment.query.filter(
+    all_assignments = TeacherResultAssignment.query.options(
+        joinedload(TeacherResultAssignment.teacher),
+        joinedload(TeacherResultAssignment.academic_year),
+        joinedload(TeacherResultAssignment.exam),
+        joinedload(TeacherResultAssignment.school_class),
+        joinedload(TeacherResultAssignment.subject),
+    ).filter(
         TeacherResultAssignment.school_id == school_id if school_id else True
     ).all()
     for assignment in all_assignments:

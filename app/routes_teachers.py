@@ -2745,7 +2745,7 @@ def _teacher_audit_scope_assignments(school_id):
     the selectors.
     """
     query = TeacherResultAssignment.query.options(
-        joinedload(TeacherResultAssignment.teacher),
+        joinedload(TeacherResultAssignment.teacher).joinedload(Teacher.user),
         joinedload(TeacherResultAssignment.academic_year),
         joinedload(TeacherResultAssignment.exam),
         joinedload(TeacherResultAssignment.school_class).joinedload(AcademicClass.academic_level),
@@ -3025,7 +3025,7 @@ def teacher_audit():
     if run:
         findings = (
             TeacherAuditFinding.query
-            .options(joinedload(TeacherAuditFinding.teacher))
+            .options(joinedload(TeacherAuditFinding.teacher).joinedload(Teacher.user))
             .filter(TeacherAuditFinding.audit_run_id == run.id)
             .order_by(
                 case((TeacherAuditFinding.status == "open", 0), else_=1),
@@ -3058,9 +3058,12 @@ def teacher_audit():
     teacher_photo_map = {}
     for source in [teachers, [event.teacher for event in events], [finding.teacher for finding in findings]]:
         for teacher in source:
-            if not teacher or not teacher.photo_path:
+            if not teacher:
                 continue
-            photo_url = stored_asset_url(teacher.photo_path)
+            photo_path = teacher.photo_path or (teacher.user.photo_path if teacher.user else None)
+            if not photo_path:
+                continue
+            photo_url = stored_asset_url(photo_path)
             teacher_photo_map[str(teacher.id)] = photo_url
             if teacher.teacher_code:
                 teacher_photo_map[f"code:{teacher.teacher_code}"] = photo_url
