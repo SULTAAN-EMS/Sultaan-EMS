@@ -1916,6 +1916,7 @@ def fallanqeyn_data(teacher, filters, analytics_mode="official"):
     # from an unbounded collection of exams.
     previous_exam = None
     previous_averages = {}
+    previous_points = defaultdict(Decimal)
     current_exam = selected_exam
     if current_exam and current_exam.created_at is not None:
         # Only compare against exams represented by the same teacher scope.
@@ -1949,6 +1950,11 @@ def fallanqeyn_data(teacher, filters, analytics_mode="official"):
         if previous_exam:
             previous_results = result_by_exam.get(previous_exam.id, [])
             previous_averages = student_overall_averages(previous_results)
+            for result in previous_results:
+                try:
+                    previous_points[result.student_id] += Decimal(str(result.score or 0))
+                except (TypeError, ValueError):
+                    continue
 
     current_scores_by_student = {
         student.id: [_pct(result) for result in result_by_student.get(student.id, [])]
@@ -2000,6 +2006,7 @@ def fallanqeyn_data(teacher, filters, analytics_mode="official"):
         )
         reasons = []
         weight = 0
+        priority_breakdown = []
         low_scores = [
             _pct(result)
             for result in student_results
@@ -2008,20 +2015,27 @@ def fallanqeyn_data(teacher, filters, analytics_mode="official"):
         if low_scores:
             reasons.append({"code": "low_score", "v": {"pct": round(min(low_scores), 1)}})
             weight += 2
+            priority_breakdown.append({"code": "low_score", "points": 2})
         if missing_subjects:
             reasons.append({"code": "missing", "v": {"subjects": missing_subjects}})
             weight += 1
+            priority_breakdown.append({"code": "missing", "points": 1})
         if absent_subjects:
             reasons.append({"code": "absent", "v": {"subjects": absent_subjects}})
             weight += 1
-        if average is not None and not is_pass_percentage(average):
-            reasons.append({"code": "low_avg", "v": {"avg": average}})
-            weight += 2
+            priority_breakdown.append({"code": "absent", "points": 1})
         previous_average = previous_averages.get(student.id)
+        previous_total_points = previous_points.get(student.id)
         delta = round(average - previous_average, 2) if average is not None and previous_average is not None else None
+        delta_points = (
+            round(float(student_total_score - previous_total_points), 2)
+            if average is not None and previous_total_points is not None
+            else None
+        )
         if delta is not None and delta <= -decline_threshold:
-            reasons.append({"code": "declined", "v": {"pts": abs(delta)}})
+            reasons.append({"code": "declined", "v": {"pts": abs(delta_points or 0)}})
             weight += 2
+            priority_breakdown.append({"code": "declined", "points": 2})
         priority = "high" if weight >= 4 else "medium" if weight >= 2 else "low"
         students_payload.append(
             {
@@ -2033,8 +2047,13 @@ def fallanqeyn_data(teacher, filters, analytics_mode="official"):
                 "avg": average,
                 "complete": bool(assessable_subject_ids)
                 and not (assessable_subject_ids - subject_ids),
+                # ``delta`` remains the normalized percentage movement used
+                # for fair classification when maximum scores differ.
                 "delta": delta,
+                "delta_points": delta_points,
                 "priority": priority,
+                "priority_points": weight,
+                "priority_breakdown": priority_breakdown,
                 "badges": [],
                 "reasons": reasons,
                 "results": [detail(result) for result in student_results],
@@ -2389,9 +2408,9 @@ def fallanqeyn_data(teacher, filters, analytics_mode="official"):
     if support:
         insights.append({"code": "support_students", "tone": "warn", "importance": "high" if any(row["priority"] == "high" for row in support) else "medium", "v": {"n": len(support), "high": sum(row["priority"] == "high" for row in support)}})
     if improving:
-        insights.append({"code": "improving", "tone": "good", "importance": "medium", "v": {"n": len(improving), "pts": improving[0]["delta"]}})
+        insights.append({"code": "improving", "tone": "good", "importance": "medium", "v": {"n": len(improving), "pts": improving[0]["delta_points"]}})
     if declining:
-        insights.append({"code": "declining", "tone": "bad", "importance": "high", "v": {"n": len(declining), "pts": abs(declining[0]["delta"])}})
+        insights.append({"code": "declining", "tone": "bad", "importance": "high", "v": {"n": len(declining), "pts": abs(declining[0]["delta_points"])}})
     if missing:
         insights.append({"code": "missing_results", "tone": "warn", "importance": "high", "v": {"n": missing, "pct": round(missing / expected * 100, 2) if expected else 0}})
     if not insights:
@@ -2473,7 +2492,23 @@ def fallanqeyn_data(teacher, filters, analytics_mode="official"):
             "pending_results": len(pending_preview_pairs) if is_preview else 0,
             "official_results": len(results) - len(pending_preview_pairs) if is_preview else len(results),
         },
-        "config": {"pass_mark": pass_mark, "prev_exam": previous_exam.name if previous_exam else "imtixaankii hore"},
+        "config": {
+            "pass_mark": pass_mark,
+            "prev_exam": previous_exam.name if previous_exam else "imtixaankii hore",
+            "priority_rules": {
+                "bands": {
+                    "low": {"label": "Hoose", "min": 0, "max": 1},
+                    "medium": {"label": "Dhexe", "min": 2, "max": 3},
+                    "high": {"label": "Sare", "min": 4},
+                },
+                "signals": {
+                    "low_score": 2,
+                    "declined": 2,
+                    "missing": 1,
+                    "absent": 1,
+                },
+            },
+        },
         "counts": {
             "students": len(students),
             "expected": expected,
