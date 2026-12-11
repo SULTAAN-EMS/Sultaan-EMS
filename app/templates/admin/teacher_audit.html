@@ -54,10 +54,13 @@
   .ta-root>.ta-wrap>.ta-card.ta-fold[data-fold="performance"]{border-top-color:#0ea5e9}
   .ta-root>.ta-wrap>.ta-card.ta-fold[data-fold="activity"]{border-top-color:#0d9488}
   .ta-section-head{position:sticky;top:0;z-index:20;margin:-28px -28px 14px;padding:18px 28px 12px;background:var(--ta-card);border-bottom:0;box-shadow:0 4px 10px rgba(11,27,58,.04)}
-  .ta-fold .ta-chead{position:sticky;top:0;z-index:20;background:var(--ta-card);box-shadow:0 4px 10px rgba(11,27,58,.04)}
+  /* The button sits inside a short h2 wrapper; the wrapper must be sticky so
+     the header can remain visible across the whole expanded card. */
+  .ta-fold>h2{position:sticky;top:0;z-index:20;margin:0;background:var(--ta-card);box-shadow:0 4px 10px rgba(11,27,58,.04)}
+  .ta-fold .ta-chead{position:relative;top:auto;z-index:1;background:transparent;box-shadow:none}
   .ta-fold .ta-chead:after,.ta-section-head:after{content:"";position:absolute;right:0;bottom:-1px;left:0;height:1px;background:var(--ta-line);pointer-events:none}
   @media(max-width:760px){.ta-section-head{margin:-20px -20px 14px;padding:14px 20px 10px}}
-  @media print{.ta-section-head,.ta-fold .ta-chead{position:static;box-shadow:none}}
+  @media print{.ta-section-head,.ta-fold>h2{position:static;box-shadow:none}}
 </style>
 
 <div id="teacher-audit-reference" class="ta-root" data-theme="light">
