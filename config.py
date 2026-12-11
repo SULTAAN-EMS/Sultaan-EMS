@@ -119,6 +119,8 @@ def _get_database_uri():
 
 class Config:
     SECRET_KEY = os.getenv("SECRET_KEY", "dev-change-me")
+    OWNER_CONSOLE_HOST = os.getenv("OWNER_CONSOLE_HOST", "mulkiilaha.sultaan-ems.com").strip().lower().rstrip(".")
+    OWNER_SESSION_TIMEOUT_MINUTES = int(os.getenv("OWNER_SESSION_TIMEOUT_MINUTES", "15"))
 
     # Database schema/bootstrap work is explicit in deployed environments.
     # Local development keeps the existing convenience behavior.

@@ -3025,6 +3025,7 @@ def teacher_audit():
     if run:
         findings = (
             TeacherAuditFinding.query
+            .options(joinedload(TeacherAuditFinding.teacher))
             .filter(TeacherAuditFinding.audit_run_id == run.id)
             .order_by(
                 case((TeacherAuditFinding.status == "open", 0), else_=1),
@@ -3054,6 +3055,17 @@ def teacher_audit():
     )
     classes = _teacher_audit_unique_rows(assignments, "class_id", lambda item: item.school_class, filters)
     subjects = _teacher_audit_unique_rows(assignments, "subject_id", lambda item: item.subject, filters)
+    teacher_photo_map = {}
+    for source in [teachers, [event.teacher for event in events], [finding.teacher for finding in findings]]:
+        for teacher in source:
+            if not teacher or not teacher.photo_path:
+                continue
+            photo_url = stored_asset_url(teacher.photo_path)
+            teacher_photo_map[str(teacher.id)] = photo_url
+            if teacher.teacher_code:
+                teacher_photo_map[f"code:{teacher.teacher_code}"] = photo_url
+            if teacher.full_name:
+                teacher_photo_map[f"name:{teacher.full_name.strip().casefold()}"] = photo_url
     runs = TeacherAuditRun.query.order_by(TeacherAuditRun.created_at.desc()).limit(20).all()
     if school_id:
         runs = [row for row in runs if row.school_id in {None, school_id}]
@@ -3075,6 +3087,7 @@ def teacher_audit():
         levels=levels,
         classes=classes,
         subjects=subjects,
+        teacher_photo_map=teacher_photo_map,
         active_assignment_count=len(assignments),
         audit_time_label=_teacher_audit_time_label,
         print_mode=request.args.get("print") == "1",

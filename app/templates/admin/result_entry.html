@@ -9,7 +9,7 @@
   .admin-page-hero-layout .admin-main{padding-top:0!important;gap:0!important;}
   .admin-page-hero-layout .results-hub{margin:-22px!important;}
 </style>
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="{{ url_for('static', filename='vendor/sweetalert2/sweetalert2.all.min.js', v='11') }}"></script>
 
 <div class="results-hub">
   {% include "admin/_results_hub_header.html" %}

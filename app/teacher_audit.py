@@ -229,10 +229,10 @@ def teacher_audit_event(
     return event
 
 
-def record_teacher_gps(teacher, status, latitude=None, longitude=None, accuracy_m=None, details=""):
+def record_teacher_gps(teacher, status, latitude=None, longitude=None, accuracy_m=None, details="", source="browser"):
     """Persist one browser GPS permission/capture result for this session."""
     normalized_status = str(status or "unavailable").strip().lower()
-    if normalized_status not in {"granted", "denied", "unavailable", "unsupported", "error"}:
+    if normalized_status not in {"granted", "denied", "unavailable", "unsupported", "timeout", "invalid", "error"}:
         normalized_status = "error"
     gps = {
         "status": normalized_status,
@@ -240,10 +240,10 @@ def record_teacher_gps(teacher, status, latitude=None, longitude=None, accuracy_
         "longitude": _gps_number(longitude, -180, 180) if normalized_status == "granted" else None,
         "accuracy_m": _gps_number(accuracy_m, 0, 1000000) if normalized_status == "granted" else None,
         "captured_at": datetime.utcnow() if normalized_status == "granted" else None,
-        "source": "browser",
+        "source": str(source or "browser")[:24],
     }
     if normalized_status == "granted" and (gps["latitude"] is None or gps["longitude"] is None):
-        normalized_status = "error"
+        normalized_status = "invalid"
         gps["status"] = normalized_status
     return teacher_audit_event(
         teacher=teacher,
@@ -343,12 +343,13 @@ def query_teacher_audit_events(filters, school_id, limit=250):
 
 
 def teacher_performance_from_events(events):
-    grouped = defaultdict(lambda: {"teacher": "Unknown", "code": "", "events": 0, "logins": 0, "actions": 0, "last_seen": None})
+    grouped = defaultdict(lambda: {"teacher": "Unknown", "code": "", "photo_path": "", "events": 0, "logins": 0, "actions": 0, "last_seen": None})
     for event in events:
         key = event.teacher_id or f"unknown:{event.id}"
         row = grouped[key]
         row["teacher"] = event.teacher.full_name if event.teacher else (event.details or "Unknown")[:80]
         row["code"] = event.teacher.teacher_code if event.teacher else ""
+        row["photo_path"] = event.teacher.photo_path if event.teacher else ""
         row["events"] += 1
         if event.event_type == "login":
             row["logins"] += 1

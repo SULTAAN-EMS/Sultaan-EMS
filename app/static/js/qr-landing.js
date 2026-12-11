@@ -51,7 +51,7 @@ var THEMES=[
         e.className='ph';
         var image=e.querySelector('.im');
         if(studentPhotoUrl&&image){
-          image.loading='lazy';image.decoding='async';image.referrerPolicy='no-referrer';
+          image.loading='lazy';image.decoding='async';image.referrerPolicy='no-referrer';image.draggable=false;image.setAttribute('data-protected-student-photo','');
           image.onerror=function(){this.removeAttribute('src')};
           image.src=studentPhotoUrl;
         }

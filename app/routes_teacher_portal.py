@@ -7,7 +7,7 @@ from decimal import Decimal, InvalidOperation
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
-from flask import Blueprint, abort, flash, g, jsonify, make_response, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, current_app, flash, g, jsonify, make_response, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_user, logout_user
 from openpyxl import Workbook
 from reportlab.lib import colors
@@ -74,7 +74,7 @@ from .teacher_services import (
     teacher_activity_summary,
     validate_teacher_password,
 )
-from .teacher_audit import record_failed_teacher_login, record_teacher_gps, record_teacher_page_exit
+from .teacher_audit import record_failed_teacher_login, record_teacher_gps, record_teacher_page_exit, teacher_audit_event
 from .services import get_settings, load_grade_scale_cache, resolve_subject_max_score
 from .routes_advanced_results import students_for_scope_query, _year_scope_ids_from_legacy
 from .exam_attendance_guard import attendance_score_block_message, exam_attendance_for_students
@@ -590,15 +590,22 @@ def audit_location():
     teacher = get_current_teacher()
     payload = request.get_json(silent=True) or request.form
     status = str(payload.get("status") or "unavailable").strip().lower()
-    record_teacher_gps(
-        teacher,
-        status,
-        payload.get("latitude"),
-        payload.get("longitude"),
-        payload.get("accuracy_m"),
-        str(payload.get("details") or "")[:400],
-    )
-    return jsonify({"ok": True, "status": status}), 200
+    try:
+        event = record_teacher_gps(
+            teacher,
+            status,
+            payload.get("latitude"),
+            payload.get("longitude"),
+            payload.get("accuracy_m"),
+            str(payload.get("details") or "")[:400],
+            str(payload.get("source") or "browser")[:24],
+        )
+        return jsonify({"ok": True, "status": event.gps_status or status}), 200
+    except Exception:
+        # GPS is optional audit evidence; a storage problem must never break the portal.
+        db.session.rollback()
+        current_app.logger.warning("Teacher GPS audit capture was skipped", exc_info=True)
+        return jsonify({"ok": False, "status": status, "recorded": False}), 202
 
 
 @teacher_portal_bp.route("/session-expired", methods=["GET"])
@@ -791,6 +798,13 @@ def _teacher_visible_announcements(teacher):
             shown_at=now,
         )
         db.session.add(delivery)
+        teacher_audit_event(
+            teacher=teacher,
+            event_type="notification_shown",
+            action="Notification shown",
+            status="shown",
+            details=f"Ogeysiis: {str(item.title or '')[:240]}",
+        )
         deliveries_created = True
         visible.append({
             "id": item.id,
@@ -874,6 +888,17 @@ def _record_teacher_notification_read(announcement_id, *, dismissed=False):
     record.interaction_revision = int(announcement.revision or 1)
     if dismissed:
         record.dismissed_at = record.dismissed_at or now
+    teacher_audit_event(
+        teacher=teacher,
+        event_type="notification_dismissed" if dismissed else "notification_read",
+        action="Notification dismissed" if dismissed else "Notification read",
+        status="completed",
+        duration_ms=(duration * 1000 if duration is not None else None),
+        details=(
+            f"Ogeysiis: {str(announcement.title or '')[:220]}"
+            + (f"; duration_seconds={duration}" if duration is not None else "")
+        ),
+    )
     db.session.commit()
     return jsonify({"ok": True})
 
@@ -931,6 +956,13 @@ def mark_teacher_notification_device_notified(announcement_id):
         db.session.add(record)
     record.device_notified_at = record.device_notified_at or delivery.device_notified_at
     record.interaction_revision = int(announcement.revision or 1)
+    teacher_audit_event(
+        teacher=teacher,
+        event_type="notification_device",
+        action="Device notification sent",
+        status="completed",
+        details=f"Ogeysiis: {str(announcement.title or '')[:240]}",
+    )
     db.session.commit()
     return jsonify({"ok": True})
 

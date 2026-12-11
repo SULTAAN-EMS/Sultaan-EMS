@@ -110,7 +110,17 @@ def translate(label):
 
 def active_translations():
     lang = session.get("language", "en")
-    return TRANSLATIONS.get(lang, TRANSLATIONS["en"])
+    translations = TRANSLATIONS.get(lang, TRANSLATIONS["en"])
+    # English labels are already rendered by the server. Sending their
+    # identity mapping caused the shared browser script to walk every text
+    # node on data-heavy pages despite having nothing to translate.
+    if lang == "en":
+        return {}
+    return {
+        source: translated
+        for source, translated in translations.items()
+        if translated != source
+    }
 
 
 def language_redirect(lang):

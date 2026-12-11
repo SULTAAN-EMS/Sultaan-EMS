@@ -157,18 +157,27 @@ def log_teacher_activity(teacher, action, details=""):
 
     normalized_action = str(action or "Activity")
     action_key = normalized_action.casefold()
+    audit_action = normalized_action
     if action_key == "login":
         event_type = "login"
     elif action_key == "logout":
         event_type = "logout"
     elif action_key in {"analysis", "page view"}:
         event_type = "page_view"
+        viewed_page = str(details or "").strip()
+        audit_action = viewed_page if viewed_page.casefold().startswith("viewed ") else "Page viewed"
+    elif action_key in {"download", "report generated"}:
+        event_type = "export"
+    elif action_key == "settings":
+        event_type = "settings_change"
+    elif action_key in {"password changed by teacher", "password reset requested"}:
+        event_type = "password_security"
     else:
         event_type = "action"
     teacher_audit_event(
         teacher=teacher,
         event_type=event_type,
-        action=normalized_action,
+        action=audit_action,
         details=details,
         status="completed",
     )

@@ -4,8 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ verification_filename[:-4] if verification_filename is defined else 'Liiska Hubinta Xogta Ardayda' }}</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <style>
     :root {
       --forest: #047857; --forest-deep: #064e3b; --forest-dark: #065f46;
@@ -299,8 +297,8 @@
         if (!downloadButton || downloadButton.disabled || !source) return;
         downloadButton.disabled = true;
         try {
-          await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', () => typeof window.html2canvas === 'function');
-          await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', () => Boolean(window.jspdf?.jsPDF || window.jsPDF));
+          await loadScript({{ url_for('static', filename='vendor/html2canvas/html2canvas.min.js', v='1.4.1')|tojson }}, () => typeof window.html2canvas === 'function');
+          await loadScript({{ url_for('static', filename='vendor/jspdf/jspdf.umd.min.js', v='2.5.1')|tojson }}, () => Boolean(window.jspdf?.jsPDF || window.jsPDF));
           const JsPDF = window.jspdf?.jsPDF || window.jsPDF;
           if (!JsPDF) throw new Error('jsPDF is not available');
           if (document.fonts?.ready) await document.fonts.ready;

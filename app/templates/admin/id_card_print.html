@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>Student ID Cards</title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/all.min.css', v='6.5.2') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/center-notify.css', v='id-card-center-20261117-1') }}">
   <style>
     @page { size: A4 portrait; margin: {{ settings.id_card_print_margin or 8 }}mm; }

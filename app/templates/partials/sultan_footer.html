@@ -151,7 +151,7 @@
     <div class="footer-logo-ring"></div>
     <div class="footer-logo-inner">
       {% if footer_logo_source %}
-      <img id="footerLogo" src="{{ asset_url(footer_logo_source) }}" alt="Logo">
+       <img id="footerLogo" src="{{ asset_url(footer_logo_source) }}" alt="Logo"{% if footer_logo_override_protected|default(false) %} data-protected-student-photo draggable="false"{% endif %}>
       {% else %}
       <span id="footerFallback"><i class="fa-solid fa-shield-halved"></i></span>
       <img id="footerLogo" src="" alt="Logo" style="display: none;">

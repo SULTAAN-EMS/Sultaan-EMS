@@ -1,0 +1,61 @@
+{% extends "admin/base.html" %}
+{% set school_management_endpoint = 'owner.schools' if owner_mode else 'admin.schools' %}
+{% block title %}Dejinta {{ school.name }} · SULTAAN EMS{% endblock %}
+{% block page_title %}Dejinta Dugsiga{% endblock %}
+{% block extra_head %}
+{{ super() }}
+<style>
+  .school-settings-page { max-width:1100px; margin:0 auto; display:grid; gap:18px; color:#14213d; }
+  .school-settings-hero { display:flex; justify-content:space-between; align-items:center; gap:18px; padding:22px 24px; border:1px solid #d6e5f1; border-top:4px solid #168f89; border-radius:16px; background:linear-gradient(120deg,#f2fbfa,#f8f4ff); }
+  .school-settings-kicker { color:#168f89; font-size:.68rem; font-weight:900; letter-spacing:.1em; text-transform:uppercase; }
+  .school-settings-hero h2 { margin:5px 0; font-size:1.35rem; }
+  .school-settings-hero p { margin:0; color:#6c7e91; font-size:.78rem; }
+  .school-settings-icon { display:grid; place-items:center; width:58px; height:58px; border-radius:15px; color:#168f89; background:#fff; box-shadow:0 8px 20px rgba(22,143,137,.12); font-size:1.35rem; }
+  .school-settings-card { padding:20px; border:1px solid #dce7ef; border-radius:15px; background:#fff; box-shadow:0 8px 22px rgba(31,60,96,.05); }
+  .school-settings-card h3 { display:flex; gap:8px; align-items:center; margin:0 0 5px; font-size:1rem; }
+  .school-settings-card h3 i { color:#2671d9; }
+  .school-settings-card > p { margin:0 0 18px; color:#74859a; font-size:.76rem; }
+  .school-settings-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+  .school-settings-field { display:grid; gap:5px; }
+  .school-settings-field.full { grid-column:1/-1; }
+  .school-settings-field label { color:#56697e; font-size:.7rem; font-weight:800; }
+  .school-settings-field input, .school-settings-field textarea { width:100%; border:1px solid #d6e2ed; border-radius:9px; padding:10px 11px; color:#14213d; background:#fbfdff; font:inherit; font-size:.8rem; }
+  .school-settings-field textarea { min-height:82px; resize:vertical; }
+  .school-settings-field input:focus, .school-settings-field textarea:focus { outline:3px solid rgba(38,113,217,.14); border-color:#2671d9; }
+  .school-settings-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:18px; }
+  .school-settings-btn { display:inline-flex; align-items:center; gap:7px; border:0; border-radius:9px; padding:10px 14px; color:#fff; background:linear-gradient(100deg,#174b9e,#2671d9); font:inherit; font-size:.78rem; font-weight:800; cursor:pointer; text-decoration:none; }
+  .school-settings-btn.secondary { color:#29415f; background:#edf3f8; }
+  .school-settings-logo { max-width:92px; max-height:62px; object-fit:contain; border:1px solid #d7e3ee; border-radius:9px; padding:5px; background:#fff; }
+  @media (max-width:650px) { .school-settings-hero { align-items:flex-start; } .school-settings-icon { display:none; } .school-settings-grid { grid-template-columns:1fr; } .school-settings-field.full { grid-column:auto; } .school-settings-actions { justify-content:stretch; flex-direction:column-reverse; } .school-settings-btn { justify-content:center; } }
+</style>
+{% endblock %}
+{% block admin_content %}
+<div class="school-settings-page">
+  <section class="school-settings-hero">
+    <div><span class="school-settings-kicker"><i class="fa-solid fa-sliders"></i> Dejinta school-ka</span><h2>{{ school.name }}</h2><p>Magaca, astaanta iyo cinwaanka public portal-ka school-kan ayaa halkan lagu kala maamulaa.</p></div>
+    <span class="school-settings-icon" aria-hidden="true"><i class="fa-solid fa-palette"></i></span>
+  </section>
+
+  <form class="school-settings-card" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <h3><i class="fa-solid fa-building-columns"></i> Aqoonsiga dugsiga</h3>
+    <p>Qaybtani waxay khusaysaa school-kan oo keliya. Settings-ka aan halkan lagu beddelin waxay ka soo laabanayaan default-ka platform-ka.</p>
+    <div class="school-settings-grid">
+      <div class="school-settings-field"><label for="school_name">Magaca dugsiga</label><input id="school_name" name="school_name" value="{{ settings.get('school_name', school.name) }}" required></div>
+      <div class="school-settings-field"><label for="code">Koodhka dugsiga</label><input id="code" name="code" value="{{ school.code }}" required maxlength="40"></div>
+      <div class="school-settings-field"><label for="school_name_so">Magaca Soomaaliga</label><input id="school_name_so" name="school_name_so" value="{{ settings.get('school_name_so', school.name) }}"></div>
+      <div class="school-settings-field"><label for="school_name_ar">Magaca Carabiga</label><input id="school_name_ar" name="school_name_ar" value="{{ settings.get('school_name_ar', '') }}" dir="rtl"></div>
+      <div class="school-settings-field"><label for="public_domain">Domain-ka public portal-ka</label><input id="public_domain" name="public_domain" value="{{ school.public_domain or '' }}" placeholder="portal.dugsi.com"></div>
+      <div class="school-settings-field"><label for="timezone">Aagga waqtiga</label><input id="timezone" name="timezone" value="{{ school.timezone }}"></div>
+      <div class="school-settings-field"><label for="school_phone">Taleefanka</label><input id="school_phone" name="school_phone" value="{{ settings.get('school_phone', '') }}"></div>
+      <div class="school-settings-field"><label for="school_email">Email-ka</label><input id="school_email" name="school_email" value="{{ settings.get('school_email', '') }}" type="email"></div>
+      <div class="school-settings-field full"><label for="school_address">Cinwaanka</label><input id="school_address" name="school_address" value="{{ settings.get('school_address', '') }}"></div>
+      <div class="school-settings-field full"><label for="school_motto">Hal-ku-dhegga</label><input id="school_motto" name="school_motto" value="{{ settings.get('school_motto', '') }}"></div>
+      <div class="school-settings-field full"><label for="school_footer">Footer-ka</label><textarea id="school_footer" name="school_footer">{{ settings.get('school_footer', '') }}</textarea></div>
+      <div class="school-settings-field"><label for="logo">Logo cusub</label><input id="logo" name="logo" type="file" accept=".jpg,.jpeg,.png,.webp"></div>
+      <div class="school-settings-field"><label>Logo hadda</label>{% if school.logo_path or settings.get('logo_path') %}<img class="school-settings-logo" src="{{ asset_url(school.logo_path or settings.get('logo_path')) }}" alt="Logo-ga {{ school.name }}">{% else %}<span style="color:#8695a6;font-size:.76rem;">Logo weli lama gelin.</span>{% endif %}</div>
+    </div>
+    <div class="school-settings-actions"><a class="school-settings-btn secondary" href="{{ url_for(school_management_endpoint) }}"><i class="fa-solid fa-arrow-left"></i> Ku noqo dugsiyada</a><button class="school-settings-btn" type="submit"><i class="fa-solid fa-floppy-disk"></i> Kaydi dejinta</button></div>
+  </form>
+</div>
+{% endblock %}

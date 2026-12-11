@@ -1,42 +1,115 @@
 {% extends "admin/base.html" %}
-{% block title %}Dashboard{% endblock %}
-{% block page_title %}Dashboard{% endblock %}
+{% block title %}Xarunta Maamulka · SULTAAN EMS{% endblock %}
+{% block extra_head %}
+{{ super() }}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-dashboard.css', v='dashboard-redesign-20261119') }}">
+{% endblock %}
+{% block page_title %}Xarunta Maamulka{% endblock %}
 {% block admin_content %}
-<section class="stat-grid premium-stats">
-  <div class="stat-card"><i class="fa-solid fa-user-graduate"></i><span>Total Students</span><strong>{{ stats.students }}</strong><small>Active records</small></div>
-  <div class="stat-card"><i class="fa-solid fa-people-roof"></i><span>Total Classes</span><strong>{{ stats.classes }}</strong><small>Class groups</small></div>
-  <div class="stat-card"><i class="fa-solid fa-file-circle-check"></i><span>Total Exams</span><strong>{{ stats.exams }}</strong><small>Exam sessions</small></div>
-  <div class="stat-card success"><i class="fa-solid fa-bullhorn"></i><span>Published</span><strong>{{ stats.published }}</strong><small>Visible to students</small></div>
-  <div class="stat-card"><i class="fa-solid fa-book-open"></i><span>Subjects</span><strong>{{ stats.subjects }}</strong><small>Grading areas</small></div>
-  <div class="stat-card warning"><i class="fa-solid fa-lock"></i><span>Locked Results</span><strong>{{ stats.locked }}</strong><small>Clearance required</small></div>
-</section>
-
-<section class="dashboard-grid">
-  <div class="panel chart-panel">
-    <div class="section-heading"><span><i class="fa-solid fa-chart-line"></i></span><div><h2>Statistics</h2><p>System health and publishing overview.</p></div></div>
-    <div class="bar-chart" aria-label="Dashboard statistics">
-      {% for label, value in [('Students', stats.students), ('Classes', stats.classes), ('Exams', stats.exams), ('Published', stats.published), ('Locked', stats.locked)] %}
-        <div><span>{{ label }}</span><strong style="width: {{ [value * 8, 100]|min }}%"></strong><b>{{ value }}</b></div>
-      {% endfor %}
+<div class="admin-dashboard" data-admin-dashboard>
+  <section class="dashboard-welcome dashboard-reveal" aria-labelledby="dashboardWelcomeTitle">
+    <div class="dashboard-welcome__glow" aria-hidden="true"></div>
+    <div class="dashboard-welcome__content">
+      <div class="dashboard-kicker"><span class="dashboard-kicker__dot"></span><i class="fa-solid fa-shield-heart"></i> Xarunta maamulka</div>
+      <h2 id="dashboardWelcomeTitle">Maamulka SULTAAN EMS hal meel.</h2>
+      <p>La soco xogta dugsiga, hawlaha sugaya iyo waxqabadka nidaamka adigoo hal muuqaal ka bilaabaya shaqadaada maanta.</p>
+      <div class="dashboard-context-row">
+        <span class="dashboard-context"><i class="fa-solid fa-calendar-days"></i>{{ current_year.name if current_year else 'Sanad-dugsiyeed lama dooran' }}</span>
+        <span class="dashboard-context dashboard-context--muted"><i class="fa-solid fa-clock"></i><span id="dashboardLiveClock">Waqtiga hadda</span></span>
+      </div>
     </div>
-  </div>
-  <div class="panel timeline-panel">
-    <div class="section-heading"><span><i class="fa-solid fa-bell"></i></span><div><h2>Activity Timeline</h2><p>Latest result updates.</p></div></div>
-    <div class="timeline">
-      {% for r in latest_results %}
-        <div><i class="fa-solid fa-square-poll-vertical"></i><p><strong>{{ r.student.full_name }}</strong> received {{ r.score }} in {{ r.subject.name }}.</p><span>{{ r.updated_at.strftime('%Y-%m-%d %H:%M') }}</span></div>
-      {% else %}
-        <div><i class="fa-solid fa-circle-info"></i><p>No recent activity yet.</p></div>
-      {% endfor %}
+    <div class="dashboard-welcome__side">
+      <div class="dashboard-live-badge"><span></span><strong>Nidaamku waa firfircoon</strong><small>Xogta dashboard-ka waa la cusbooneysiiyey</small></div>
+      <div class="dashboard-welcome__date"><span>Maanta</span><strong>{{ dashboard_date.strftime('%d') }}</strong><small>{{ dashboard_date.strftime('%b %Y') }}</small></div>
     </div>
-  </div>
-</section>
+  </section>
 
-<section class="panel">
-  <div class="section-heading"><span><i class="fa-solid fa-table-list"></i></span><div><h2>Recent Results</h2><p>Fast review of the newest score changes.</p></div></div>
-  <div class="responsive-table">
-    <table class="premium-table"><thead><tr><th>Student</th><th>Exam</th><th>Subject</th><th>Score</th><th>Status</th></tr></thead>
-    <tbody>{% for r in latest_results %}<tr><td>{{ r.student.full_name }}</td><td>{{ r.exam.name }}</td><td>{{ r.subject.name }}</td><td>{{ r.score }}</td><td><span class="status-pill {{ 'ok' if r.is_published else 'warn' }}"><i class="fa-solid {{ 'fa-check' if r.is_published else 'fa-eye-slash' }}"></i>{{ "Published" if r.is_published else "Hidden" }}</span></td></tr>{% else %}<tr><td colspan="5">No results yet.</td></tr>{% endfor %}</tbody></table>
-  </div>
-</section>
+  <section class="dashboard-kpi-grid" aria-label="Tirokoobka nidaamka">
+    <article class="dashboard-kpi dashboard-kpi--blue dashboard-reveal" style="--delay:.04s">
+      <div class="dashboard-kpi__top"><span class="dashboard-kpi__icon"><i class="fa-solid fa-user-graduate"></i></span><span class="dashboard-kpi__trend"><i class="fa-solid fa-arrow-up-right-dots"></i> Firfircoon</span></div>
+      <div class="dashboard-kpi__label">Ardayda firfircoon</div><strong class="dashboard-kpi__value" data-count="{{ stats.students }}">{{ stats.students }}</strong><small>Ku jira sannadka hadda</small>
+    </article>
+    <article class="dashboard-kpi dashboard-kpi--teal dashboard-reveal" style="--delay:.08s">
+      <div class="dashboard-kpi__top"><span class="dashboard-kpi__icon"><i class="fa-solid fa-people-roof"></i></span><span class="dashboard-kpi__trend">Qaab-dhismeed</span></div>
+      <div class="dashboard-kpi__label">Fasallada</div><strong class="dashboard-kpi__value" data-count="{{ stats.classes }}">{{ stats.classes }}</strong><small>Fasallo firfircoon</small>
+    </article>
+    <article class="dashboard-kpi dashboard-kpi--violet dashboard-reveal" style="--delay:.12s">
+      <div class="dashboard-kpi__top"><span class="dashboard-kpi__icon"><i class="fa-solid fa-file-lines"></i></span><span class="dashboard-kpi__trend">{{ stats.published }}/{{ stats.exams }} la daabacay</span></div>
+      <div class="dashboard-kpi__label">Imtixaannada</div><strong class="dashboard-kpi__value" data-count="{{ stats.exams }}">{{ stats.exams }}</strong><small>{{ published_exam_rate }}% ayaa portalka ka muuqda</small>
+    </article>
+    <article class="dashboard-kpi dashboard-kpi--gold dashboard-reveal" style="--delay:.16s">
+      <div class="dashboard-kpi__top"><span class="dashboard-kpi__icon"><i class="fa-solid fa-chalkboard-user"></i></span><span class="dashboard-kpi__trend">Shaqaale</span></div>
+      <div class="dashboard-kpi__label">Macallimiinta</div><strong class="dashboard-kpi__value" data-count="{{ stats.teachers }}">{{ stats.teachers }}</strong><small>Macallimiin firfircoon</small>
+    </article>
+    <article class="dashboard-kpi dashboard-kpi--cyan dashboard-reveal" style="--delay:.20s">
+      <div class="dashboard-kpi__top"><span class="dashboard-kpi__icon"><i class="fa-solid fa-book-open"></i></span><span class="dashboard-kpi__trend">Manhaj</span></div>
+      <div class="dashboard-kpi__label">Maaddooyinka</div><strong class="dashboard-kpi__value" data-count="{{ stats.subjects }}">{{ stats.subjects }}</strong><small>Offering-yo firfircoon</small>
+    </article>
+    <article class="dashboard-kpi dashboard-kpi--rose dashboard-reveal" style="--delay:.24s">
+      <div class="dashboard-kpi__top"><span class="dashboard-kpi__icon"><i class="fa-solid fa-lock"></i></span><span class="dashboard-kpi__trend">U baahan hubin</span></div>
+      <div class="dashboard-kpi__label">Natiijooyin xiran</div><strong class="dashboard-kpi__value" data-count="{{ stats.locked }}">{{ stats.locked }}</strong><small>Arday natiijadoodu xiran tahay</small>
+    </article>
+  </section>
+
+  <section class="dashboard-main-grid">
+    <div class="dashboard-column dashboard-column--wide">
+      <section class="dashboard-panel dashboard-panel--attention dashboard-reveal" style="--delay:.28s">
+        <div class="dashboard-panel__head"><div><span class="dashboard-panel__eyebrow"><i class="fa-solid fa-bolt"></i> U baahan ficil</span><h2>Hawlaha muhiimka ah</h2><p>Waxyaabaha maamulka u baahan yahay inuu hadda hubiyo.</p></div><span class="dashboard-panel__badge"><i class="fa-solid fa-shield-halved"></i> Kormeer</span></div>
+        <div class="dashboard-attention-list">
+          {% for item in attention_items %}
+          <article class="dashboard-attention dashboard-attention--{{ item.tone }}">
+            <span class="dashboard-attention__icon"><i class="fa-solid {{ item.icon }}"></i></span>
+            <div class="dashboard-attention__copy"><strong>{{ item.title }}</strong><span>{{ item.description }}</span></div>
+            {% if item.href %}<a class="dashboard-icon-link" href="{{ item.href }}" title="Fur hawshan" aria-label="Fur {{ item.title }}"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>{% endif %}
+          </article>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="dashboard-panel dashboard-reveal" style="--delay:.32s">
+        <div class="dashboard-panel__head"><div><span class="dashboard-panel__eyebrow"><i class="fa-solid fa-compass"></i> Navigation</span><h2>Qaybaha SULTAAN EMS</h2><p>Si toos ah u fur shaqada aad rabto.</p></div><span class="dashboard-panel__count">{{ module_cards|length }} qaybood</span></div>
+        <div class="dashboard-module-grid">
+          {% for module in module_cards %}
+          <a class="dashboard-module dashboard-module--{{ module.tone }}" href="{{ module.href }}">
+            <span class="dashboard-module__icon"><i class="fa-solid {{ module.icon }}"></i></span>
+            <span class="dashboard-module__copy"><strong>{{ module.title }}</strong><small>{{ module.description }}</small></span>
+            <span class="dashboard-module__meta"><b>{{ module.count }}</b><small>{{ module.count_label }}</small><i class="fa-solid fa-arrow-right"></i></span>
+          </a>
+          {% endfor %}
+        </div>
+      </section>
+    </div>
+
+    <aside class="dashboard-column dashboard-column--narrow">
+      <section class="dashboard-panel dashboard-panel--quick dashboard-reveal" style="--delay:.30s">
+        <div class="dashboard-panel__head"><div><span class="dashboard-panel__eyebrow"><i class="fa-solid fa-wand-magic-sparkles"></i> Bilow degdeg ah</span><h2>Quick actions</h2></div></div>
+        <div class="dashboard-quick-list">
+          {% for action in quick_actions %}<a class="dashboard-quick dashboard-quick--{{ action.tone }}" href="{{ action.href }}"><span><i class="fa-solid {{ action.icon }}"></i></span><span><strong>{{ action.title }}</strong><small>{{ action.description }}</small></span><i class="fa-solid fa-chevron-right"></i></a>{% endfor %}
+        </div>
+      </section>
+
+      <section class="dashboard-panel dashboard-panel--pulse dashboard-reveal" style="--delay:.36s">
+        <div class="dashboard-panel__head"><div><span class="dashboard-panel__eyebrow"><i class="fa-solid fa-chart-simple"></i> Xaaladda guud</span><h2>System pulse</h2></div></div>
+        <div class="dashboard-progress"><div><span>Imtixaanno la daabacay</span><b>{{ published_exam_rate }}%</b></div><div class="dashboard-progress__track"><span style="width:{{ published_exam_rate }}%"></span></div></div>
+        <div class="dashboard-progress"><div><span>Natiijooyin la daabacay</span><b>{{ published_result_rate }}%</b></div><div class="dashboard-progress__track dashboard-progress__track--teal"><span style="width:{{ published_result_rate }}%"></span></div></div>
+        <div class="dashboard-mini-stats"><div><i class="fa-solid fa-calendar-check"></i><strong>{{ stats.attendance }}</strong><span>Xaadirin</span></div><div><i class="fa-solid fa-key"></i><strong>{{ stats.portal_codes_pending }}</strong><span>Codes sugaya</span></div><div><i class="fa-solid fa-file-signature"></i><strong>{{ stats.active_assignments }}</strong><span>Xilsaaris</span></div></div>
+      </section>
+    </aside>
+  </section>
+
+  <section class="dashboard-panel dashboard-panel--results dashboard-reveal" style="--delay:.40s">
+    <div class="dashboard-panel__head"><div><span class="dashboard-panel__eyebrow"><i class="fa-solid fa-clock-rotate-left"></i> Dhaqdhaqaaqii ugu dambeeyey</span><h2>Natiijooyinka la cusbooneysiiyey</h2><p>Liis kooban oo ku tusaya xogta ugu dambeysay ee la geliyey.</p></div>{% if stats.results %}<span class="dashboard-panel__count">{{ stats.results }} diiwaan</span>{% endif %}</div>
+    <div class="dashboard-table-wrap"><table class="dashboard-table"><thead><tr><th>Ardayga</th><th>Imtixaanka</th><th>Maaddada</th><th>Dhibcaha</th><th>Xaaladda</th><th>Waqtiga</th></tr></thead><tbody>
+      {% for r in latest_results %}<tr><td><span class="dashboard-student"><span class="dashboard-student__avatar"><i class="fa-solid fa-user-graduate"></i></span><span><strong>{{ r.student.full_name }}</strong><small>{{ r.student.student_code }}</small></span></span></td><td>{{ r.exam.name }}</td><td>{{ r.subject.name }}</td><td><strong class="dashboard-score">{{ r.score }}</strong></td><td><span class="dashboard-status dashboard-status--{{ 'published' if r.is_published else 'pending' }}"><i class="fa-solid {{ 'fa-circle-check' if r.is_published else 'fa-eye-slash' }}"></i>{{ 'La daabacay' if r.is_published else 'Qabyo' }}</span></td><td class="dashboard-date">{{ r.updated_at.strftime('%d %b, %H:%M') if r.updated_at else '-' }}</td></tr>{% else %}<tr><td colspan="6" class="dashboard-empty"><i class="fa-solid fa-inbox"></i><strong>Weli natiijooyin lama cusbooneysiin</strong><span>Marka natiijo la geliyo, dhaqdhaqaaqii ugu dambeeyey halkan ayuu ka soo muuqanayaa.</span></td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+</div>
+<script>
+(() => {
+  const clock = document.getElementById('dashboardLiveClock');
+  const updateClock = () => { if (clock) clock.textContent = new Intl.DateTimeFormat('so-SO', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date()); };
+  updateClock();
+  window.setInterval(updateClock, 1000);
+})();
+</script>
 {% endblock %}

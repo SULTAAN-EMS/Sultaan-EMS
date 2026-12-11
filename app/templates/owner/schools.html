@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Maamulka Dugsiyada · Owner Console{% endblock %}
+{% block body_class %}owner-console-body{% endblock %}
+{% block extra_head %}
+<style>
+  .owner-management { width:min(1220px,calc(100% - 32px)); margin:0 auto; padding:24px 0 48px; color:#15213b; }
+  .owner-management-top { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:18px; }
+  .owner-management-title { display:flex; align-items:center; gap:12px; }
+  .owner-management-icon { display:grid; place-items:center; width:48px; height:48px; border-radius:14px; color:#0b7998; background:#dff7ff; font-size:1.25rem; }
+  .owner-management-kicker { margin:0 0 3px; color:#0b7998; font-size:.66rem; font-weight:900; letter-spacing:.12em; text-transform:uppercase; }
+  .owner-management h1 { margin:0; font-size:1.45rem; letter-spacing:0; }
+  .owner-management-back { display:inline-flex; align-items:center; gap:7px; padding:9px 12px; border:1px solid #d7e5ef; border-radius:10px; color:#1e4665; background:#fff; font-size:.74rem; font-weight:800; text-decoration:none; }
+  .owner-management-grid { display:grid; grid-template-columns:minmax(280px,.72fr) minmax(0,1.6fr); gap:18px; align-items:start; }
+  .owner-management-panel { padding:20px; border:1px solid #dce6f0; border-radius:17px; background:#fff; box-shadow:0 12px 28px rgba(31,60,96,.055); }
+  .owner-management-panel.full { grid-column:1/-1; }
+  .owner-management-panel h2 { display:flex; align-items:center; gap:8px; margin:0 0 5px; font-size:1rem; }
+  .owner-management-panel h2 i { color:#0b7998; }
+  .owner-management-panel > p { margin:0 0 16px; color:#77899d; font-size:.76rem; line-height:1.55; }
+  .owner-management-form { display:grid; gap:12px; }
+  .owner-management-field { display:grid; gap:5px; }
+  .owner-management-field label { color:#526a82; font-size:.7rem; font-weight:900; }
+  .owner-management-field input, .owner-management-field select { width:100%; border:1px solid #d6e3ec; border-radius:10px; padding:10px 11px; color:#172a46; background:#fbfdff; font:inherit; font-size:.8rem; }
+  .owner-management-field input:focus, .owner-management-field select:focus { outline:3px solid rgba(11,121,152,.13); border-color:#0b7998; }
+  .owner-management-submit { display:inline-flex; align-items:center; justify-content:center; gap:7px; border:0; border-radius:10px; padding:11px 13px; color:#06233c; background:linear-gradient(100deg,#7de6ff,#8bffcb); font:inherit; font-size:.78rem; font-weight:900; cursor:pointer; }
+  .owner-management-table-wrap { overflow:auto; }
+  .owner-management-table { width:100%; min-width:650px; border-collapse:collapse; }
+  .owner-management-table th { padding:10px 11px; border-bottom:1px solid #dce6f0; color:#7b8ca0; background:#f7fbfd; font-size:.63rem; text-align:left; text-transform:uppercase; letter-spacing:.05em; }
+  .owner-management-table td { padding:12px 11px; border-bottom:1px solid #edf2f6; color:#52647a; font-size:.75rem; vertical-align:middle; }
+  .owner-school { display:flex; align-items:center; gap:9px; }
+  .owner-school-mark { display:grid; place-items:center; width:34px; height:34px; border-radius:10px; color:#0b7998; background:#e2f8fa; }
+  .owner-school strong, .owner-school small { display:block; }
+  .owner-school strong { color:#172d4d; font-size:.78rem; }
+  .owner-school small { margin-top:2px; color:#8999aa; font-size:.64rem; }
+  .owner-status { display:inline-flex; align-items:center; gap:5px; padding:5px 8px; border-radius:999px; color:#167a5a; background:#e8f8f0; font-size:.62rem; font-weight:900; }
+  .owner-status i { font-size:.5rem; }
+  .owner-actions { display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+  .owner-action { display:inline-flex; align-items:center; gap:6px; padding:7px 9px; border:0; border-radius:9px; color:#0d6687; background:#e7f8fb; font:inherit; font-size:.67rem; font-weight:900; text-decoration:none; cursor:pointer; }
+  .owner-action--green { color:#116647; background:#e8f8f0; }
+  .owner-member-form { display:grid; grid-template-columns:1.1fr 1.4fr 1fr auto; gap:10px; align-items:end; }
+  .owner-member-form .owner-management-submit { min-height:40px; white-space:nowrap; }
+  .owner-members { width:100%; min-width:600px; border-collapse:collapse; }
+  .owner-members th { padding:9px 10px; color:#7b8ca0; background:#f7fbfd; font-size:.62rem; text-align:left; text-transform:uppercase; }
+  .owner-members td { padding:10px; border-top:1px solid #edf2f6; color:#52647a; font-size:.73rem; }
+  .owner-role { display:inline-flex; padding:4px 7px; border-radius:999px; color:#23589d; background:#eaf2fe; font-size:.62rem; font-weight:900; }
+  @media (max-width:850px) { .owner-management-grid { grid-template-columns:1fr; } .owner-management-panel.full { grid-column:auto; } .owner-member-form { grid-template-columns:1fr 1fr; } .owner-member-form .owner-management-submit { width:100%; } }
+  @media (max-width:560px) { .owner-management { width:min(100% - 20px,1220px); padding-top:14px; } .owner-management-top { align-items:flex-start; } .owner-management-back { font-size:0; width:38px; height:38px; justify-content:center; padding:0; } .owner-management-back i { font-size:.9rem; } .owner-management-panel { padding:15px; } .owner-member-form { grid-template-columns:1fr; } }
+</style>
+{% endblock %}
+{% block content %}
+<main class="owner-management">
+  <header class="owner-management-top">
+    <div class="owner-management-title"><span class="owner-management-icon" aria-hidden="true"><i class="fa-solid fa-building-columns"></i></span><div><p class="owner-management-kicker">Owner Console · Base-ka platform-ka</p><h1>Maamulka Dugsiyada</h1></div></div>
+    <a class="owner-management-back" href="{{ url_for('owner.dashboard') }}"><i class="fa-solid fa-arrow-left"></i><span>Owner Console</span></a>
+  </header>
+
+  <div class="owner-management-grid">
+    <section class="owner-management-panel"><h2><i class="fa-solid fa-school"></i> Ku dar dugsi cusub</h2><p>School cusub halkan ayuu ka bilaabmaa. Xogtiisa iyo users-kiisa waxaa lagu kala ilaalinayaa tenant gaar ah.</p><form class="owner-management-form" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><div class="owner-management-field"><label for="schoolName">Magaca dugsiga</label><input id="schoolName" name="name" required maxlength="180" placeholder="Tusaale: Dugsiga Horumar"></div><div class="owner-management-field"><label for="schoolCode">Koodhka dugsiga</label><input id="schoolCode" name="code" required maxlength="40" placeholder="Tusaale: HOR"></div><div class="owner-management-field"><label for="schoolTimezone">Aagga waqtiga</label><input id="schoolTimezone" name="timezone" value="Africa/Mogadishu" maxlength="64"></div><div class="owner-management-field"><label for="schoolCurrency">Lacagta caadiga ah</label><input id="schoolCurrency" name="default_currency" value="USD" maxlength="3"></div><button class="owner-management-submit" type="submit"><i class="fa-solid fa-plus"></i> Abuur dugsiga</button></form></section>
+
+    <section class="owner-management-panel"><h2><i class="fa-solid fa-list-check"></i> Dugsiyada la diiwaangeliyey <span style="margin-left:auto;color:#0b7998;font-size:.75rem;">{{ schools|length }}</span></h2><p>Dejinta school kasta, logo-ga iyo public domain-ka waxaa laga maamulaa halkan.</p><div class="owner-management-table-wrap"><table class="owner-management-table"><thead><tr><th>Dugsi</th><th>Koodh</th><th>Waqti</th><th>Xaalad</th><th>Tallaabo</th></tr></thead><tbody>{% for school in schools %}<tr><td><span class="owner-school"><span class="owner-school-mark"><i class="fa-solid fa-school"></i></span><span><strong>{{ school.name }}</strong><small>{{ school.slug }}</small></span></span></td><td><strong>{{ school.code }}</strong></td><td>{{ school.timezone }}</td><td><span class="owner-status"><i class="fa-solid fa-circle"></i>{{ 'Firfircoon' if school.is_active else 'La hakiyey' }}</span></td><td><div class="owner-actions"><a class="owner-action" href="{{ url_for('owner.school_settings', school_id=school.id) }}"><i class="fa-solid fa-palette"></i> Dejinta</a></div></td></tr>{% else %}<tr><td colspan="5" style="padding:28px;text-align:center;color:#718096;">Weli dugsi lama abuurin.</td></tr>{% endfor %}</tbody></table></div></section>
+
+    <section class="owner-management-panel full"><h2><i class="fa-solid fa-user-plus"></i> Ku xidh user dugsi</h2><p>Dooro school, user iyo role. Xiriirkan ayaa go’aaminaya xogta school-ka uu user-ku arki karo.</p><form class="owner-member-form" method="post" action="{{ url_for('owner.add_school_member') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><div class="owner-management-field"><label for="membershipSchool">Dugsiga</label><select id="membershipSchool" name="school_id" required><option value="">Dooro dugsi</option>{% for school in schools %}<option value="{{ school.id }}">{{ school.name }} ({{ school.code }})</option>{% endfor %}</select></div><div class="owner-management-field"><label for="membershipUser">User-ka</label><select id="membershipUser" name="user_id" required><option value="">Dooro user firfircoon</option>{% for user in users %}<option value="{{ user.id }}">{{ user.full_name }} · {{ user.username }}</option>{% endfor %}</select></div><div class="owner-management-field"><label for="membershipRole">Doorka</label><select id="membershipRole" name="role" required><option value="school_owner">Milkiile dugsi</option><option value="school_admin" selected>Maamule dugsi</option><option value="finance_manager">Maamule maaliyadeed</option><option value="cashier">Qasnajiga</option><option value="accountant">Xisaabiye</option><option value="auditor">Hubiye</option></select></div><button class="owner-management-submit" type="submit"><i class="fa-solid fa-link"></i> Ku xidh user-ka</button></form></section>
+
+    <section class="owner-management-panel full"><h2><i class="fa-solid fa-users-gear"></i> Xubnaha dugsiyada <span style="margin-left:auto;color:#0b7998;font-size:.75rem;">{{ school_memberships|length }}</span></h2><p>Liiskani wuxuu muujinayaa cidda ku xiran school kasta iyo doorkooda.</p><div class="owner-management-table-wrap"><table class="owner-members"><thead><tr><th>User</th><th>Dugsi</th><th>Doorka</th><th>Xaalad</th></tr></thead><tbody>{% for membership in school_memberships %}<tr><td><strong>{{ membership.user.full_name }}</strong><br><small>{{ membership.user.username }}</small></td><td>{{ membership.school.name }} <small>({{ membership.school.code }})</small></td><td><span class="owner-role">{{ membership.role|replace('_', ' ')|title }}</span></td><td><span class="owner-status"><i class="fa-solid fa-circle"></i>{{ 'Firfircoon' if membership.is_active else 'La hakiyey' }}</span></td></tr>{% else %}<tr><td colspan="4" style="padding:24px;text-align:center;color:#718096;">Weli user dugsi looma xidhin.</td></tr>{% endfor %}</tbody></table></div></section>
+  </div>
+</main>
+{% endblock %}

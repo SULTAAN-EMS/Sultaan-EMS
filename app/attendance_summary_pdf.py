@@ -1,6 +1,7 @@
 """Premium, self-contained PDF output for the attendance summary report."""
 
 from base64 import b64decode
+from functools import lru_cache
 from html import escape
 from io import BytesIO
 from pathlib import Path
@@ -563,6 +564,15 @@ def _image_bytes(raw):
         return output.getvalue()
 
 
+@lru_cache(maxsize=16)
+def _cloudinary_logo_bytes(value):
+    """Fetch and normalise a remote logo once per worker, not once per PDF."""
+    request = Request(value, headers={"User-Agent": "SULTAAN-EMS attendance PDF"})
+    with urlopen(request, timeout=3) as response:
+        raw = response.read(3 * 1024 * 1024 + 1)
+    return _image_bytes(raw) if len(raw) <= 3 * 1024 * 1024 else None
+
+
 def _read_logo_bytes(value, static_root):
     value = str(value or "").strip().replace("\\", "/")
     if not value:
@@ -582,10 +592,7 @@ def _read_logo_bytes(value, static_root):
             current_app.logger.warning("Skipping unsupported remote school logo host: %s", parsed.hostname)
             return None
         try:
-            request = Request(value, headers={"User-Agent": "SULTAAN-EMS attendance PDF"})
-            with urlopen(request, timeout=5) as response:
-                raw = response.read(3 * 1024 * 1024 + 1)
-            return _image_bytes(raw) if len(raw) <= 3 * 1024 * 1024 else None
+            return _cloudinary_logo_bytes(value)
         except Exception as exc:
             current_app.logger.warning("Unable to load configured school logo from Cloudinary: %s", exc)
             return None

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>Report Card - {{ result.student.student_code }}</title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/all.min.css', v='6.5.2') }}">
   <script src="{{ url_for('static', filename='js/student-photo-protection.js', v='student-photo-protection-20261118-1') }}" defer></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/print.css') }}">
   {% if not download_mode|default(false) %}
@@ -204,11 +204,11 @@
   </article>
   {% include "partials/mg_detail_modal.html" with context %}
   <script src="{{ url_for('static', filename='js/mg-detail-card.js') }}"></script>
-  {% if download_mode|default(false) %}
-  <script id="html2pdf-primary" src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  {% if download_mode|default(false) and not server_pdf_mode|default(false) %}
+  <script id="html2pdf-primary" src="{{ url_for('static', filename='vendor/html2pdf/html2pdf.bundle.min.js', v='0.10.1') }}"></script>
   <script>
     (() => {
-      const fallbackSource = 'https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js';
+      const fallbackSource = {{ url_for('static', filename='vendor/html2pdf/html2pdf.bundle.min.js', v='0.10.1')|tojson }};
 
       function ensureHtml2Pdf() {
         if (typeof window.html2pdf === 'function') return Promise.resolve();

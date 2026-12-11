@@ -4,8 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ verification_filename[:-4] if verification_filename is defined else 'Foomka Hubinta Xogta Ardeyga' }}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root{
     --ink:#1E2723;
@@ -882,10 +880,10 @@
 
     function loadPdfDependencies() {
       return loadScript(
-        'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
+        {{ url_for('static', filename='vendor/html2canvas/html2canvas.min.js', v='1.4.1')|tojson }},
         () => typeof window.html2canvas === 'function',
       ).then(() => loadScript(
-        'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+        {{ url_for('static', filename='vendor/jspdf/jspdf.umd.min.js', v='2.5.1')|tojson }},
         () => Boolean(window.jspdf?.jsPDF || window.jsPDF),
       ));
     }

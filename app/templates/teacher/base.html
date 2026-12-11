@@ -116,11 +116,24 @@
 (function () {
   const endpoint = {{ url_for('teacher_portal.audit_location')|tojson }};
   const sessionId = {{ session.get('teacher_audit_session_id', '')|tojson }};
-  if (!endpoint || !sessionId || !navigator.geolocation || !window.fetch) return;
-  const storageKey = `teacher-audit-gps:${sessionId}`;
-  if (sessionStorage.getItem(storageKey)) return;
+  if (!endpoint || !sessionId || !window.fetch) return;
+  const storageKey = `teacher-audit-gps:v2:${sessionId}`;
+  let storage = null;
+  try { storage = window.localStorage; } catch (error) {}
+  if (!storage) { try { storage = window.sessionStorage; } catch (error) {} }
+  const readRecord = () => {
+    try { return storage ? JSON.parse(storage.getItem(storageKey) || 'null') : null; } catch (error) { return null; }
+  };
+  const writeRecord = (record) => {
+    try { if (storage) storage.setItem(storageKey, JSON.stringify(record)); } catch (error) {}
+  };
+  const previous = readRecord();
+  const previousAge = previous && Number(previous.attemptedAt) ? Date.now() - Number(previous.attemptedAt) : Infinity;
+  if (previous && (previous.status === 'granted' || previous.status === 'denied' || previous.status === 'unsupported')) return;
+  if (previous && previousAge < 600000) return;
   const csrf = document.querySelector('meta[name="csrf-token"]');
   const send = (payload) => {
+    writeRecord({status: payload.status, attemptedAt: Date.now()});
     fetch(endpoint, {
       method: 'POST',
       credentials: 'same-origin',
@@ -131,21 +144,51 @@
         'X-No-Loader': '1'
       },
       body: JSON.stringify(payload)
-    }).then(() => sessionStorage.setItem(storageKey, '1')).catch(() => {});
+    }).then((response) => {
+      if (response.ok) writeRecord({status: payload.status, attemptedAt: Date.now(), savedAt: Date.now()});
+    }).catch(() => {});
   };
-  navigator.geolocation.getCurrentPosition(
-    (position) => send({
-      status: 'granted',
-      latitude: position.coords.latitude,
-      longitude: position.coords.longitude,
-      accuracy_m: position.coords.accuracy
-    }),
-    (error) => send({
-      status: error && error.code === 1 ? 'denied' : 'error',
-      details: error && error.message ? error.message : 'Browser GPS lama helin'
-    }),
-    { enableHighAccuracy: true, timeout: 10000, maximumAge: 300000 }
-  );
+  if (!navigator.geolocation) {
+    send({ status: 'unsupported', details: 'Browser GPS lama taageero' });
+    return;
+  }
+  const locate = (options) => new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, options));
+  const sendPosition = (position, source, qualityNote) => send({
+    status: 'granted',
+    latitude: position.coords.latitude,
+    longitude: position.coords.longitude,
+    accuracy_m: position.coords.accuracy,
+    source,
+    details: qualityNote
+  });
+  (async () => {
+    try {
+      if (navigator.permissions && navigator.permissions.query) {
+        const permission = await navigator.permissions.query({name: 'geolocation'});
+        if (permission.state === 'denied') {
+          send({status: 'denied', details: 'Macallinku wuu diiday oggolaanshaha GPS'});
+          return;
+        }
+      }
+      const coarse = await locate({enableHighAccuracy: false, timeout: 6000, maximumAge: 900000});
+      const accuracy = Number(coarse.coords.accuracy);
+      if (Number.isFinite(accuracy) && accuracy > 250) {
+        try {
+          const precise = await locate({enableHighAccuracy: true, timeout: 12000, maximumAge: 0});
+          sendPosition(precise, 'browser-high-accuracy', 'GPS high-accuracy capture');
+          return;
+        } catch (retryError) {
+          sendPosition(coarse, 'browser-network', `GPS coarse capture; high-accuracy retry failed (${retryError.code || 'unknown'})`);
+          return;
+        }
+      }
+      sendPosition(coarse, 'browser-network', 'GPS cached/network capture');
+    } catch (error) {
+      const code = error && error.code;
+      const status = code === 1 ? 'denied' : code === 3 ? 'timeout' : 'unavailable';
+      send({status, details: error && error.message ? error.message : 'Browser GPS lama helin'});
+    }
+  })();
 })();
 </script>
 <script>

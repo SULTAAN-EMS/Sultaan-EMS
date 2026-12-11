@@ -7,15 +7,16 @@ from types import SimpleNamespace
 from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, send_file, session, url_for
 from flask_login import current_user, login_required
 from openpyxl import Workbook
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import joinedload
 from werkzeug.utils import secure_filename
 
 from . import db
 from .audit import audit
 from .cloudinary_service import upload_image
 from .import_wizard import process_result_import, process_student_import, result_entry_import_template, student_template
-from .models import AcademicLevel, AcademicClass, AcademicSection, AcademicYear, AcademicYearClass, AcademicYearClassSubjectExclusion, AcademicYearLevel, AcademicYearSubject, AttendanceRecord, AuditLog, Exam, ExamHall, ExamSession, ExamSessionSubject, ExamType, GradeScale, IncidentAction, IncidentAttachment, IncidentCategory, IncidentReport, IncidentReportCategory, PromotionEvaluation, PromotionOutcomeApplication, PromotionRule, PromotionRuleCriticalSubject, ReportVerification, Result, SchoolClass, SeverityLevel, Setting, Student, StudentEnrollment, StudentEnrollmentMovement, StudentComplaint, StudentComplaintReply, StudentFeedback, StudentFeedbackReply, Subject, User, ExamInvigilator, InvigilatorLoginHistory, IncidentReportSettings, IdCardIssue, BehaviorAttendanceRecord, BehaviorEvent, BehaviorSession
+from .models import AcademicLevel, AcademicClass, AcademicSection, AcademicYear, AcademicYearClass, AcademicYearClassSubjectExclusion, AcademicYearLevel, AcademicYearSubject, AttendanceRecord, AuditLog, Exam, ExamHall, ExamSession, ExamSessionSubject, ExamType, GradeScale, IncidentAction, IncidentAttachment, IncidentCategory, IncidentReport, IncidentReportCategory, PromotionEvaluation, PromotionOutcomeApplication, PromotionRule, PromotionRuleCriticalSubject, ReportVerification, Result, School, SchoolClass, SchoolMembership, SchoolSetting, SeverityLevel, Setting, Student, StudentEnrollment, StudentEnrollmentMovement, StudentComplaint, StudentComplaintReply, StudentFeedback, StudentFeedbackReply, Subject, User, Teacher, TeacherResultAssignment, TeacherResultSubmission, StudentPortalAccessCode, ExamInvigilator, InvigilatorLoginHistory, IncidentReportSettings, IdCardIssue, BehaviorAttendanceRecord, BehaviorEvent, BehaviorSession
 from .academic_hierarchy import validate_year_level, year_classes, year_classes_for_year, year_levels, year_subjects
 from .permissions import PERMISSIONS, can, enforce_endpoint_permission, permission_required
 from .security import ALLOWED_AUDIO, ALLOWED_PHOTOS, ALLOWED_SHEETS, allowed_file
@@ -37,6 +38,7 @@ from .services import (
     validate_admin_password,
 )
 from .services import slug
+from .tenant_context import accessible_schools, school_for_user, set_active_school
 from .enrollment_service import EnrollmentValidationError, enrollment_placement_for_student, student_enrollment_legacy_scope_query, student_enrollment_scope_query
 from .deletion_service import PurgeValidationError, purge_academic_year, scan_dependencies
 from .promotion_service import (
@@ -200,17 +202,47 @@ def dashboard():
             is_active=True,
         )
         current_year_level_ids = current_year_levels.with_entities(AcademicYearLevel.id).subquery()
+        assignment_scope = TeacherResultAssignment.query.filter_by(academic_year_id=current_year.id)
+        pending_submissions = (
+            TeacherResultSubmission.query
+            .join(TeacherResultAssignment, TeacherResultSubmission.assignment_id == TeacherResultAssignment.id)
+            .filter(
+                TeacherResultAssignment.academic_year_id == current_year.id,
+                TeacherResultSubmission.status.in_(("submitted", "reopened")),
+            )
+            .count()
+        )
+        exam_total, published_exam_total = (
+            db.session.query(
+                func.count(Exam.id),
+                func.coalesce(
+                    func.sum(case((Exam.is_published.is_(True), 1), else_=0)),
+                    0,
+                ),
+            )
+            .filter(Exam.academic_year_id == current_year.id)
+            .one()
+        )
+        result_total, published_result_total = (
+            db.session.query(
+                func.count(Result.id),
+                func.coalesce(
+                    func.sum(case((Result.is_published.is_(True), 1), else_=0)),
+                    0,
+                ),
+            )
+            .join(Exam, Result.exam_id == Exam.id)
+            .filter(Exam.academic_year_id == current_year.id)
+            .one()
+        )
         stats = {
             "students": student_scope.with_entities(func.count(func.distinct(Student.id))).scalar() or 0,
             "classes": AcademicYearClass.query.filter(
                 AcademicYearClass.academic_year_level_id.in_(select(current_year_level_ids.c.id)),
                 AcademicYearClass.is_active.is_(True),
             ).count(),
-            "exams": Exam.query.filter_by(academic_year_id=current_year.id).count(),
-            "published": Exam.query.filter_by(
-                academic_year_id=current_year.id,
-                is_published=True,
-            ).count(),
+            "exams": int(exam_total or 0),
+            "published": int(published_exam_total or 0),
             "subjects": AcademicYearSubject.query.filter_by(
                 academic_year_id=current_year.id,
                 is_active=True,
@@ -218,9 +250,23 @@ def dashboard():
             "locked": student_scope.filter(
                 Student.is_result_locked.is_(True)
             ).with_entities(func.count(func.distinct(Student.id))).scalar() or 0,
+            "results": int(result_total or 0),
+            "published_results": int(published_result_total or 0),
+            "teachers": Teacher.query.filter_by(is_active=True, employment_status="Active").count(),
+            "attendance": AttendanceRecord.query.filter_by(academic_year_id=current_year.id).count(),
+            "active_assignments": assignment_scope.filter(TeacherResultAssignment.is_active.is_(True)).count(),
+            "pending_submissions": pending_submissions,
+            "portal_codes_pending": StudentPortalAccessCode.query.filter(
+                StudentPortalAccessCode.status.in_(("draft", "pending"))
+            ).count(),
         }
         latest_results = (
             Result.query
+            .options(
+                joinedload(Result.student),
+                joinedload(Result.exam),
+                joinedload(Result.subject),
+            )
             .join(Exam, Result.exam_id == Exam.id)
             .filter(Exam.academic_year_id == current_year.id)
             .order_by(Result.updated_at.desc())
@@ -228,9 +274,290 @@ def dashboard():
             .all()
         )
     else:
-        stats = {"students": 0, "classes": 0, "exams": 0, "published": 0, "subjects": 0, "locked": 0}
+        stats = {
+            "students": 0, "classes": 0, "exams": 0, "published": 0, "subjects": 0, "locked": 0,
+            "results": 0, "published_results": 0, "teachers": 0, "attendance": 0,
+            "active_assignments": 0, "pending_submissions": 0, "portal_codes_pending": 0,
+        }
         latest_results = []
-    return render_template("admin/dashboard.html", stats=stats, current_year=current_year, latest_results=latest_results)
+
+    def endpoint_available(endpoint):
+        return endpoint in current_app.view_functions
+
+    def dashboard_link(endpoint, permission=None, **params):
+        if permission and not can(permission):
+            return None
+        if not endpoint_available(endpoint):
+            return None
+        return url_for(endpoint, **params)
+
+    quick_actions = []
+    quick_action_specs = [
+        ("Ku dar arday", "Diiwaangeli arday cusub", "fa-user-plus", "gold", "admin.student_form", "students"),
+        ("Natiijooyin", "Dib u eeg oo ansixi", "fa-square-poll-vertical", "blue", "admin_advanced_results.new_dashboard", "results"),
+        ("Xaadirin", "Maamul fadhiyada imtixaanka", "fa-user-check", "teal", "admin_attendance.dashboard", "attendance"),
+        ("Warbixin", "Falanqee xogta waxbarashada", "fa-chart-pie", "violet", "admin_advanced_results.analytics", "advanced_results"),
+    ]
+    for title, description, icon, tone, endpoint, permission in quick_action_specs:
+        href = dashboard_link(endpoint, permission)
+        if href:
+            quick_actions.append({"title": title, "description": description, "icon": icon, "tone": tone, "href": href})
+
+    module_cards = []
+    module_specs = [
+        ("Diiwaannada Waxbarashada", "Natiijooyinka, setup-ka iyo falanqaynta", "fa-graduation-cap", "blue", "admin_advanced_results.new_dashboard", "results", stats["results"], "natiijo"),
+        ("Waaxda Macallimiinta", "Xilsaaris, gudbin iyo ansixin", "fa-chalkboard-user", "violet", "admin_teachers.dashboard", "teachers", stats["teachers"], "macallin"),
+        ("Anshaxa iyo Xaadirka", "Dhacdooyin, xaadirin iyo warbixinno", "fa-person-chalkboard", "teal", "behavior.dashboard", "behavior.view", stats["attendance"], "diiwaan"),
+        ("Fadhiga Imtixaanka", "Halls, kuraas iyo qorshaha fadhi", "fa-chair", "gold", "seat_mixer.index", "seat_arrangement", stats["classes"], "fasal"),
+        ("Kaadhadhka Aqoonsiga", "Samee, xaqiiji oo daabac cards", "fa-id-card-clip", "rose", "admin_id_cards.dashboard", "id_cards", stats["students"], "arday"),
+        ("Warbixinta Xaadirinta", "Diiwaanka iyo PDF-yada xaadirka", "fa-calendar-check", "cyan", "admin_attendance.summary_report", "attendance", stats["attendance"], "diiwaan"),
+        ("Qaab-dhismeedka Nidaamka", "Sanad, heerar, fasallo iyo maaddooyin", "fa-sitemap", "indigo", "admin.config_center", "manage_academic_structure", stats["classes"], "fasal"),
+    ]
+    for title, description, icon, tone, endpoint, permission, count, count_label in module_specs:
+        href = dashboard_link(endpoint, permission)
+        if href:
+            module_cards.append({
+                "title": title,
+                "description": description,
+                "icon": icon,
+                "tone": tone,
+                "href": href,
+                "count": count,
+                "count_label": count_label,
+            })
+    finance_href = dashboard_link("finance.dashboard", "finance.view")
+    if finance_href:
+        module_cards.append({
+            "title": "Maaliyadda Ardayda",
+            "description": "Biillo, lacag-bixin iyo xisaab-koob",
+            "icon": "fa-wallet",
+            "tone": "green",
+            "href": finance_href,
+            "count": "→",
+            "count_label": "fur dashboard",
+        })
+
+    attention_items = []
+    if stats["pending_submissions"]:
+        attention_items.append({"title": f"{stats['pending_submissions']} gudbin macallin ayaa sugaysa", "description": "Dib u eeg oo ansixi natiijooyinka la soo gudbiyey.", "icon": "fa-file-signature", "tone": "violet", "href": dashboard_link("admin_teachers.dashboard", "teachers")})
+    if stats["exams"] > stats["published"]:
+        attention_items.append({"title": f"{stats['exams'] - stats['published']} imtixaan lama daabicin", "description": "Hubi imtixaannada aan weli portalka ardayga ka muuqan.", "icon": "fa-eye-slash", "tone": "gold", "href": dashboard_link("admin.exams", "exams")})
+    if stats["locked"]:
+        attention_items.append({"title": f"{stats['locked']} arday natiijadoodu way xiran tahay", "description": "Fur ama hubi sababta xannibaadda natiijada.", "icon": "fa-lock", "tone": "rose", "href": dashboard_link("admin.students", "students")})
+    if stats["portal_codes_pending"]:
+        attention_items.append({"title": f"{stats['portal_codes_pending']} lambar sireed ayaa sugaya", "description": "Dib u eeg oo ansixi codes-ka portalka.", "icon": "fa-key", "tone": "cyan", "href": dashboard_link("admin_advanced_results.settings", "settings")})
+    if not attention_items:
+        attention_items.append({"title": "Wax hawl degdeg ah ma sugna", "description": "Nidaamku wuxuu u muuqdaa inuu diyaar yahay.", "icon": "fa-circle-check", "tone": "green", "href": dashboard_link("admin.dashboard", "dashboard")})
+
+    published_exam_rate = round((stats["published"] / stats["exams"]) * 100) if stats["exams"] else 0
+    published_result_rate = round((stats["published_results"] / stats["results"]) * 100) if stats["results"] else 0
+    return render_template(
+        "admin/dashboard.html",
+        stats=stats,
+        current_year=current_year,
+        latest_results=latest_results,
+        quick_actions=quick_actions,
+        module_cards=module_cards,
+        attention_items=attention_items,
+        published_exam_rate=published_exam_rate,
+        published_result_rate=published_result_rate,
+        dashboard_date=date.today(),
+    )
+
+
+def _safe_admin_next_url(value):
+    value = str(value or "").strip()
+    return value if value.startswith("/") and not value.startswith("//") else url_for("admin.dashboard")
+
+
+def _owner_console_url(endpoint="owner.dashboard", **values):
+    host = str(current_app.config.get("OWNER_CONSOLE_HOST", "mulkiilaha.sultaan-ems.com")).strip().lower().rstrip(".")
+    return f"{request.scheme}://{host}{url_for(endpoint, **values)}"
+
+
+@admin_bp.route("/schools/switch", methods=["POST"])
+def switch_school():
+    """Switch the active school after verifying the user's membership."""
+    school_id = request.form.get("school_id", type=int)
+    if request.is_json:
+        payload = request.get_json(silent=True) or {}
+        school_id = payload.get("school_id", school_id)
+    school = set_active_school(school_id)
+    next_url = _safe_admin_next_url(request.form.get("next") or request.headers.get("Referer"))
+    if request.is_json or request.headers.get("Accept", "").startswith("application/json"):
+        return jsonify({"success": True, "school": {"id": school.id, "name": school.name}, "next": next_url})
+    flash(f"Dugsiga firfircoon waxaa loo beddelay: {school.name}.", "success")
+    return redirect(next_url)
+
+
+@admin_bp.route("/schools", methods=["GET", "POST"])
+def schools():
+    """Platform-owner screen for creating and reviewing tenant schools."""
+    owner_mode = request.blueprint == "owner" or getattr(g, "owner_console", False)
+    if current_user.role != "super_admin":
+        abort(403)
+    if not owner_mode:
+        return redirect(_owner_console_url("owner.schools"))
+    management_endpoint = "owner.schools"
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        code = request.form.get("code", "").strip().upper()
+        timezone = request.form.get("timezone", "Africa/Mogadishu").strip() or "Africa/Mogadishu"
+        currency = request.form.get("default_currency", "USD").strip().upper() or "USD"
+        if not name or not code:
+            flash("Magaca iyo koodhka dugsiga waa waajib.", "danger")
+        elif len(code) > 40 or not code.replace("-", "").isalnum():
+            flash("Koodhka dugsigu wuxuu qaadan karaa xarfo, tirooyin iyo - oo keliya.", "danger")
+        elif School.query.filter(func.lower(School.name) == name.lower()).first():
+            flash("Dugsi magacan leh hore ayuu u jiraa.", "danger")
+        elif School.query.filter_by(code=code).first():
+            flash("Koodhkan dugsi kale ayaa isticmaala.", "danger")
+        else:
+            base_slug = slug(name) or "school"
+            school_slug = base_slug
+            suffix = 2
+            while School.query.filter_by(slug=school_slug).first():
+                school_slug = f"{base_slug}_{suffix}"
+                suffix += 1
+            school = School(
+                name=name,
+                slug=school_slug,
+                code=code,
+                timezone=timezone,
+                default_currency=currency[:3],
+                is_active=True,
+            )
+            db.session.add(school)
+            db.session.flush()
+            db.session.add(SchoolMembership(
+                school_id=school.id,
+                user_id=current_user.id,
+                role="platform_owner",
+                is_active=True,
+            ))
+            for key, value in {
+                "school_name": school.name,
+                "school_name_so": school.name,
+            }.items():
+                db.session.add(SchoolSetting(school_id=school.id, key=key, value=value))
+            audit("School Created", f"Created school {school.name} ({school.code})")
+            db.session.commit()
+            flash(f"Dugsiga {school.name} waa la abuuray.", "success")
+            return redirect(url_for(management_endpoint))
+    return render_template(
+        "owner/schools.html" if owner_mode else "admin/schools.html",
+        schools=School.query.order_by(School.name.asc()).all(),
+        users=User.query.filter_by(is_active=True).order_by(User.full_name.asc()).all(),
+        school_memberships=SchoolMembership.query.join(School).join(User).order_by(School.name.asc(), User.full_name.asc()).all(),
+        owner_mode=owner_mode,
+    )
+
+
+SCHOOL_BRANDING_SETTING_KEYS = (
+    "school_name", "school_name_so", "school_name_ar", "school_address", "school_phone",
+    "school_email", "school_website", "school_motto", "school_footer", "logo_path",
+    "admin_logo_path", "dashboard_title", "dashboard_subtitle", "primary_color",
+    "secondary_color", "sidebar_color",
+)
+
+
+@admin_bp.route("/schools/<int:school_id>/settings", methods=["GET", "POST"])
+def school_settings(school_id):
+    """Edit branding and public identity for one permitted school."""
+    owner_mode = request.blueprint == "owner" or getattr(g, "owner_console", False)
+    if current_user.role != "super_admin" or not owner_mode:
+        abort(403)
+    school = school_for_user(school_id)
+    if school is None:
+        abort(403)
+    if getattr(g, "active_school_id", None) != school.id:
+        if current_user.role != "super_admin":
+            abort(403)
+        set_active_school(school.id)
+
+    if request.method == "POST":
+        name = request.form.get("school_name", "").strip()
+        code = request.form.get("code", "").strip().upper()
+        public_domain = request.form.get("public_domain", "").strip().lower().rstrip(".")
+        timezone = request.form.get("timezone", "Africa/Mogadishu").strip() or "Africa/Mogadishu"
+        currency = request.form.get("default_currency", "USD").strip().upper() or "USD"
+        if not name or not code:
+            flash("Magaca iyo koodhka dugsiga waa waajib.", "danger")
+        elif len(code) > 40 or not code.replace("-", "").isalnum():
+            flash("Koodhka dugsigu wuxuu qaadan karaa xarfo, tirooyin iyo - oo keliya.", "danger")
+        elif School.query.filter(School.code == code, School.id != school.id).first():
+            flash("Koodhkan dugsi kale ayaa isticmaala.", "danger")
+        elif public_domain and School.query.filter(School.public_domain == public_domain, School.id != school.id).first():
+            flash("Domain-kan dugsi kale ayaa isticmaala.", "danger")
+        else:
+            school.name = name
+            school.code = code
+            school.public_domain = public_domain or None
+            school.timezone = timezone
+            school.default_currency = currency[:3]
+            for key in SCHOOL_BRANDING_SETTING_KEYS:
+                value = request.form.get(key)
+                if value is None:
+                    continue
+                value = value.strip()
+                setting = SchoolSetting.query.filter_by(school_id=school.id, key=key).first()
+                if setting is None:
+                    setting = SchoolSetting(school_id=school.id, key=key)
+                    db.session.add(setting)
+                setting.value = value
+            upload = request.files.get("logo")
+            if upload and upload.filename:
+                if not allowed_file(upload.filename, ALLOWED_PHOTOS):
+                    flash("Logo-gu waa inuu noqdaa JPG, PNG ama WEBP.", "danger")
+                    return redirect(url_for("owner.school_settings", school_id=school.id))
+                image_url = upload_image(upload, "school/branding")
+                school.logo_path = image_url
+                setting = SchoolSetting.query.filter_by(school_id=school.id, key="logo_path").first()
+                if setting is None:
+                    setting = SchoolSetting(school_id=school.id, key="logo_path")
+                    db.session.add(setting)
+                setting.value = image_url
+            audit("School Branding Updated", f"Updated school branding for {school.name} ({school.code})")
+            db.session.commit()
+            flash("Dejinta iyo muuqaalka dugsiga waa la kaydiyey.", "success")
+            return redirect(url_for("owner.school_settings", school_id=school.id))
+
+    scoped_settings = get_settings()
+    return render_template(
+        "owner/school_settings.html" if owner_mode else "admin/school_settings.html",
+        school=school,
+        settings=scoped_settings,
+        owner_mode=owner_mode,
+    )
+
+
+@admin_bp.route("/schools/members", methods=["POST"])
+@admin_bp.route("/schools/<int:school_id>/members", methods=["POST"])
+def add_school_member(school_id=None):
+    """Attach an active platform user to a school with an explicit role."""
+    owner_mode = request.blueprint == "owner" or getattr(g, "owner_console", False)
+    if current_user.role != "super_admin" or not owner_mode:
+        abort(403)
+    school_id = school_id or request.form.get("school_id", type=int)
+    school = School.query.filter_by(id=school_id, is_active=True).first_or_404()
+    user = User.query.filter_by(id=request.form.get("user_id", type=int), is_active=True).first()
+    role = request.form.get("role", "school_admin").strip()
+    allowed_roles = {"school_owner", "school_admin", "finance_manager", "cashier", "accountant", "auditor"}
+    if user is None:
+        flash("Dooro user firfircoon oo sax ah.", "danger")
+    elif role not in allowed_roles:
+        flash("Dooro door sax ah oo user-ka dugsiga ah.", "danger")
+    else:
+        membership = SchoolMembership.query.filter_by(school_id=school.id, user_id=user.id).first()
+        if membership is None:
+            membership = SchoolMembership(school_id=school.id, user_id=user.id)
+            db.session.add(membership)
+        membership.role = role
+        membership.is_active = True
+        audit("School Membership Updated", f"Linked {user.username} to {school.name} as {role}")
+        db.session.commit()
+        flash(f"{user.full_name} waxaa lagu xiray {school.name}.", "success")
+    return redirect(url_for("owner.schools"))
 
 
 def _incident_int_filter(value):
@@ -954,6 +1281,21 @@ def users():
             flash("Password is required for new users.", "danger")
             return redirect(url_for("admin.users"))
         db.session.add(user)
+        db.session.flush()
+        active_school_id = getattr(g, "active_school_id", None)
+        if active_school_id:
+            membership = SchoolMembership.query.filter_by(
+                school_id=active_school_id,
+                user_id=user.id,
+            ).first()
+            if membership is None:
+                membership_role = "platform_owner" if user.role == "super_admin" else "school_admin"
+                db.session.add(SchoolMembership(
+                    school_id=active_school_id,
+                    user_id=user.id,
+                    role=membership_role,
+                    is_active=True,
+                ))
         posted_permissions = request.form.getlist("permissions")
         user.set_permissions(posted_permissions)
         audit("Admin Updates", f"Saved admin {user.username}")
@@ -994,6 +1336,9 @@ def settings():
             "school_motto",
             "principal_name",
             "school_footer",
+            "teacher_analytics_low_average_pct",
+            "teacher_analytics_low_pass_rate_pct",
+            "teacher_analytics_missing_results_pct",
             "teacher_portal_default_exam_id",
             "dashboard_title",
             "dashboard_subtitle",
@@ -1432,6 +1777,7 @@ def settings():
             return jsonify({"success": True, "message": "Settings saved."})
         flash("Settings saved.", "success")
         return redirect(url_for("admin.settings"))
+    current_settings = get_settings()
     teacher_default_exams = (
         Exam.query
         .join(AcademicYear, Exam.academic_year_id == AcademicYear.id)
@@ -1444,11 +1790,10 @@ def settings():
         )
         .all()
     )
-    current_settings = get_settings()
     return render_template(
         "admin/settings.html",
-        teacher_default_exams=teacher_default_exams,
         settings=current_settings,
+        teacher_default_exams=teacher_default_exams,
         top10_tunnel_tracks=_top10_tunnel_tracks(current_settings.get("top10_tunnel_music_tracks")),
         scales=GradeScale.query.order_by(GradeScale.sort_order.asc(), GradeScale.min_score.desc()).all(),
         subjects=Subject.query.order_by(Subject.name).all(),
@@ -5027,12 +5372,12 @@ def config_update_subject(subject_id):
 
     name = str(data.get('name', subject.name) or '').strip()
     pdf_short_name = str(data.get('pdf_short_name', getattr(subject, 'pdf_short_name', None)) or '').strip()
-    if len(pdf_short_name) > 40:
-        return jsonify({'success': False, 'message': 'Magaca gaaban ee PDF-ku kama badnaan karo 40 xaraf.'})
     academic_year_id = _parse_int(data.get('academic_year_id'), subject.academic_year_id)
     year_level_id = _parse_int(data.get('academic_year_level_id'), subject.academic_year_level_id)
     if not name:
         return jsonify({'success': False, 'message': 'Name is required'})
+    if len(pdf_short_name) > 40:
+        return jsonify({'success': False, 'message': 'Magaca gaaban ee PDF-ku kama badnaan karo 40 xaraf.'})
     year_level = validate_year_level(academic_year_id, year_level_id)
     if not year_level:
         return jsonify({'success': False, 'message': 'Academic year and matching academic level are required'})
@@ -5066,8 +5411,8 @@ def config_update_subject(subject_id):
         'sort_order': subject.sort_order,
         'available_class_ids': sorted(old_class_ids - old_excluded_ids) if old_subject_kind == 'exam' else None,
     }
-    subject.pdf_short_name = pdf_short_name or None
     subject.name = name
+    subject.pdf_short_name = pdf_short_name or None
     subject.academic_year_id = academic_year_id
     subject.academic_year_level_id = year_level.id
     subject.subject_kind = subject_kind
@@ -5139,8 +5484,8 @@ def config_update_subject(subject_id):
             'data': {
                 'id': subject.id,
                 'name': subject.name,
-                'max_score': float(subject.max_score or 0),
                 'pdf_short_name': subject.pdf_short_name,
+                'max_score': float(subject.max_score or 0),
                 'sort_order': subject.sort_order,
                 'academic_year_id': subject.academic_year_id,
                 'academic_year_level_id': subject.academic_year_level_id,
