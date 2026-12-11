@@ -41,6 +41,13 @@
   .ta-root .ta-card,.ta-root .ta-kpi{animation:none}
   .ta-root .ta-orb{animation:none;filter:none}
   .ta-root .ta-tag,.ta-root .ta-btn{backdrop-filter:none}
+  /* Keep the active audit section visible while its content is being read. */
+  .ta-root{overflow:visible}
+  .ta-root>.ta-wrap>.ta-card:not(.ta-hero){overflow:visible}
+  .ta-section-head{position:sticky;top:0;z-index:20;margin:-28px -28px 14px;padding:18px 28px 12px;background:var(--ta-card);border-bottom:1px solid var(--ta-line)}
+  .ta-fold .ta-chead{position:sticky;top:0;z-index:20;background:var(--ta-card);box-shadow:0 1px 0 var(--ta-line)}
+  @media(max-width:760px){.ta-section-head{margin:-20px -20px 14px;padding:14px 20px 10px}}
+  @media print{.ta-section-head,.ta-fold .ta-chead{position:static;box-shadow:none}}
 </style>
 
 <div id="teacher-audit-reference" class="ta-root" data-theme="light">
