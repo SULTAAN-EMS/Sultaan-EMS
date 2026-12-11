@@ -58,7 +58,11 @@
   .ta-fold>h2{position:sticky;top:0;z-index:20;margin:0;background:var(--ta-card);box-shadow:0 4px 10px rgba(11,27,58,.04)}
   .ta-fold .ta-chead{position:relative;top:auto;z-index:1;background:transparent;box-shadow:none}
   .ta-fold .ta-chead:after,.ta-section-head:after{content:"";position:absolute;right:0;bottom:-1px;left:0;height:1px;background:var(--ta-line);pointer-events:none}
+  /* Keep table column titles visible under the active audit card header. */
+  .ta-root .ta-tw{overflow-x:auto;overflow-y:visible}
+  .ta-root .ta-tw thead th{position:sticky;top:var(--ta-table-offset,88px);z-index:12;background:var(--ta-soft);box-shadow:inset 0 -1px 0 var(--ta-line)}
   @media(max-width:760px){.ta-section-head{margin:-20px -20px 14px;padding:14px 20px 10px}}
+  @media(max-width:760px){.ta-root .ta-tw thead th{top:var(--ta-table-offset,74px)}}
   @media print{.ta-section-head,.ta-fold>h2{position:static;box-shadow:none}}
 </style>
 
