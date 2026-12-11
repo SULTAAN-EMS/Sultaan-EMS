@@ -189,6 +189,29 @@ def historical_subjects_for_class_scope(
     if not exam or not academic_year_level_id:
         return []
 
+    history_cache = None
+    history_cache_key = None
+    if has_request_context():
+        history_cache = getattr(g, "_historical_subject_scope_cache", None)
+        if history_cache is None:
+            history_cache = {}
+            g._historical_subject_scope_cache = history_cache
+        history_cache_key = (
+            int(exam.id),
+            int(academic_year_level_id),
+            int(academic_year_class_id) if academic_year_class_id else None,
+            int(legacy_class_id) if legacy_class_id else None,
+            tuple(sorted(int(value) for value in (student_ids or []) if value)),
+            bool(include_unpublished),
+        )
+        if history_cache_key in history_cache:
+            return history_cache[history_cache_key]
+
+    def cache_result(value):
+        if history_cache is not None:
+            history_cache[history_cache_key] = value
+        return value
+
     all_year_items = year_subjects(
         exam.academic_year_id,
         academic_year_level_id,
@@ -196,7 +219,7 @@ def historical_subjects_for_class_scope(
         subject_kind="exam",
     )
     if not all_year_items:
-        return []
+        return cache_result([])
 
     current_year_items = year_subjects_for_class_scope(
         exam.academic_year_id,
@@ -216,7 +239,7 @@ def historical_subjects_for_class_scope(
     }
     candidate_subject_ids = set(all_item_by_subject_id) - current_subject_ids
     if not candidate_subject_ids:
-        return []
+        return cache_result([])
 
     evidence_subject_ids = set()
     student_ids = {student_id for student_id in (student_ids or []) if student_id}
@@ -237,10 +260,20 @@ def historical_subjects_for_class_scope(
         )
 
         attendance_scope_filters = [AttendanceRecord.exam_id == exam.id]
-        legacy_exam_type = ExamType.query.filter_by(
-            academic_year_id=exam.academic_year_id,
-            name=exam.name,
-        ).first()
+        legacy_exam_type_cache = getattr(g, "_legacy_exam_type_cache", None) if has_request_context() else None
+        if legacy_exam_type_cache is None and has_request_context():
+            legacy_exam_type_cache = {}
+            g._legacy_exam_type_cache = legacy_exam_type_cache
+        legacy_exam_key = (int(exam.academic_year_id), str(exam.name or "").strip().casefold())
+        if legacy_exam_type_cache is not None and legacy_exam_key in legacy_exam_type_cache:
+            legacy_exam_type = legacy_exam_type_cache[legacy_exam_key]
+        else:
+            legacy_exam_type = ExamType.query.filter_by(
+                academic_year_id=exam.academic_year_id,
+                name=exam.name,
+            ).first()
+            if legacy_exam_type_cache is not None:
+                legacy_exam_type_cache[legacy_exam_key] = legacy_exam_type
         if legacy_exam_type:
             attendance_scope_filters.append(
                 and_(
@@ -289,7 +322,7 @@ def historical_subjects_for_class_scope(
     historical_subjects = scoped_legacy_subjects(historical_items)
     for subject in historical_subjects:
         subject.is_historical = True
-    return historical_subjects
+    return cache_result(historical_subjects)
 
 
 DEFAULT_SETTINGS = {

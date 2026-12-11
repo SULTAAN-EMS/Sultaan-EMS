@@ -611,7 +611,11 @@ function openGradeDrillDown(grade, color) {
   const params = new URLSearchParams(window.location.search);
   params.set('grade', grade);
 
-  fetch(`{{ url_for('admin_advanced_results.analytics_grade_drill_down') }}?${params.toString()}`)
+  // The modal has its own loading state. Do not cover the whole analytics
+  // page with the shared navigation overlay for this small drill-down call.
+  fetch(`{{ url_for('admin_advanced_results.analytics_grade_drill_down') }}?${params.toString()}`, {
+    headers: { 'X-No-Loader': '1' }
+  })
     .then(async (res) => {
       const body = await res.text();
       let data;

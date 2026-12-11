@@ -14,10 +14,12 @@ from sqlalchemy import and_, or_
 from sqlalchemy.orm import contains_eager, joinedload, selectinload
 
 from .behavior_service import (
+    SCOREABLE_ATTENDANCE_STATUS_KEYS,
     BehaviorValidationError,
     attendance_points_projection,
     calculate_annual_behavior_score,
     calculate_session_score,
+    decimal_value,
     validate_behavior_configuration,
 )
 from .behavior_grading import behavior_grade_for_score
@@ -85,6 +87,117 @@ def _session_matches_exam(session, exam):
         and legacy_exam.academic_year_id == exam.academic_year_id
         and (legacy_exam.name or "").strip().casefold() == (exam.name or "").strip().casefold()
     )
+
+
+def _compact_session_score(configuration, session, events, attendance_records):
+    """Project one session without repeating per-student validation work.
+
+    Analytics only needs the selected session score and maximum.  The normal
+    report path still uses ``calculate_session_score`` below, while this
+    read-only path applies the same scoring equations to already-loaded rows.
+    Keeping the aggregation here avoids an O(students * sessions) validation
+    and list-filtering cost on the analytics trend.
+    """
+    maximum = decimal_value(session.maximum_score, "Session maximum", minimum="0.001")
+    behavior_value = getattr(session, "behavior_allocation", None)
+    attendance_value = getattr(session, "attendance_allocation", None)
+    legacy_scoring = behavior_value is None or attendance_value is None
+    if legacy_scoring:
+        behavior_allocation = maximum
+        attendance_allocation = None
+    else:
+        behavior_allocation = decimal_value(
+            behavior_value, "Behavior allocation", minimum="0"
+        )
+        attendance_allocation = decimal_value(
+            attendance_value, "Attendance allocation", minimum="0"
+        )
+        if (behavior_allocation + attendance_allocation).quantize(Decimal("0.001")) != maximum:
+            raise BehaviorValidationError(
+                "Behavior and Attendance allocations must equal the session maximum"
+            )
+
+    start_date = getattr(session, "period_start_date", None)
+    end_date = getattr(session, "period_end_date", None)
+    scoped_events = [
+        row
+        for row in events or ()
+        if (getattr(row, "status", "active") or "active").strip().lower() == "active"
+        and (start_date is None or row.occurred_at.date() >= start_date)
+        and (end_date is None or row.occurred_at.date() <= end_date)
+    ]
+    positive_raw = sum(
+        (
+            decimal_value(row.points_applied, "Event points")
+            for row in scoped_events
+            if row.polarity == "positive"
+        ),
+        Decimal("0.000"),
+    )
+    negative_raw = sum(
+        (
+            decimal_value(row.points_applied, "Event points")
+            for row in scoped_events
+            if row.polarity == "negative"
+        ),
+        Decimal("0.000"),
+    ).quantize(Decimal("0.001"))
+    positive_capacity = (behavior_allocation / Decimal("2")).quantize(Decimal("0.001"))
+    positive_applied = min(positive_raw, positive_capacity).quantize(Decimal("0.001"))
+    negative_applied = min(negative_raw, positive_capacity).quantize(Decimal("0.001"))
+    behavior_score = max(
+        Decimal("0.000"),
+        min(
+            behavior_allocation,
+            (positive_capacity + positive_applied - negative_applied).quantize(Decimal("0.001")),
+        ),
+    )
+
+    if legacy_scoring:
+        legacy_attendance = attendance_points_projection(attendance_records or ())
+        positive_raw += legacy_attendance["positive_points"]
+        positive_applied = min(positive_raw, positive_capacity).quantize(Decimal("0.001"))
+        negative_raw += legacy_attendance["negative_points"]
+        negative_applied = negative_raw.quantize(Decimal("0.001"))
+        final = max(
+            Decimal("0.000"),
+            min(maximum, positive_capacity + positive_applied - negative_applied),
+        ).quantize(Decimal("0.001"))
+        return final, maximum
+
+    canonical_rows = [
+        row
+        for row in attendance_records or ()
+        if (getattr(row, "status", "active") or "active").strip().lower()
+        not in {"voided", "deleted"}
+        and not getattr(row, "deleted_at", None)
+        and (row.status_key_snapshot or "").strip().lower()
+        in SCOREABLE_ATTENDANCE_STATUS_KEYS
+        and (start_date is None or row.attendance_date >= start_date)
+        and (end_date is None or row.attendance_date <= end_date)
+    ]
+    if attendance_allocation == 0:
+        attendance_score = Decimal("0.000")
+    elif not canonical_rows:
+        return None, maximum
+    else:
+        attendance_projection = attendance_points_projection(canonical_rows)
+        positive_evidence = attendance_projection["positive_points"]
+        negative_evidence = attendance_projection["negative_points"]
+        if positive_evidence == 0 and negative_evidence > 0:
+            configured_total = (attendance_allocation - negative_evidence).quantize(Decimal("0.001"))
+        else:
+            configured_total = (positive_evidence - negative_evidence).quantize(Decimal("0.001"))
+        attendance_score = max(
+            Decimal("0.000"),
+            min(attendance_allocation, configured_total),
+        ).quantize(Decimal("0.001"))
+
+    final = max(
+        Decimal("0.000"),
+        min(maximum, (behavior_score + attendance_score).quantize(Decimal("0.001"))),
+    ).quantize(Decimal("0.001"))
+    return final, maximum
 
 
 def _request_cache(name):
@@ -165,62 +278,87 @@ def get_behavior_scores_for_students(
     if not students or not exam or not exam.academic_year_id or not academic_year_level_id:
         return summary_by_student
 
+    analytics_scope_cache = None
+    cached_analytics_scope = None
+    if not include_annual:
+        analytics_scope_cache = _request_cache("_behavior_analytics_scope_cache")
+        cache_key = (
+            int(exam.academic_year_id),
+            int(academic_year_level_id),
+            tuple(sorted(summary_by_student)),
+        )
+        cached_analytics_scope = (
+            analytics_scope_cache.get(cache_key)
+            if analytics_scope_cache is not None else None
+        )
+
     # Resolve critical badges once for the whole roster instead of once per
     # student when the class list or its PDF is generated.
     from .services import critical_subject_badges
 
-    try:
-        critical_badges = critical_subject_badges(exam, academic_year_level_id)
-    except PromotionValidationError:
+    if include_annual:
+        try:
+            critical_badges = critical_subject_badges(exam, academic_year_level_id)
+        except PromotionValidationError:
+            critical_badges = {}
+    else:
+        # Analytics only consumes session totals. Avoid loading promotion
+        # metadata and badge relationships that belong to detailed reports.
         critical_badges = {}
 
-    enrollments = (
-        StudentEnrollment.query
-        .options(
-            joinedload(StudentEnrollment.academic_year_level),
-            joinedload(StudentEnrollment.academic_year_class),
+    if cached_analytics_scope is not None:
+        enrollments = cached_analytics_scope["enrollments"]
+    else:
+        enrollments = (
+            StudentEnrollment.query
+            .options(
+                joinedload(StudentEnrollment.academic_year_level),
+                joinedload(StudentEnrollment.academic_year_class),
+            )
+            .filter(
+                StudentEnrollment.student_id.in_(summary_by_student),
+                StudentEnrollment.academic_year_id == exam.academic_year_id,
+                StudentEnrollment.academic_year_level_id == academic_year_level_id,
+                StudentEnrollment.status.in_(("active", "completed")),
+            )
+            .all()
         )
-        .filter(
-            StudentEnrollment.student_id.in_(summary_by_student),
-            StudentEnrollment.academic_year_id == exam.academic_year_id,
-            StudentEnrollment.academic_year_level_id == academic_year_level_id,
-            StudentEnrollment.status.in_(("active", "completed")),
-        )
-        .all()
-    )
     if not enrollments:
         return summary_by_student
 
     enrollment_ids = [enrollment.id for enrollment in enrollments]
-    configurations = (
-        BehaviorConfiguration.query
-        .options(
-            joinedload(BehaviorConfiguration.academic_year_level),
-            selectinload(BehaviorConfiguration.academic_year_levels),
-            selectinload(BehaviorConfiguration.sessions).joinedload(BehaviorSession.exam),
-            selectinload(BehaviorConfiguration.sessions).joinedload(BehaviorSession.exam_type),
-        )
-        .join(
-            AcademicYearSubject,
-            AcademicYearSubject.id == BehaviorConfiguration.academic_year_subject_id,
-        )
-        .filter(
-            BehaviorConfiguration.academic_year_id == exam.academic_year_id,
-            or_(
-                BehaviorConfiguration.academic_year_levels.any(
-                    BehaviorConfigurationLevel.academic_year_level_id == academic_year_level_id
+    if cached_analytics_scope is not None:
+        configurations = cached_analytics_scope["configurations"]
+    else:
+        configurations = (
+            BehaviorConfiguration.query
+            .options(
+                joinedload(BehaviorConfiguration.academic_year_level),
+                selectinload(BehaviorConfiguration.academic_year_levels),
+                selectinload(BehaviorConfiguration.sessions).joinedload(BehaviorSession.exam),
+                selectinload(BehaviorConfiguration.sessions).joinedload(BehaviorSession.exam_type),
+            )
+            .join(
+                AcademicYearSubject,
+                AcademicYearSubject.id == BehaviorConfiguration.academic_year_subject_id,
+            )
+            .filter(
+                BehaviorConfiguration.academic_year_id == exam.academic_year_id,
+                or_(
+                    BehaviorConfiguration.academic_year_levels.any(
+                        BehaviorConfigurationLevel.academic_year_level_id == academic_year_level_id
+                    ),
+                    and_(
+                        ~BehaviorConfiguration.academic_year_levels.any(),
+                        BehaviorConfiguration.academic_year_level_id == academic_year_level_id,
+                    ),
                 ),
-                and_(
-                    ~BehaviorConfiguration.academic_year_levels.any(),
-                    BehaviorConfiguration.academic_year_level_id == academic_year_level_id,
-                ),
-            ),
-            AcademicYearSubject.subject_kind == "behavior",
-            AcademicYearSubject.is_active.is_(True),
+                AcademicYearSubject.subject_kind == "behavior",
+                AcademicYearSubject.is_active.is_(True),
+            )
+            .order_by(BehaviorConfiguration.id.asc())
+            .all()
         )
-        .order_by(BehaviorConfiguration.id.asc())
-        .all()
-    )
 
     prepared_configurations = []
     for configuration in configurations:
@@ -243,35 +381,111 @@ def get_behavior_scores_for_students(
     # Behavior configurations the year contains.  The previous loop repeated
     # one event query and one attendance query for every configuration, which
     # made class ranks and result PDFs slow as Behavior subjects increased.
-    configuration_ids = [configuration.id for configuration, _session in prepared_configurations]
-    events_by_configuration = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
-    attendance_by_configuration = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
-    if configuration_ids:
-        for event in (
-            BehaviorEvent.query
-            .filter(
-                BehaviorEvent.behavior_configuration_id.in_(configuration_ids),
-                BehaviorEvent.student_enrollment_id.in_(enrollment_ids),
-                BehaviorEvent.status == "active",
-            )
-            .order_by(BehaviorEvent.occurred_at.asc(), BehaviorEvent.id.asc())
-            .all()
-        ):
-            events_by_configuration[event.behavior_configuration_id][event.student_enrollment_id][event.behavior_session_id].append(event)
-        for record in (
-            BehaviorAttendanceRecord.query
-            .filter(
-                BehaviorAttendanceRecord.behavior_configuration_id.in_(configuration_ids),
-                BehaviorAttendanceRecord.student_enrollment_id.in_(enrollment_ids),
-                BehaviorAttendanceRecord.status == "active",
-            )
-            .order_by(
-                BehaviorAttendanceRecord.attendance_date.asc(),
-                BehaviorAttendanceRecord.id.asc(),
-            )
-            .all()
-        ):
-            attendance_by_configuration[record.behavior_configuration_id][record.student_enrollment_id][record.behavior_session_id].append(record)
+    if cached_analytics_scope is not None:
+        events_by_configuration = cached_analytics_scope["events"]
+        attendance_by_configuration = cached_analytics_scope["attendance"]
+    else:
+        # The selected exam changes the session projection, not the roster
+        # ledger. Cache the complete year/level ledger so the trend can reuse
+        # these reads for every exam in the same request.
+        configuration_ids = [configuration.id for configuration in configurations]
+        events_by_configuration = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
+        attendance_by_configuration = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
+        if configuration_ids:
+            for event in (
+                BehaviorEvent.query
+                .filter(
+                    BehaviorEvent.behavior_configuration_id.in_(configuration_ids),
+                    BehaviorEvent.student_enrollment_id.in_(enrollment_ids),
+                    BehaviorEvent.status == "active",
+                )
+                .order_by(BehaviorEvent.occurred_at.asc(), BehaviorEvent.id.asc())
+                .all()
+            ):
+                events_by_configuration[event.behavior_configuration_id][event.student_enrollment_id][event.behavior_session_id].append(event)
+            for record in (
+                BehaviorAttendanceRecord.query
+                .filter(
+                    BehaviorAttendanceRecord.behavior_configuration_id.in_(configuration_ids),
+                    BehaviorAttendanceRecord.student_enrollment_id.in_(enrollment_ids),
+                    BehaviorAttendanceRecord.status == "active",
+                )
+                .order_by(
+                    BehaviorAttendanceRecord.attendance_date.asc(),
+                    BehaviorAttendanceRecord.id.asc(),
+                )
+                .all()
+            ):
+                attendance_by_configuration[record.behavior_configuration_id][record.student_enrollment_id][record.behavior_session_id].append(record)
+        if analytics_scope_cache is not None:
+            analytics_scope_cache[cache_key] = {
+                "enrollments": enrollments,
+                "configurations": configurations,
+                "events": events_by_configuration,
+                "attendance": attendance_by_configuration,
+            }
+
+    if not include_annual:
+        # The analytics route needs only session score/max values. Calculate
+        # them from the two already-batched ledgers instead of rebuilding the
+        # full report projection for every student and every trend exam.
+        for configuration, selected_session in prepared_configurations:
+            try:
+                # Validate the immutable allocation contract once per session.
+                _compact_session_score(configuration, selected_session, (), ())
+            except BehaviorValidationError:
+                continue
+
+            events_by_enrollment = events_by_configuration.get(configuration.id, {})
+            attendance_by_enrollment = attendance_by_configuration.get(configuration.id, {})
+            for enrollment in enrollments:
+                try:
+                    final_score, maximum_score = _compact_session_score(
+                        configuration,
+                        selected_session,
+                        events_by_enrollment.get(enrollment.id, {}).get(selected_session.id, ()),
+                        attendance_by_enrollment.get(enrollment.id, {}).get(selected_session.id, ()),
+                    )
+                except BehaviorValidationError:
+                    continue
+
+                student_summary = summary_by_student[enrollment.student_id]
+                configuration_summary = student_summary["by_configuration"].setdefault(
+                    configuration.id,
+                    {
+                        "configuration_id": configuration.id,
+                        "subject_name": "Anshax iyo Xaadir",
+                        "has_reports": False,
+                        "scored": False,
+                        "incomplete": False,
+                        "score": Decimal("0"),
+                        "maximum": Decimal("0"),
+                        "session_score": None,
+                        "session_maximum": None,
+                        "annual_maximum": None,
+                        "grade_point": 0.0,
+                        "critical_badge": None,
+                        "passed": False,
+                    },
+                )
+                student_summary["has_reports"] = True
+                configuration_summary["has_reports"] = True
+                configuration_summary["session_score"] = (
+                    float(final_score) if final_score is not None else None
+                )
+                configuration_summary["session_maximum"] = float(maximum_score)
+                if final_score is None:
+                    configuration_summary["incomplete"] = True
+                else:
+                    final_score = Decimal(str(final_score))
+                    configuration_summary["scored"] = True
+                    configuration_summary["score"] += final_score
+                    configuration_summary["maximum"] += maximum_score
+                    student_summary["session_score"] += final_score
+                    student_summary["session_maximum"] += maximum_score
+                    student_summary["report_session_score"] += final_score
+                    student_summary["report_session_maximum"] += maximum_score
+        return summary_by_student
 
     for configuration, selected_session in prepared_configurations:
 

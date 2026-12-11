@@ -19,7 +19,7 @@ from . import db
 from .audit import audit
 from .cloudinary_service import cloudinary_thumbnail_url, upload_image
 from .import_wizard import normalize_student_phone, process_result_import, process_student_import, result_entry_import_template, student_template
-from .models import AcademicYear, AcademicClass, AcademicLevel, AcademicSection, AcademicYearClass, AcademicYearLevel, AcademicYearSubject, AttendanceRecord, Exam, ExamType, ExamMarkingConfiguration, GradeScale, IncidentReport, Result, SchoolClass, Setting, Student, StudentCodeAlias, StudentEnrollment, StudentEnrollmentMovement, StudentPortalAccessCode, StudentPortalAccessPolicy, Subject, Teacher, LabelTranslation
+from .models import AcademicYear, AcademicClass, AcademicLevel, AcademicSection, AcademicYearClass, AcademicYearClassSubjectExclusion, AcademicYearLevel, AcademicYearSubject, AttendanceRecord, Exam, ExamType, ExamMarkingConfiguration, GradeScale, IncidentReport, Result, SchoolClass, Setting, Student, StudentCodeAlias, StudentEnrollment, StudentEnrollmentMovement, StudentPortalAccessCode, StudentPortalAccessPolicy, Subject, Teacher, LabelTranslation
 from .academic_hierarchy import (
     students_for_year_scope_query,
     year_classes,
@@ -3266,10 +3266,10 @@ def save_result_entry():
 
             if score_key not in request.form:
                 continue
-            
+
             raw_score = request.form.get(score_key, "").strip()
             grade_override = request.form.get(override_key, "").strip()
-            
+
             if not raw_score:
                 result = results_dict.get((student.id, subject.id))
                 if result:
@@ -3505,17 +3505,45 @@ def analytics():
     # made excluded subjects and other-shift subjects leak into the selector.
     subject_items_by_id = {}
     subject_classes = [selected_year_class] if selected_year_class else classes
-    for year_class in subject_classes:
-        if not year_class or not year_class.is_active:
-            continue
-        class_level_id = year_class.academic_year_level_id
-        for item in year_subjects_for_class_scope(
-            selected_year.id,
-            class_level_id,
-            year_class.id,
-            subject_kind="exam",
-        ):
-            subject_items_by_id[item.id] = item
+    subject_classes = [item for item in subject_classes if item and item.is_active]
+    subject_class_ids = [item.id for item in subject_classes if item.id]
+    subject_level_ids = {item.academic_year_level_id for item in subject_classes}
+    if subject_level_ids:
+        # Read all offerings and class exclusions once. The previous loop
+        # called year_subjects_for_class_scope for every visible class, which
+        # multiplied DB round-trips on the all-classes view.
+        candidate_subjects = (
+            AcademicYearSubject.query
+            .filter(
+                AcademicYearSubject.academic_year_id == selected_year.id,
+                AcademicYearSubject.academic_year_level_id.in_(subject_level_ids),
+                AcademicYearSubject.subject_kind == "exam",
+                AcademicYearSubject.is_active.is_(True),
+            )
+            .order_by(
+                AcademicYearSubject.sort_order.asc(),
+                AcademicYearSubject.name.asc(),
+                AcademicYearSubject.id.asc(),
+            )
+            .all()
+        )
+        exclusions_by_class = defaultdict(set)
+        if subject_class_ids:
+            for exclusion in (
+                AcademicYearClassSubjectExclusion.query
+                .filter(AcademicYearClassSubjectExclusion.academic_year_class_id.in_(subject_class_ids))
+                .all()
+            ):
+                exclusions_by_class[exclusion.academic_year_class_id].add(
+                    exclusion.academic_year_subject_id
+                )
+        for item in candidate_subjects:
+            if any(
+                item.academic_year_level_id == year_class.academic_year_level_id
+                and item.id not in exclusions_by_class.get(year_class.id, set())
+                for year_class in subject_classes
+            ):
+                subject_items_by_id[item.id] = item
     if not subject_items_by_id and effective_year_level_id:
         # A year-level with no class rows still needs its configured subjects
         # to remain selectable while setup is being completed.
@@ -4632,6 +4660,7 @@ def analytics_grade_drill_down():
         selected_shift=selected_shift,
         selected_year_class_id=selected_year_class.id if selected_year_class else None,
         selected_subject_legacy_id=selected_subject_legacy_id,
+        include_trend=False,
     )
     rows = [
         row for row in analytics_data.get("grade_drill_rows", [])
@@ -4655,6 +4684,7 @@ def build_analytics_data(
     selected_shift=None,
     selected_year_class_id=None,
     selected_subject_legacy_id=None,
+    include_trend=True,
 ):
     """Build the admin analytics snapshot from the same scope as the PDF.
 
@@ -4980,40 +5010,41 @@ def build_analytics_data(
 
     # Compare only this page's exact student population.  The old query used
     # every result in the year, which mixed Gelin Hore and Gelin Dambe.
-    year_exams = (
-        Exam.query.filter_by(academic_year_id=exam.academic_year_id, is_active=True)
-        .order_by(Exam.sort_order.asc(), Exam.created_at.asc(), Exam.id.asc())
-        .all()
-    )
-    student_ids = set(students_by_id)
-    trend_results = (
-        Result.query.options(selectinload(Result.subject))
-        .filter(
-            Result.exam_id.in_([item.id for item in year_exams] or [-1]),
-            Result.student_id.in_(student_ids or {-1}),
-            Result.is_published.is_(True),
-        )
-        .all()
-        if student_ids and year_exams else []
-    )
     trend_by_exam = defaultdict(list)
-    for result in trend_results:
-        trend_by_exam[result.exam_id].append(result)
     trend_labels = []
     trend_scores = []
-    for trend_exam in year_exams:
-        if trend_exam.id == exam.id:
-            trend_rows, _stats, _expected, trend_actual, _pcts = current_calculation
-        else:
-            trend_rows, _stats, _expected, trend_actual, _pcts = calculate_exam(
-                trend_exam,
-                trend_by_exam.get(trend_exam.id, []),
+    if include_trend:
+        year_exams = (
+            Exam.query.filter_by(academic_year_id=exam.academic_year_id, is_active=True)
+            .order_by(Exam.sort_order.asc(), Exam.created_at.asc(), Exam.id.asc())
+            .all()
+        )
+        student_ids = set(students_by_id)
+        trend_results = (
+            Result.query.options(selectinload(Result.subject))
+            .filter(
+                Result.exam_id.in_([item.id for item in year_exams] or [-1]),
+                Result.student_id.in_(student_ids or {-1}),
+                Result.is_published.is_(True),
             )
-        trend_total_score = sum(row["score"] for row in trend_rows)
-        trend_total_max = sum(row["maximum"] for row in trend_rows)
-        if trend_actual or trend_exam.id == exam.id:
-            trend_labels.append(trend_exam.name)
-            trend_scores.append(round(trend_total_score / trend_total_max * 100, 2) if trend_total_max else 0)
+            .all()
+            if student_ids and year_exams else []
+        )
+        for result in trend_results:
+            trend_by_exam[result.exam_id].append(result)
+        for trend_exam in year_exams:
+            if trend_exam.id == exam.id:
+                trend_rows, _stats, _expected, trend_actual, _pcts = current_calculation
+            else:
+                trend_rows, _stats, _expected, trend_actual, _pcts = calculate_exam(
+                    trend_exam,
+                    trend_by_exam.get(trend_exam.id, []),
+                )
+            trend_total_score = sum(row["score"] for row in trend_rows)
+            trend_total_max = sum(row["maximum"] for row in trend_rows)
+            if trend_actual or trend_exam.id == exam.id:
+                trend_labels.append(trend_exam.name)
+                trend_scores.append(round(trend_total_score / trend_total_max * 100, 2) if trend_total_max else 0)
 
     return {
         "grade_distribution": {
@@ -6290,7 +6321,7 @@ def students_management():
             stage_key = _student_stage_key(level)
             if stage_key:
                 stats[stage_key] += level_count
-        
+
         # A locked result is still an active student; use the enrollment record's
         # actual student status instead of treating result lock as inactivity.
         stats["active_students"] = scope_query.filter(

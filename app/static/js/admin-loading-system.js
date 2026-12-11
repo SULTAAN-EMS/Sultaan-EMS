@@ -11,6 +11,10 @@
   var hideFrame = null;
   var safetyTimer = null;
   var navigationTimer = null;
+  var asyncLoaderTimer = null;
+  var pendingAsyncRequests = 0;
+  var asyncLoaderVisible = false;
+  var ASYNC_LOADER_DELAY = 180;
   var isHiding = false;
 
   function normaliseDesign(value) {
@@ -82,7 +86,8 @@
     if (safetyTimer) clearTimeout(safetyTimer);
     if (hideFrame) cancelAnimationFrame(hideFrame);
     if (navigationTimer) clearTimeout(navigationTimer);
-    progressTimer = safetyTimer = hideFrame = navigationTimer = null;
+    if (asyncLoaderTimer) clearTimeout(asyncLoaderTimer);
+    progressTimer = safetyTimer = hideFrame = navigationTimer = asyncLoaderTimer = null;
   }
 
   function showLoader(designId, initialPct) {
@@ -109,6 +114,7 @@
       activeOverlay.innerHTML = '';
     }
     activeOverlay = null;
+    asyncLoaderVisible = false;
     isHiding = false;
     currentPct = 0;
   }
@@ -121,6 +127,7 @@
     // response, or XHR loadend. The UI no longer counts to 100 on its own.
     updateProgress(100);
     activeOverlay.classList.add('fade-out');
+    asyncLoaderVisible = false;
     setTimeout(forceClear, 180);
   }
 
@@ -142,11 +149,33 @@
     navigationTimer = setTimeout(function () {
       navigationTimer = null;
       showLoader();
-    }, 120);
+    }, 240);
   }
 
   function pageLoaderDisabled() {
     return Boolean((window.SYSTEM_LOADER_CONFIG || {}).disablePageLoader);
+  }
+
+  function beginAsyncLoader() {
+    pendingAsyncRequests += 1;
+    if (pendingAsyncRequests !== 1 || activeOverlay || asyncLoaderTimer) return;
+    asyncLoaderTimer = setTimeout(function () {
+      asyncLoaderTimer = null;
+      if (pendingAsyncRequests > 0 && !activeOverlay) {
+        asyncLoaderVisible = true;
+        showLoader();
+      }
+    }, ASYNC_LOADER_DELAY);
+  }
+
+  function endAsyncLoader() {
+    pendingAsyncRequests = Math.max(0, pendingAsyncRequests - 1);
+    if (pendingAsyncRequests !== 0) return;
+    if (asyncLoaderTimer) {
+      clearTimeout(asyncLoaderTimer);
+      asyncLoaderTimer = null;
+    }
+    if (asyncLoaderVisible) hideLoader();
   }
 
   function finishNavigationWhenReady() {
@@ -221,8 +250,8 @@
       var args = arguments;
       var url = typeof args[0] === 'string' ? args[0] : args[0] && args[0].url;
       var bypass = skipLoader(url, args[1]);
-      if (!bypass) showLoader();
-      return originalFetch.apply(this, args).then(function (response) { if (!bypass) hideLoader(); return response; }, function (error) { if (!bypass) hideLoader(); throw error; });
+      if (!bypass) beginAsyncLoader();
+      return originalFetch.apply(this, args).then(function (response) { if (!bypass) endAsyncLoader(); return response; }, function (error) { if (!bypass) endAsyncLoader(); throw error; });
     };
   }
 
@@ -232,9 +261,8 @@
   XMLHttpRequest.prototype.send = function () {
     var bypass = skipLoader(this._loaderUrl);
     if (!bypass) {
-      showLoader();
-      this.addEventListener('loadend', hideLoader, { once: true });
-      this.addEventListener('error', forceClear, { once: true });
+      beginAsyncLoader();
+      this.addEventListener('loadend', endAsyncLoader, { once: true });
     }
     return originalSend.apply(this, arguments);
   };
