@@ -1896,6 +1896,20 @@ def _analytics_filter_rows(teacher):
                 "subject": subject.name,
             }
         )
+    # Keep the initial selector deterministic.  The shift is deliberately
+    # ordered before exam/class so the browser never builds a mixed-shift
+    # option list from database insertion order.
+    shift_order = {"Gelin Hore": 0, "Gelin Dambe": 1, "Gelin aan la cayimin": 2}
+    rows.sort(
+        key=lambda row: (
+            shift_order.get(row["shift"], 9),
+            row["exam"].casefold(),
+            row["level"].casefold(),
+            row["cls"].casefold(),
+            row["subject"].casefold(),
+        )
+    )
+    rows.sort(key=lambda row: row["year"], reverse=True)
     return rows
 
 
@@ -1928,6 +1942,11 @@ def analytics_api_data():
         "cls": (request.args.get("cls") or "").strip(),
         "subject": (request.args.get("subject") or "").strip(),
     }
+    # Analytics is always a single-shift report.  The UI selects the first
+    # real shift automatically, while this guard prevents a hand-crafted or
+    # stale URL from silently combining morning and afternoon assignments.
+    if not labels["shift"]:
+        return jsonify({"empty": True, "message": "Dooro gelinka si loo kala saaro xogta imtixaanka."})
     assignment_query = (
         TeacherResultAssignment.query
         .filter(

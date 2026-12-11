@@ -96,6 +96,8 @@ table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px;marg
  @media(max-width:600px){.sub-drill-scroll{overflow-x:visible;margin-right:0;padding-bottom:0}.sub-drill table{min-width:100%;width:100%;table-layout:fixed}.sub-drill th,.sub-drill td{padding:8px 4px}.sub-drill th{font-size:8px;line-height:1.15;white-space:normal}.sub-drill th:first-child,.sub-drill td:first-child{width:35%}.sub-drill th:nth-child(2),.sub-drill td:nth-child(2){width:13%}.sub-drill th:nth-child(3),.sub-drill td:nth-child(3){width:17%}.sub-drill th:nth-child(4),.sub-drill td:nth-child(4){width:11%}.sub-drill th:nth-child(5),.sub-drill td:nth-child(5){width:24%}.student-photo{width:28px;height:28px}.student-detail{gap:5px;align-items:flex-start}.student-copy b{line-height:1.18;overflow-wrap:anywhere}.drill-status{font-size:8.5px;padding:2px 3px;white-space:normal;overflow-wrap:anywhere}.student-copy small{font-size:8.5px}.grade-drill-table tr{grid-template-columns:30px 58px minmax(0,1fr) 46px 82px}.grade-drill-table th,.grade-drill-table td{padding:7px 4px}.grade-drill-table{font-size:11px}.grade-drill-photo{width:30px;height:30px}.grade-drill-id{font-size:8px}.grade-drill-name{font-size:10.5px;line-height:1.18}.grade-drill-points{font-size:10px}.grade-drill-meta span{font-size:10px;padding:4px 6px}.grade-drill-meta b{font-size:9px}}
 .rsw{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 12px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:11px 4px;font:inherit;color:inherit;cursor:pointer;border-radius:8px}
+.student-row-leading{display:flex;align-items:center;gap:8px;min-width:0}
+.row .student-row-leading .student-photo{width:40px;height:40px;border-radius:50%}
 .row:first-of-type{border-top:0}.row:hover{background:var(--bg)}.row:active{background:var(--neub)}
 .row b{display:block;font-weight:600}.row small{color:var(--mut);font-size:12.5px}.row .rsw{grid-column:2/-1;margin:0}
 .av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--b);color:var(--c);font-weight:700;font-size:13px}
@@ -375,7 +377,9 @@ const SCHOOL=cv(document.body.dataset.school,'Taysiir International Schools'),LO
 const API=(RAW&&!RAW.includes('{'+ '{')?RAW:location.pathname.replace(/\.html?$/,'')).replace(/\/+$/,'');
 const SAMPLE_DEFAULT=false; /* true = xog sample ah (API la'aan). Marka API-ga dhabta ah la xiro, ka dhig false (ama ?sample=0) */
 const QS=new URLSearchParams(location.search),SAMPLE=QS.get('sample')==='0'?false:(QS.get('sample')==='1'||SAMPLE_DEFAULT);
-const KEYS=['year','shift','exam','level','cls','subject'],OPT=['shift','cls','subject'];
+/* Gelinku waa qayb ka mid ah scope-ka rasmiga ah; ha lagu darin "Dhammaan"
+   si imtixaannada gelin hore iyo gelin dambe aysan isugu dhex milmin. */
+const KEYS=['year','shift','exam','level','cls','subject'],OPT=['cls','subject'];
 let A=[],D=null,S={},activeLoad=null;
 // Keep completed reports only for this open page.  This makes returning to a
 // just-viewed filter instant without serving stale data after a page refresh.
@@ -485,6 +489,7 @@ const cnt=v=>{const m=/^(\d+(?:\.\d+)?)(%?)$/.exec(String(v));return m?` data-to
 const kpi=(i,t,l,v,x='')=>`<div class="kpi ${t}">${ib(i,t)}<div><small>${l}</small><b${cnt(v)}>${v}</b>${x}</div></div>`;
 const cols=(items,tone)=>`<div class="cols" role="img" aria-label="Jaantus tiirar ah">${items.map(([l,v,t,tt],j)=>`<div class="c" title="${esc(tt||l)}"><b>${f1(v)}</b><i class="${t||tone}" style="height:${Math.max(v/Math.max(...items.map(x=>x[1]),1)*100,0)*0.78}%;animation-delay:${j*50}ms"></i><small>${esc(l)}</small></div>`).join('')}</div>`;
 const safeColor=v=>/^#[\da-f]{3,8}$/i.test(String(v||''))?String(v):'';
+const studentPhoto=(s,extra='')=>{const src=s?.photo?`<img src="${esc(s.photo)}" alt="" loading="lazy" decoding="async" onerror="this.hidden=true;this.nextElementSibling.hidden=false">`:'';return `<span class="student-photo ${extra}">${src}<span class="student-photo-fallback"${s?.photo?' hidden':''}>${esc(ini(s?.name||''))}</span></span>`};
 const gradeCols=items=>{const max=Math.max(...items.map(x=>x.n),1);return `<div class="cols grade-cols" role="group" aria-label="Qaybinta darajooyinka">${items.map((g,j)=>`<button type="button" class="c grade-bar" data-grade-drill="${esc(g.grade)}" title="${esc(g.grade)}: ${f1(g.n)} arday" aria-label="Fur ardayda darajada ${esc(g.grade)}"><b>${f1(g.n)}</b><i style="height:${Math.max(g.n/max*78,2)}%;background:${safeColor(g.color)||'var(--info)'};animation-delay:${j*50}ms"></i><small>${esc(g.grade)}</small></button>`).join('')}</div>`};
 const PCT_BANDS=[['0–10%','#b91c1c'],['11–20%','#dc2626'],['21–30%','#ea580c'],['31–40%','#f97316'],['41–50%','#d97706'],['51–60%','#ca8a04'],['61–70%','#65a30d'],['71–80%','#16a34a'],['81–90%','#059669'],['91–100%','#0f766e']];
 const pctBand=v=>{const n=Math.max(0,Math.min(100,Number(v)||0));const i=n<=10?0:Math.min(9,Math.ceil(n/10)-1);return PCT_BANDS[i]};
@@ -521,7 +526,7 @@ function sb(d){const rs=g=>[esc(g.name),pc(g.avg),pc(g.pass),`${f1(g.score_total
  return `<div class="grid g2"><div class="card"><h2>${IC('book')}Maadooyinka</h2><p class="sub">${ns?`${f1(ns)} maado ayaa u baahan dib-u-barid`:'Maado khatar ku jirta ma jirto'}</p>${d.subjects.map(g=>grp(g,'book')).join('')||'<p class="sub">Xog ma jirto</p>'}${alt(hd,d.subjects.map(rs))}</div>
  <div class="card"><h2>${IC('classes')}Fasallada</h2><p class="sub">${nc?`${f1(nc)} fasal ayaa khatar ku jira`:'Fasal khatar ku jira ma jiro'} · is-barbardhigga wuxuu tixgelinayaa tirada ardayda</p>${d.classes.map(g=>grp(g,'classes')).join('')||'<p class="sub">Xog ma jirto</p>'}${alt(hd,d.classes.map(rs))}</div></div>`}
 function stu(s,i){const p=PR[s.priority],bd=(s.badges||[]).map(b=>BD[b]&&chip(BD[b][0],BD[b][1],BD[b][2])).join(' ');
- return `<button class="row" data-sid="${esc(s.id)}" aria-label="Fur faahfaahinta ${esc(s.name)}">${i!=null?`<span class="md m${Math.min(i,3)}">${i+1}</span>`:`<span class="av ${p?p[0]:'info'}">${esc(ini(s.name))}</span>`}<span><b>${esc(s.name)}</b><small>${esc(s.cls)} · celcelis ${pc(s.avg)}</small></span>
+ return `<button class="row" data-sid="${esc(s.id)}" aria-label="Fur faahfaahinta ${esc(s.name)}"><span class="student-row-leading">${i!=null?`<span class="md m${Math.min(i,3)}">${i+1}</span>`:''}${studentPhoto(s)}</span><span><b>${esc(s.name)}</b><small>${esc(s.cls)} · celcelis ${pc(s.avg)}</small></span>
  ${p?chip(p[0],'Priority: '+p[1]):s.delta!=null?chip(s.delta>=0?'ok':'bad',(s.delta>=0?'▲ +':'▼ ')+f1(s.delta)):''}${bd?`<span class="rsw">${bd}</span>`:''}${rsn(s.reasons,1)}</button>`}
 const lst=(a,t)=>a.length?a.map((s,i)=>stu(s,t?i:null)).join(''):'<p class="sub" style="margin:8px 0">Ma jiro arday halkan ku jira.</p>';
 function st(d){return `<div class="grid g2"><div class="card span2"><h2>${IC('alert')}Ardayda u baahan taageero</h2><p class="sub">${f1(d.support_total)} arday · guji arday si aad u aragto faahfaahinta</p>
@@ -541,7 +546,7 @@ function showDlg(){const dlg=$('#dlg');if(typeof dlg.showModal==='function'){dlg
 function closeDlg(){const dlg=$('#dlg');if(typeof dlg.close==='function'){try{dlg.close();return}catch(e){}}dlg.classList.remove('dialog-fallback');dlg.removeAttribute('open')}
 function openStu(id){const s=S[id];if(!s)return;const p=PR[s.priority],R=s.results||[];
  const cell=r=>r.status==='absent'?chip('info','Maqnaansho','userx'):r.status==='missing'?chip('warn','Maan-gelin','clock'):r.pct===0?chip('neu','Eber','zero'):`<b>${pc(r.pct)}</b> ${chip(ptone(r.pct),esc(r.grade||''))}`;
- $('#dc').innerHTML=`<div class="ih"><span class="av ${p?p[0]:'info'}">${esc(ini(s.name))}</span><div class="t"><b id="dn" style="font-size:17px">${esc(s.name)}</b><small>${esc(s.cls)} · celcelis ${pc(s.avg)}${s.delta!=null?` · ${s.delta>=0?'▲ +':'▼ '}${f1(s.delta)}`:''}</small></div><button class="x" id="cl" aria-label="Xir">${IC('close')}</button></div>
+ $('#dc').innerHTML=`<div class="ih">${studentPhoto(s,'modal-student-photo')}<div class="t"><b id="dn" style="font-size:17px">${esc(s.name)}</b><small>${esc(s.cls)} · celcelis ${pc(s.avg)}${s.delta!=null?` · ${s.delta>=0?'▲ +':'▼ '}${f1(s.delta)}`:''}</small></div><button class="x" id="cl" aria-label="Xir">${IC('close')}</button></div>
  <div class="rsw">${p?chip(p[0],'Priority: '+p[1]):''}${(s.badges||[]).map(b=>BD[b]?chip(BD[b][0],BD[b][1],BD[b][2]):'').join('')}</div>${s.reasons&&s.reasons.length?`<p class="sub" style="margin:12px 0 0">Sababta loo calaamadeeyey</p>${rsn(s.reasons)}`:''}
  <p class="sub" style="margin:14px 0 0">Natiijooyinka Maaddo walba</p>${R.length?`<table><thead><tr><th>Maado</th><th>Natiijo</th><th>Xaalad</th></tr></thead><tbody>${R.map(r=>`<tr><td>${esc(r.subject)}</td><td>${cell(r)}</td><td>${r.state?esc(STATE[r.state]||r.state):'—'}</td></tr>`).join('')}</tbody></table>`:'<p class="sub">Faahfaahin lama helin.</p>'}`;
  showDlg();$('#cl').addEventListener('click',closeDlg)}

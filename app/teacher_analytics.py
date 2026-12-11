@@ -194,6 +194,8 @@ def _analytics_asset_url(path):
     value = str(path).strip().replace("\\", "/")
     if value.startswith(("http://", "https://", "data:")):
         return value
+    if value.startswith("//"):
+        return f"https:{value}"
     if value.startswith("/static/"):
         return value
     if value.startswith("/uploads/"):
@@ -1899,6 +1901,9 @@ def fallanqeyn_data(teacher, filters, analytics_mode="official"):
         pair = (result.student_id, result.subject_id)
         return {
             "subject": result.subject.name if result.subject else "Maaddo aan la cayimin",
+            "photo": _analytics_asset_url(
+                getattr(getattr(result, "student", None), "photo_path", None)
+            ),
             "status": "scored",
             "state": result_state_by_pair.get(pair, "approved" if result.is_published else "draft"),
             "pct": pct,
@@ -1913,14 +1918,34 @@ def fallanqeyn_data(teacher, filters, analytics_mode="official"):
     previous_averages = {}
     current_exam = selected_exam
     if current_exam and current_exam.created_at is not None:
-        previous_exam = (
-            Exam.query.filter(
-                Exam.academic_year_id == current_exam.academic_year_id,
-                Exam.created_at < current_exam.created_at,
-            )
-            .order_by(Exam.created_at.desc(), Exam.id.desc())
-            .first()
+        # Only compare against exams represented by the same teacher scope.
+        # A global ``previous Exam`` lookup can accidentally select another
+        # shift's exam when the school has parallel morning/afternoon exams
+        # with similar names.
+        trend_scope_assignments = scoped_teacher_result_assignments(
+            teacher,
+            {**filters, "exam_id": None},
         )
+        scoped_exam_ids = {
+            assignment.exam_id
+            for assignment in trend_scope_assignments
+            if assignment.exam_id
+        }
+        if scoped_exam_ids:
+            candidate_exams = Exam.query.filter(
+                Exam.id.in_(scoped_exam_ids),
+                Exam.academic_year_id == current_exam.academic_year_id,
+            ).all()
+            previous_exam = max(
+                (
+                    exam for exam in candidate_exams
+                    if exam.id != current_exam.id
+                    and exam.created_at is not None
+                    and exam.created_at < current_exam.created_at
+                ),
+                key=lambda exam: (exam.created_at, exam.id),
+                default=None,
+            )
         if previous_exam:
             previous_results = result_by_exam.get(previous_exam.id, [])
             previous_averages = student_overall_averages(previous_results)
@@ -2002,6 +2027,7 @@ def fallanqeyn_data(teacher, filters, analytics_mode="official"):
             {
                 "id": str(student.id),
                 "name": student.full_name,
+                "photo": _analytics_asset_url(getattr(student, "photo_path", None)),
                 "cls": class_name(student),
                 "gender": student.gender or "Aan la cayimin",
                 "avg": average,
