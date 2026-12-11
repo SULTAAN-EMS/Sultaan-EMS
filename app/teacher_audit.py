@@ -10,6 +10,7 @@ import re
 from collections import defaultdict
 from datetime import datetime, timedelta
 from time import perf_counter
+from zoneinfo import ZoneInfo
 
 from flask import g, has_request_context, request, session
 from flask_login import current_user
@@ -28,6 +29,10 @@ from .models import (
     TeacherResultAssignment,
     TeacherResultSubmission,
 )
+
+
+_TEACHER_AUDIT_TIMEZONE = ZoneInfo("Africa/Mogadishu")
+_UTC = ZoneInfo("UTC")
 
 
 _BROWSER_PATTERNS = (
@@ -294,8 +299,10 @@ def _date_filter(value, end=False):
     if not value:
         return None
     try:
-        parsed = datetime.strptime(str(value), "%Y-%m-%d")
-        return parsed + timedelta(days=1) if end else parsed
+        parsed = datetime.strptime(str(value), "%Y-%m-%d").replace(tzinfo=_TEACHER_AUDIT_TIMEZONE)
+        if end:
+            parsed += timedelta(days=1)
+        return parsed.astimezone(_UTC).replace(tzinfo=None)
     except ValueError:
         return None
 

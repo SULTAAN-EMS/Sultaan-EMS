@@ -68,6 +68,20 @@ TEACHER_AUDIT_FILTER_KEYS = (
     "level_id", "class_id", "subject_id", "device_type", "date_from", "date_to",
 )
 
+TEACHER_AUDIT_TIMEZONE = ZoneInfo("Africa/Mogadishu")
+
+
+def _teacher_audit_time_label(value, include_seconds=False):
+    """Render audit timestamps in the school's local 12-hour clock."""
+    if value is None:
+        return "-"
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=ZoneInfo("UTC"))
+    local_value = value.astimezone(TEACHER_AUDIT_TIMEZONE)
+    clock_format = "%I:%M:%S %p" if include_seconds else "%I:%M %p"
+    clock = local_value.strftime(clock_format).lstrip("0")
+    return f"{local_value.strftime('%b %d, %Y')} {clock} EAT"
+
 
 def _safe_int(value):
     try:
@@ -3062,6 +3076,7 @@ def teacher_audit():
         classes=classes,
         subjects=subjects,
         active_assignment_count=len(assignments),
+        audit_time_label=_teacher_audit_time_label,
         print_mode=request.args.get("print") == "1",
     )
 
@@ -3124,7 +3139,7 @@ def export_teacher_audit():
     summary_sheet.title = "Summary"
     summary_sheet.append(["Teacher Department Full Audit", ""])
     summary_sheet.append(["Run", run.id])
-    summary_sheet.append(["Created", run.created_at.strftime("%Y-%m-%d %H:%M:%S") if run.created_at else ""])
+    summary_sheet.append(["Created", _teacher_audit_time_label(run.created_at, include_seconds=True)])
     summary_sheet.append(["Completion", f"{float(run.completion_score or 0):.2f}%"])
     summary_sheet.append(["Assignments", run.total_assignments])
     summary_sheet.append(["Submitted", run.submitted_count])
@@ -3138,7 +3153,7 @@ def export_teacher_audit():
     events_sheet.append(["Date", "Teacher", "Event", "Action", "Route", "Device", "Browser", "OS", "IP", "Location", "GPS status", "GPS latitude", "GPS longitude", "GPS accuracy m", "Duration ms", "Academic year", "Exam", "Class", "Subject", "Details"])
     filters = _teacher_audit_filter_values(request.args)
     for event in query_teacher_audit_events(filters, current_school_id(), limit=5000):
-        events_sheet.append([event.created_at.strftime("%Y-%m-%d %H:%M:%S") if event.created_at else "", event.teacher.full_name if event.teacher else "Unknown", event.event_type, event.action, event.route, event.device_type, event.browser, event.os_name, event.ip_address, event.location_label, event.gps_status, event.gps_latitude, event.gps_longitude, event.gps_accuracy_m, event.duration_ms, event.academic_year_name, event.exam_name, event.class_name, event.subject_name, event.details])
+        events_sheet.append([_teacher_audit_time_label(event.created_at, include_seconds=True), event.teacher.full_name if event.teacher else "Unknown", event.event_type, event.action, event.route, event.device_type, event.browser, event.os_name, event.ip_address, event.location_label, event.gps_status, event.gps_latitude, event.gps_longitude, event.gps_accuracy_m, event.duration_ms, event.academic_year_name, event.exam_name, event.class_name, event.subject_name, event.details])
     output = BytesIO()
     workbook.save(output)
     output.seek(0)
