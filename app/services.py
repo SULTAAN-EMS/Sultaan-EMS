@@ -144,14 +144,27 @@ def scoped_legacy_subjects(year_subject_items):
     # invigilator report form, where one subject lookup per item made the
     # first screen unnecessarily chatty on slower connections.
     subject_ids = {item.legacy_subject_id for item in exam_items}
-    legacy_by_id = {
-        subject.id: subject
-        for subject in Subject.query.filter(Subject.id.in_(subject_ids)).all()
-    }
+    # A single analytics request can resolve the same legacy subjects for
+    # several classes and historical exams. Keep those identities in the
+    # request cache instead of issuing one identical SELECT per scope.
+    if has_request_context():
+        legacy_cache = getattr(g, "_scoped_legacy_subject_cache", None)
+        if legacy_cache is None:
+            legacy_cache = {}
+            g._scoped_legacy_subject_cache = legacy_cache
+    else:
+        legacy_cache = {}
+
+    missing_ids = {subject_id for subject_id in subject_ids if subject_id not in legacy_cache}
+    if missing_ids:
+        legacy_cache.update({
+            subject.id: subject
+            for subject in Subject.query.filter(Subject.id.in_(missing_ids)).all()
+        })
     return [
-        ScopedSubjectView(legacy_by_id[item.legacy_subject_id], item)
+        ScopedSubjectView(legacy_cache[item.legacy_subject_id], item)
         for item in exam_items
-        if item.legacy_subject_id in legacy_by_id
+        if item.legacy_subject_id in legacy_cache
     ]
 
 

@@ -1697,11 +1697,15 @@ def get_report_tier_configs(year_id=None, exam_id=None, level_id=None):
             "text_color": text,
         }
 
+    # get_settings() is request-cached. Loading the settings map once avoids
+    # two point-lookups for every exam/level combination in a trend snapshot.
+    settings = get_settings()
+
     def _load_setting(key, default_dict):
-        setting = db.session.get(Setting, key)
-        if setting and setting.value:
+        value = settings.get(key)
+        if value:
             try:
-                res = json.loads(setting.value)
+                res = json.loads(value)
                 return _normalize_config(res, default_dict)
             except Exception:
                 pass
@@ -4694,6 +4698,7 @@ def build_analytics_data(
     tier_cache = {}
     max_score_cache = {}
     offering_cache = {}
+    behavior_cache = {}
 
     def cached_grade_for(score, context_exam=None):
         context_exam = context_exam or exam
@@ -4754,6 +4759,8 @@ def build_analytics_data(
         return max_score_cache[cache_key]
 
     def behavior_totals(context_exam):
+        if context_exam.id in behavior_cache:
+            return behavior_cache[context_exam.id]
         totals = {}
         by_level = defaultdict(list)
         for student in students:
@@ -4765,6 +4772,7 @@ def build_analytics_data(
                     level_students,
                     context_exam,
                     year_level_id,
+                    include_annual=False,
                 )
                 for student in level_students:
                     summary = summaries.get(student.id) or {}
@@ -4788,6 +4796,7 @@ def build_analytics_data(
                         "score": sum(float(item.get("session_score") or 0) for item in reports if item.get("available")),
                         "maximum": sum(float(item.get("session_maximum") or 0) for item in reports if item.get("available")),
                     }
+        behavior_cache[context_exam.id] = totals
         return totals
 
     def calculate_exam(context_exam, context_results):
@@ -4885,7 +4894,8 @@ def build_analytics_data(
         actual = sum(stat["entered"] for stat in subject_stats.values())
         return rows, subject_stats, expected, actual, result_percentages
 
-    current_rows, subject_stats, expected_results, actual_results, percentages = calculate_exam(exam, results)
+    current_calculation = calculate_exam(exam, results)
+    current_rows, subject_stats, expected_results, actual_results, percentages = current_calculation
     grade_counts = defaultdict(int)
     grade_colors = {}
     for row in current_rows:
@@ -4992,10 +5002,13 @@ def build_analytics_data(
     trend_labels = []
     trend_scores = []
     for trend_exam in year_exams:
-        trend_rows, _stats, _expected, trend_actual, _pcts = calculate_exam(
-            trend_exam,
-            trend_by_exam.get(trend_exam.id, []),
-        )
+        if trend_exam.id == exam.id:
+            trend_rows, _stats, _expected, trend_actual, _pcts = current_calculation
+        else:
+            trend_rows, _stats, _expected, trend_actual, _pcts = calculate_exam(
+                trend_exam,
+                trend_by_exam.get(trend_exam.id, []),
+            )
         trend_total_score = sum(row["score"] for row in trend_rows)
         trend_total_max = sum(row["maximum"] for row in trend_rows)
         if trend_actual or trend_exam.id == exam.id:

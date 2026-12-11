@@ -136,12 +136,19 @@ def _selected_session_for_exam(configuration, exam):
     return None, None
 
 
-def get_behavior_scores_for_students(students, exam, academic_year_level_id):
+def get_behavior_scores_for_students(
+    students,
+    exam,
+    academic_year_level_id,
+    *,
+    include_annual=True,
+):
     """Project the selected-exam Behavior scores for a whole class in batches.
 
     This keeps the same session selection and scoring rules as the individual
     report while avoiding a full report (and its per-student ledger queries)
-    for every student in a Top 10 request.
+    for every student in a Top 10 request. Analytics can disable the annual
+    projection because it only needs the selected session score/maximum.
     """
     students = list(students or [])
     summary_by_student = {
@@ -313,11 +320,15 @@ def get_behavior_scores_for_students(students, exam, academic_year_level_id):
                 # Preserve the individual report's validity behavior: it omits
                 # this configuration if an unrelated active session makes its
                 # annual projection invalid.
-                annual = calculate_annual_behavior_score(
-                    configuration,
-                    enrollment,
-                    behavior_events_by_session=student_events,
-                    attendance_records_by_session=student_attendance,
+                annual = (
+                    calculate_annual_behavior_score(
+                        configuration,
+                        enrollment,
+                        behavior_events_by_session=student_events,
+                        attendance_records_by_session=student_attendance,
+                    )
+                    if include_annual
+                    else {}
                 )
             except BehaviorValidationError:
                 continue
