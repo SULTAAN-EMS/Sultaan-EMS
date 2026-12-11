@@ -21,11 +21,10 @@ from sqlalchemy.orm import joinedload, selectinload
 from . import db
 from .models import (
     AcademicClass, AcademicLevel, AcademicYear, AcademicYearClass, AcademicYearLevel, ClubTeamLeaderAssignment,
-    AcademicYearSubject, ClubTeamMembership, Exam, ExamMarkingConfiguration, Result, Student, StudentEnrollment, Subject, TeacherResultAssignment,
+    AcademicYearClassSubjectExclusion, AcademicYearSubject, ClubTeamMembership, Exam, Result, Student, StudentEnrollment, Subject, TeacherResultAssignment,
     TeacherResultMark, TeacherResultMissingMarkReport, TeacherResultSubmission,
 )
 from .teacher_result_history import record_teacher_result_event, record_teacher_result_mark_revision
-from .academic_hierarchy import is_year_subject_available_for_class
 from .teacher_analytics import (
     classes_cards,
     comparison_data,
@@ -75,7 +74,7 @@ from .teacher_services import (
     validate_teacher_password,
 )
 from .teacher_audit import record_failed_teacher_login, record_teacher_gps, record_teacher_page_exit, teacher_audit_event
-from .services import get_settings, load_grade_scale_cache, resolve_subject_max_score
+from .services import get_exam_marking_configuration, get_settings, load_grade_scale_cache, resolve_subject_max_score
 from .routes_advanced_results import students_for_scope_query, _year_scope_ids_from_legacy
 from .exam_attendance_guard import attendance_score_block_message, exam_attendance_for_students
 from .teacher_notifications import (
@@ -276,14 +275,27 @@ def _latest_teacher_default_exam_id(assignments, academic_year_id=None):
 def _assignment_subject_available(assignment, year_level, year_class):
     if not assignment or not year_level or not year_class:
         return False
-    year_subject = AcademicYearSubject.query.filter_by(
-        academic_year_id=assignment.academic_year_id,
-        academic_year_level_id=year_level.id,
-        legacy_subject_id=assignment.subject_id,
-        subject_kind="exam",
-        is_active=True,
-    ).first()
-    return is_year_subject_available_for_class(year_subject, year_class.id)
+    return db.session.query(AcademicYearSubject.id).join(
+        AcademicYearClass,
+        and_(
+            AcademicYearClass.id == year_class.id,
+            AcademicYearClass.academic_year_level_id == AcademicYearSubject.academic_year_level_id,
+            AcademicYearClass.is_active.is_(True),
+        ),
+    ).outerjoin(
+        AcademicYearClassSubjectExclusion,
+        and_(
+            AcademicYearClassSubjectExclusion.academic_year_subject_id == AcademicYearSubject.id,
+            AcademicYearClassSubjectExclusion.academic_year_class_id == year_class.id,
+        ),
+    ).filter(
+        AcademicYearSubject.academic_year_id == assignment.academic_year_id,
+        AcademicYearSubject.academic_year_level_id == year_level.id,
+        AcademicYearSubject.legacy_subject_id == assignment.subject_id,
+        AcademicYearSubject.subject_kind == "exam",
+        AcademicYearSubject.is_active.is_(True),
+        AcademicYearClassSubjectExclusion.id.is_(None),
+    ).first() is not None
 
 
 def _assignment_year_scope_map(assignments):
@@ -293,42 +305,35 @@ def _assignment_year_scope_map(assignments):
 
     year_ids = {item.academic_year_id for item in assignments}
     class_ids = {item.class_id for item in assignments}
-    mapped_classes = (
-        AcademicYearClass.query
-        .options(
-            joinedload(AcademicYearClass.academic_year_level)
-            .joinedload(AcademicYearLevel.legacy_level)
-        )
-        .join(AcademicYearLevel, AcademicYearLevel.id == AcademicYearClass.academic_year_level_id)
-        .filter(
-            AcademicYearLevel.academic_year_id.in_(year_ids),
-            AcademicYearClass.legacy_class_id.in_(class_ids),
-        )
-        .order_by(AcademicYearClass.id)
-        .all()
-    )
     legacy_level_ids = {item.school_class.academic_level_id for item in assignments}
-    mapped_levels = (
-        AcademicYearLevel.query
-        .options(joinedload(AcademicYearLevel.legacy_level))
-        .filter(
-            AcademicYearLevel.academic_year_id.in_(year_ids),
-            AcademicYearLevel.legacy_level_id.in_(legacy_level_ids),
+    scope_rows = (
+        db.session.query(AcademicYearLevel, AcademicYearClass)
+        .outerjoin(
+            AcademicYearClass,
+            and_(
+                AcademicYearClass.academic_year_level_id == AcademicYearLevel.id,
+                AcademicYearClass.legacy_class_id.in_(class_ids),
+            ),
         )
-        .order_by(AcademicYearLevel.id)
+        .options(joinedload(AcademicYearLevel.legacy_level))
+        .filter(AcademicYearLevel.academic_year_id.in_(year_ids))
+        .order_by(AcademicYearLevel.id, AcademicYearClass.id)
         .all()
     )
     by_scope = {}
-    for year_class in mapped_classes:
-        year_level = year_class.academic_year_level
+    levels_by_legacy_scope = {}
+    seen_levels = set()
+    for year_level, year_class in scope_rows:
+        if year_level.legacy_level_id in legacy_level_ids:
+            level_key = (year_level.academic_year_id, year_level.legacy_level_id)
+            if (level_key, year_level.id) not in seen_levels:
+                levels_by_legacy_scope.setdefault(level_key, []).append(year_level)
+                seen_levels.add((level_key, year_level.id))
+        if year_class is None:
+            continue
         by_scope.setdefault((year_level.academic_year_id, year_class.legacy_class_id), []).append(
             (year_level, year_class)
         )
-    levels_by_legacy_scope = {}
-    for year_level in mapped_levels:
-        levels_by_legacy_scope.setdefault(
-            (year_level.academic_year_id, year_level.legacy_level_id), []
-        ).append(year_level)
 
     scopes = {}
     for assignment in assignments:
@@ -983,7 +988,6 @@ def result_entry():
         for assignment_id, deadline in deadline_labels.items()
     }
 
-    _prime_year_classes_for_assignments(assignments)
     rows = []
     submission = None
     max_score = None
@@ -1077,11 +1081,10 @@ def result_entry():
             academic_year_level_id=year_level.id if year_level else None,
             academic_level_id=assignment_level_id,
         )
-        marking_configuration = ExamMarkingConfiguration.query.filter_by(
-            academic_year_id=assignment.academic_year_id,
+        marking_configuration = get_exam_marking_configuration(
+            assignment.exam,
             academic_year_level_id=year_level.id,
-            exam_id=assignment.exam_id,
-        ).first() if year_level else None
+        ) if year_level else None
         grade_scale_cache = load_grade_scale_cache(
             assignment.exam_id,
             full_marks=marking_configuration.default_full_marks if marking_configuration else None,
