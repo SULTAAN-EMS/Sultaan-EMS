@@ -55,14 +55,18 @@
   .ta-section-head{position:sticky;top:0;z-index:20;margin:-28px -28px 14px;padding:18px 28px 12px;background:var(--ta-card);border-bottom:0;box-shadow:0 4px 10px rgba(11,27,58,.04)}
   /* The button sits inside a short h2 wrapper; the wrapper must be sticky so
      the header can remain visible across the whole expanded card. */
-  .ta-fold>h2{position:sticky;top:0;z-index:20;margin:0;background:var(--ta-card);box-shadow:0 4px 10px rgba(11,27,58,.04)}
-  .ta-fold .ta-chead{position:relative;top:auto;z-index:1;background:transparent;box-shadow:none}
+  .ta-fold>h2{position:sticky;top:0;z-index:20;margin:0;border-radius:20px 20px 0 0;background:var(--ta-card);box-shadow:0 4px 10px rgba(11,27,58,.04)}
+  .ta-fold .ta-chead{position:relative;top:auto;z-index:1;border-radius:inherit;background:transparent;box-shadow:none}
   .ta-fold .ta-chead:after,.ta-section-head:after{content:"";position:absolute;right:0;bottom:-1px;left:0;height:1px;background:var(--ta-line);pointer-events:none}
-  /* Keep table column titles visible under the active audit card header. */
-  .ta-root .ta-tw{overflow-x:auto;overflow-y:visible}
-  .ta-root .ta-tw thead th{position:sticky;top:var(--ta-table-offset,88px);z-index:12;background:var(--ta-soft);box-shadow:inset 0 -1px 0 var(--ta-line)}
+  /* The table itself keeps its normal horizontal scroll. A lightweight clone
+     follows the active card header so column titles stay visible without
+     creating a second vertical scroll container. */
+  .ta-table-sticky-head{display:none;position:fixed;top:0;left:0;z-index:15;overflow:hidden;border:1px solid var(--ta-line);border-radius:0 0 10px 10px;background:var(--ta-card);box-shadow:0 4px 12px rgba(11,27,58,.08);pointer-events:none}
+  .ta-table-sticky-head.is-visible{display:block}
+  .ta-table-sticky-head table{width:100%!important;min-width:0!important;margin:0;border-collapse:collapse;table-layout:fixed}
+  .ta-table-sticky-head th{position:static!important;overflow:hidden;padding:13px 16px;border-bottom:1px solid var(--ta-line);background:var(--ta-soft);color:var(--ta-mut);font-size:12px;font-weight:700;text-align:left;white-space:nowrap;text-overflow:ellipsis}
+  @media print{.ta-table-sticky-head{display:none!important}}
   @media(max-width:760px){.ta-section-head{margin:-20px -20px 14px;padding:14px 20px 10px}}
-  @media(max-width:760px){.ta-root .ta-tw thead th{top:var(--ta-table-offset,74px)}}
   @media print{.ta-section-head,.ta-fold>h2{position:static;box-shadow:none}}
 </style>
 
@@ -211,6 +215,83 @@
     const icon = chip.querySelector('i');
     if (icon) icon.className = `fa-solid ${iconName}`;
   });
+})();
+</script>
+<script>
+(function () {
+  const root = document.getElementById('teacher-audit-reference');
+  if (!root) return;
+  const floating = document.createElement('div');
+  floating.className = 'ta-table-sticky-head';
+  root.appendChild(floating);
+  let active = null;
+  let frame = 0;
+
+  const hide = () => {
+    floating.classList.remove('is-visible');
+    floating.replaceChildren();
+    active = null;
+  };
+
+  const build = (table) => {
+    const head = table.tHead;
+    const cloneTable = table.cloneNode(false);
+    cloneTable.replaceChildren(head.cloneNode(true));
+    floating.replaceChildren(cloneTable);
+    active = { table, head, cloneTable };
+  };
+
+  const sync = (candidate) => {
+    const { table, head, wrap, headerBottom } = candidate;
+    if (!active || active.table !== table) build(table);
+    const sourceCells = Array.from(head.querySelectorAll('th'));
+    const cloneCells = Array.from(active.cloneTable.querySelectorAll('th'));
+    const tableWidth = Math.max(table.getBoundingClientRect().width, table.scrollWidth);
+    active.cloneTable.style.width = `${tableWidth}px`;
+    sourceCells.forEach((cell, index) => {
+      const cloneCell = cloneCells[index];
+      if (!cloneCell) return;
+      const width = cell.getBoundingClientRect().width;
+      cloneCell.style.width = `${width}px`;
+      cloneCell.style.minWidth = `${width}px`;
+    });
+    const wrapRect = wrap.getBoundingClientRect();
+    const headHeight = Math.max(1, head.getBoundingClientRect().height);
+    floating.style.left = `${wrapRect.left - wrap.scrollLeft}px`;
+    floating.style.top = `${headerBottom}px`;
+    floating.style.width = `${wrapRect.width}px`;
+    floating.style.height = `${headHeight}px`;
+    floating.classList.add('is-visible');
+  };
+
+  const refresh = () => {
+    frame = 0;
+    let candidate = null;
+    root.querySelectorAll('.ta-fold.ta-open .ta-tw table').forEach((table) => {
+      if (candidate || !table.tHead) return;
+      const fold = table.closest('.ta-fold');
+      const wrap = table.closest('.ta-tw');
+      const cardHeader = fold && fold.querySelector(':scope > h2');
+      if (!fold || !wrap || !cardHeader) return;
+      const headerRect = cardHeader.getBoundingClientRect();
+      const tableHeadRect = table.tHead.getBoundingClientRect();
+      const wrapRect = wrap.getBoundingClientRect();
+      const headerBottom = Math.max(0, headerRect.bottom);
+      if (headerRect.top > 1 || headerRect.bottom <= 0) return;
+      if (tableHeadRect.top >= headerBottom || wrapRect.bottom <= headerBottom + 2) return;
+      candidate = { table, head: table.tHead, wrap, headerBottom };
+    });
+    if (candidate) sync(candidate); else hide();
+  };
+
+  const schedule = () => {
+    if (!frame) frame = window.requestAnimationFrame(refresh);
+  };
+  window.addEventListener('scroll', schedule, { passive: true });
+  window.addEventListener('resize', schedule, { passive: true });
+  root.querySelectorAll('.ta-tw').forEach((wrap) => wrap.addEventListener('scroll', schedule, { passive: true }));
+  new MutationObserver(schedule).observe(root, { subtree: true, attributes: true, attributeFilter: ['class', 'aria-expanded'] });
+  schedule();
 })();
 </script>
 {% endblock %}
