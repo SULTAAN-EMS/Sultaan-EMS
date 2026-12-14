@@ -1156,17 +1156,12 @@ def class_roster():
                 settings=settings,
             )
         
-        # Use the shared Grade Management snapshot so legacy NULL-active rows,
-        # exam-specific ranges, and global fallback ranges resolve identically
-        # on the roster, portal, and exported reports.
+        # Whole-Class tier colors/ranges are intentionally limited to the
+        # Whole-Class PDF/Print report. The interactive roster keeps its
+        # normal grade-scale styling and must not inherit PDF-only settings.
         grade_cache = load_grade_scale_cache(selected_exam.id)
-        report_tiers = get_report_tier_configs(
-            year_id=selected_year.id,
-            exam_id=selected_exam.id,
-            level_id=level_id,
-        )
-        weak_config = report_tiers["weak"]
-        fail_config = report_tiers["fail"]
+        weak_config = None
+        fail_config = None
 
         def cached_grade_for(score):
             return grade_for_from_cache(score, grade_cache)
@@ -1711,17 +1706,33 @@ def get_report_tier_configs(year_id=None, exam_id=None, level_id=None):
                 pass
         return None
 
-    weak_cfg = _load_setting(weak_key, default_weak)
-    if not weak_cfg and level_id:
-        weak_cfg = _load_setting(f"weak_tier_{year_id or 0}_{exam_id or 0}_0", default_weak)
-    if not weak_cfg:
-        weak_cfg = _load_setting("weak_tier_global", default_weak) or default_weak
+    def _load_first(keys, default_dict):
+        for key in keys:
+            config = _load_setting(key, default_dict)
+            if config is not None:
+                return config
+        return default_dict
 
-    fail_cfg = _load_setting(fail_key, default_fail)
-    if not fail_cfg and level_id:
-        fail_cfg = _load_setting(f"fail_tier_{year_id or 0}_{exam_id or 0}_0", default_fail)
-    if not fail_cfg:
-        fail_cfg = _load_setting("fail_tier_global", default_fail) or default_fail
+    # Keep the scope hierarchy explicit. A setting saved before an exam or
+    # level was selected must still be usable as the academic-year fallback
+    # for the Whole-Class PDF; otherwise the form appears to save but the PDF
+    # silently falls back to its defaults.
+    weak_keys = [weak_key]
+    fail_keys = [fail_key]
+    if level_id:
+        weak_keys.append(f"weak_tier_{year_id or 0}_{exam_id or 0}_0")
+        fail_keys.append(f"fail_tier_{year_id or 0}_{exam_id or 0}_0")
+    if year_id:
+        weak_keys.append(f"weak_tier_{year_id}_0_0")
+        fail_keys.append(f"fail_tier_{year_id}_0_0")
+    if exam_id and not year_id:
+        weak_keys.append(f"weak_tier_0_{exam_id}_0")
+        fail_keys.append(f"fail_tier_0_{exam_id}_0")
+    weak_keys.extend(["weak_tier_global", "weak_tier_0_0_0"])
+    fail_keys.extend(["fail_tier_global", "fail_tier_0_0_0"])
+
+    weak_cfg = _load_first(dict.fromkeys(weak_keys), default_weak)
+    fail_cfg = _load_first(dict.fromkeys(fail_keys), default_fail)
 
     return {
         "weak": weak_cfg,
@@ -1757,8 +1768,12 @@ def save_report_tier_configs(year_id, exam_id, level_id, weak_min, weak_max, wea
     fail_bg_value = _color(fail_bg, "Fail highlight color")
     fail_text_value = _color(fail_text, "Fail text color")
 
-    weak_key = f"weak_tier_{year_id or 0}_{exam_id or 0}_{level_id or 0}"
-    fail_key = f"fail_tier_{year_id or 0}_{exam_id or 0}_{level_id or 0}"
+    if year_id or exam_id or level_id:
+        weak_key = f"weak_tier_{year_id or 0}_{exam_id or 0}_{level_id or 0}"
+        fail_key = f"fail_tier_{year_id or 0}_{exam_id or 0}_{level_id or 0}"
+    else:
+        weak_key = "weak_tier_global"
+        fail_key = "fail_tier_global"
 
     s_weak = db.session.get(Setting, weak_key) or Setting(key=weak_key)
     s_weak.value = json.dumps({
@@ -2781,15 +2796,9 @@ def export_class_excel():
                 }
             )
     
-    # Resolve grades through the shared Grade Management cache.
+    # Resolve grades through the shared Grade Management cache. The PDF-only
+    # Weak/Fail tier settings must not leak into Excel exports.
     grade_cache = load_grade_scale_cache(selected_exam.id)
-    report_tiers = get_report_tier_configs(
-        year_id=year_id,
-        exam_id=exam_id,
-        level_id=level_id,
-    )
-    weak_config = report_tiers["weak"]
-    fail_config = report_tiers["fail"]
 
     def cached_grade_for(score):
         return grade_for_from_cache(score, grade_cache)
@@ -2867,7 +2876,6 @@ def export_class_excel():
         
         overall_percentage = round((total_score / total_max * 100), 2) if total_max > 0 else 0
         overall_grade = cached_grade_for(overall_percentage)
-        overall_tier = performance_tier_for(overall_percentage, weak_config, fail_config)
         
         total_points = 0
         for subject in subjects:
@@ -2895,12 +2903,7 @@ def export_class_excel():
         percentage_col = len(subjects) + len(behavior_definitions) + 5  # ... + Total
         percentage_cell = ws.cell(row=row_num, column=percentage_col)
         
-        if overall_tier["is_fail"]:
-            fill_color = fail_config.get("bg_color", "#fee2e2")
-        elif overall_tier["is_weak"]:
-            fill_color = weak_config.get("bg_color", "#fef3c7")
-        else:
-            fill_color = overall_grade.get("background_color", "#ffffff")
+        fill_color = overall_grade.get("background_color", "#ffffff")
         fill_color = str(fill_color).lstrip("#")
         percentage_cell.fill = PatternFill(start_color=fill_color, end_color=fill_color, fill_type="solid")
         
@@ -4725,7 +4728,6 @@ def build_analytics_data(
 
     grade_cache = load_grade_scale_cache(exam.id)
     grade_cache_by_exam = {exam.id: grade_cache}
-    tier_cache = {}
     max_score_cache = {}
     offering_cache = {}
     behavior_cache = {}
@@ -4735,16 +4737,6 @@ def build_analytics_data(
         if context_exam.id not in grade_cache_by_exam:
             grade_cache_by_exam[context_exam.id] = load_grade_scale_cache(context_exam.id)
         return grade_for_from_cache(score, grade_cache_by_exam[context_exam.id])
-
-    def report_tier_config(context_exam, legacy_level_id):
-        cache_key = (context_exam.id, legacy_level_id)
-        if cache_key not in tier_cache:
-            tier_cache[cache_key] = get_report_tier_configs(
-                year_id=context_exam.academic_year_id,
-                exam_id=context_exam.id,
-                level_id=legacy_level_id,
-            )
-        return tier_cache[cache_key]
 
     def class_subjects(context_exam, year_level_id, year_class_id, student_ids):
         cache_key = (context_exam.id, year_level_id, year_class_id)
@@ -4895,29 +4887,22 @@ def build_analytics_data(
                     stat["entered"] += 1
                     result_pct = round(score / float(maximum) * 100, 2)
                     result_percentages.append(result_pct)
-                    tier_config = report_tier_config(
-                        context_exam,
-                        placement.get("academic_level_id"),
-                    )
-                    if not performance_tier_for(result_pct, tier_config["weak"], tier_config["fail"])["is_fail"]:
+                    result_grade = cached_grade_for(result_pct, context_exam)
+                    if result_grade.get("is_pass", False):
                         stat["passed"] += 1
             behavior_total = behavior.get(student.id) or {"score": 0.0, "maximum": 0.0}
             total_score = ordinary_score + behavior_total["score"]
             total_maximum = ordinary_maximum + behavior_total["maximum"]
             percentage = round(total_score / total_maximum * 100, 2) if total_maximum > 0 else 0.0
-            tier_config = report_tier_config(
-                context_exam,
-                placement.get("academic_level_id"),
-            )
-            tier = performance_tier_for(percentage, tier_config["weak"], tier_config["fail"])
+            overall_grade = cached_grade_for(percentage, context_exam)
             rows.append({
                 "student": student,
                 "placement": placement,
                 "score": total_score,
                 "maximum": total_maximum,
                 "percentage": percentage,
-                "grade": cached_grade_for(percentage, context_exam),
-                "is_fail": bool(tier.get("is_fail")),
+                "grade": overall_grade,
+                "is_fail": not bool(overall_grade.get("is_pass", False)),
             })
 
         expected = sum(len(subjects) for subjects in applicable_by_student.values())
@@ -5204,7 +5189,6 @@ def grade_management():
         decimal_step=decimal_step,
         weak_tier_config=report_tiers["weak"],
         fail_tier_config=report_tiers["fail"],
-        report_tiers=report_tiers,
         settings=get_settings(),
     )
 
