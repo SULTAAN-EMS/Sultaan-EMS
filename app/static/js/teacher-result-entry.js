@@ -333,9 +333,10 @@
   function setGradeStyle(node, scale) {
     for (const name of ["--grade-bg", "--grade-text", "--grade-border"]) node.style.removeProperty(name);
     if (!scale) return;
-    node.style.setProperty("--grade-bg", scale.background_color || "transparent");
+    // BD (badge) is the authoritative fill color from Grade Management.
+    node.style.setProperty("--grade-bg", scale.badge_color || scale.background_color || "transparent");
     node.style.setProperty("--grade-text", scale.text_color || "inherit");
-    node.style.setProperty("--grade-border", scale.border_color || "transparent");
+    node.style.setProperty("--grade-border", "#000000");
   }
 
   function inspect(card) {

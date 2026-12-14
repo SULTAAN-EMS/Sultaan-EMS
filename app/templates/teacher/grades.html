@@ -3,11 +3,11 @@
 <section class="td-charts-grid">
   <div class="panel glass-card">
     <div class="section-heading"><span><i class="fa-solid fa-chart-pie"></i></span><div><h2>Grade Pie Chart</h2></div></div>
-    <canvas id="gradePieChart" data-labels='{{ distribution.labels|tojson }}' data-values='{{ distribution.values|tojson }}'></canvas>
+    <canvas id="gradePieChart" data-labels='{{ distribution.labels|tojson }}' data-values='{{ distribution.values|tojson }}' data-badge-colors='{{ distribution.badge_colors|tojson }}'></canvas>
   </div>
   <div class="panel glass-card">
     <div class="section-heading"><span><i class="fa-solid fa-chart-column"></i></span><div><h2>Grade Bar Chart</h2></div></div>
-    <canvas id="gradeBarChart" data-labels='{{ distribution.labels|tojson }}' data-values='{{ distribution.values|tojson }}'></canvas>
+    <canvas id="gradeBarChart" data-labels='{{ distribution.labels|tojson }}' data-values='{{ distribution.values|tojson }}' data-badge-colors='{{ distribution.badge_colors|tojson }}'></canvas>
   </div>
 </section>
 <section class="panel glass-card">
@@ -16,7 +16,7 @@
     <thead><tr><th>Grade</th><th>Students</th><th>Percentage</th></tr></thead>
       <tbody>
         {% for label in distribution.labels %}
-          <tr><td>{{ label }}</td><td>{{ distribution.values[loop.index0] }}</td><td>{{ distribution.percentages[loop.index0] }}%</td></tr>
+          <tr><td><span style="display:inline-flex;align-items:center;justify-content:center;min-width:32px;padding:3px 8px;border:1px solid #000;border-radius:999px;background:{{ distribution.badge_colors[loop.index0] or '#64748b' }};color:{{ distribution.text_colors[loop.index0] or '#ffffff' }};font-weight:800;">{{ label }}</span></td><td>{{ distribution.values[loop.index0] }}</td><td>{{ distribution.percentages[loop.index0] }}%</td></tr>
         {% else %}<tr><td colspan="3">No grade data available.</td></tr>{% endfor %}
       </tbody>
   </table>

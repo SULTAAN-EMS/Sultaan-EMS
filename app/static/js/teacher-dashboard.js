@@ -18,6 +18,7 @@
     if (!window.Chart) return;
     const labels = parseDataset(canvas, "labels");
     const values = parseDataset(canvas, "values");
+    const badgeColors = parseDataset(canvas, "badgeColors");
     if (!labels.length) return;
 
     const type = chartTypeForId(canvas.id);
@@ -25,11 +26,11 @@
     const dataset = {
       label: "Performance",
       data: values,
-      borderColor: "#002060",
+      borderColor: badgeColors.some(Boolean) ? badgeColors : "#002060",
       backgroundColor: type === "doughnut" || type === "pie"
-        ? palette
+        ? (badgeColors.some(Boolean) ? badgeColors.map((color, index) => color || palette[index % palette.length]) : palette)
         : type === "bar"
-          ? "rgba(0, 123, 255, 0.72)"
+          ? (badgeColors.some(Boolean) ? badgeColors : "rgba(0, 123, 255, 0.72)")
           : "rgba(0, 123, 255, 0.18)",
       borderWidth: 2,
       tension: 0.35,

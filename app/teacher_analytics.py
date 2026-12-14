@@ -578,6 +578,7 @@ def _grade_metadata(exam_id, common_max):
                     "min_pct": round(float(row["min_score"]), 2),
                     "max_pct": round(float(row["max_score"]), 2),
                     "badge_color": payload.get("badge_color"),
+                    "text_color": payload.get("text_color"),
                     "background_color": payload.get("background_color"),
                     "border_color": payload.get("border_color"),
                     "comment_color": payload.get("comment_color") or payload.get("badge_color"),
@@ -1397,10 +1398,19 @@ def grade_distribution_data(teacher, filters):
     students = scoped_students(teacher, filters)
     results = scoped_results(teacher, filters, students)
     grade_counts = Counter()
+    grade_colors = {}
     student_grade = {}
     for result in results:
-        grade = grade_for(_pct(result)).get("grade", "-")
+        grade_info = grade_for(_pct(result), exam_id=result.exam_id)
+        grade = grade_info.get("grade", "-")
         grade_counts[grade] += 1
+        grade_colors.setdefault(
+            grade,
+            {
+                "badge_color": grade_info.get("badge_color"),
+                "text_color": grade_info.get("text_color"),
+            },
+        )
         student_grade.setdefault(result.student_id, []).append(grade)
     ordered_grades = ["A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D", "E", "F"]
     labels = [grade for grade in ordered_grades if grade in grade_counts] + [g for g in grade_counts if g not in ordered_grades]
@@ -1411,6 +1421,8 @@ def grade_distribution_data(teacher, filters):
         "labels": labels,
         "values": values,
         "percentages": percentages,
+        "badge_colors": [grade_colors.get(label, {}).get("badge_color") for label in labels],
+        "text_colors": [grade_colors.get(label, {}).get("text_color") for label in labels],
         "student_count": len({result.student_id for result in results}),
     }
 
@@ -1899,6 +1911,7 @@ def fallanqeyn_data(teacher, filters, analytics_mode="official"):
     def detail(result):
         pct = _pct(result)
         pair = (result.student_id, result.subject_id)
+        grade_info = grade_info_for_percentage(pct, result.exam_id)
         return {
             "subject": result.subject.name if result.subject else "Maaddo aan la cayimin",
             "photo": _analytics_asset_url(
@@ -1907,7 +1920,9 @@ def fallanqeyn_data(teacher, filters, analytics_mode="official"):
             "status": "scored",
             "state": result_state_by_pair.get(pair, "approved" if result.is_published else "draft"),
             "pct": pct,
-            "grade": grade_info_for_percentage(pct, result.exam_id).get("grade", "-"),
+            "grade": grade_info.get("grade", "-"),
+            "badge_color": grade_info.get("badge_color"),
+            "text_color": grade_info.get("text_color"),
         }
 
     # Student movement is compared with the immediately previous exam in the
@@ -2175,16 +2190,19 @@ def fallanqeyn_data(teacher, filters, analytics_mode="official"):
                 score = None
                 percentage = None
                 grade = "-"
+                grade_info = {}
             elif result is None:
                 status = "missing"
                 score = None
                 percentage = None
                 grade = "-"
+                grade_info = {}
             else:
                 status = "scored"
                 score = float(result.score or 0)
                 percentage = _pct(result)
-                grade = grade_info_for_percentage(percentage, result.exam_id).get("grade", "-")
+                grade_info = grade_info_for_percentage(percentage, result.exam_id)
+                grade = grade_info.get("grade", "-")
             state = result_state_by_pair.get(pair, "approved" if result and result.is_published else None)
             detail_rows.append(
                 {
@@ -2198,6 +2216,8 @@ def fallanqeyn_data(teacher, filters, analytics_mode="official"):
                     "score": score,
                     "percentage": percentage,
                     "grade": grade,
+                    "badge_color": grade_info.get("badge_color"),
+                    "text_color": grade_info.get("text_color"),
                 }
             )
         subjects_payload.append(
@@ -2244,7 +2264,8 @@ def fallanqeyn_data(teacher, filters, analytics_mode="official"):
     grade_scores = defaultdict(list)
     grade_rows_by_name = defaultdict(list)
     for result, score in zip(results, scores):
-        grade_name = grade_info_for_percentage(score, result.exam_id).get("grade", "-")
+        grade_info = grade_info_for_percentage(score, result.exam_id)
+        grade_name = grade_info.get("grade", "-")
         grade_counts[grade_name] += 1
         grade_scores[grade_name].append(float(result.score))
         student = student_map.get(result.student_id)
@@ -2259,6 +2280,8 @@ def fallanqeyn_data(teacher, filters, analytics_mode="official"):
                     "class_name": class_name(student),
                     "subject": result.subject.name if result.subject else "Maaddo aan la cayimin",
                     "grade": grade_name,
+                    "badge_color": grade_info.get("badge_color"),
+                    "text_color": grade_info.get("text_color"),
                     "points": round(float(result.score or 0), 2),
                     "max_points": round(float(current_max(result)), 2),
                 }
@@ -2293,6 +2316,8 @@ def fallanqeyn_data(teacher, filters, analytics_mode="official"):
                 "n": number,
                 "pct": round(number / grade_total * 100, 2) if grade_total else 0,
                 "color": metadata.get("badge_color"),
+                "badge_color": metadata.get("badge_color"),
+                "text_color": metadata.get("text_color"),
                 "background": metadata.get("background_color"),
                 "border": metadata.get("border_color"),
                 "student_rows": sorted(
