@@ -9,6 +9,22 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/results_module.css', v='export-buttons-20261128') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/mg-detail-card.css', v='mg-loading-20260821') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/critical-subject-stars.css', v='critical-stars-20260827-4') }}">
+<style>
+  .pdf-export-modal[hidden] { display: none; }
+  .pdf-export-modal { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 20px; background: rgba(8, 28, 61, .48); backdrop-filter: blur(3px); }
+  .pdf-export-modal__panel { width: min(560px, 100%); border: 1px solid #d8e2f0; border-radius: 18px; background: #ffffff; box-shadow: 0 24px 70px rgba(8, 28, 61, .28); overflow: hidden; }
+  .pdf-export-modal__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 20px 22px 16px; border-bottom: 1px solid #e5eaf2; }
+  .pdf-export-modal__title { margin: 0; color: #102a5c; font-size: 1.08rem; font-weight: 800; }
+  .pdf-export-modal__close { width: 34px; height: 34px; display: inline-grid; place-items: center; border: 1px solid #d8e2f0; border-radius: 50%; color: #334155; background: #f8fafc; cursor: pointer; }
+  .pdf-export-modal__options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 20px 22px 22px; }
+  .pdf-export-option { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 142px; padding: 16px; border: 1px solid #d8e2f0; border-radius: 14px; background: #f8fbff; color: #102a5c; text-align: left; cursor: pointer; transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease; }
+  .pdf-export-option:hover, .pdf-export-option:focus-visible { transform: translateY(-2px); border-color: #2d89d9; box-shadow: 0 10px 24px rgba(45, 137, 217, .16); outline: none; }
+  .pdf-export-option--with { border-color: #b8e2d1; background: #f0fdf8; }
+  .pdf-export-option__icon { width: 38px; height: 38px; display: inline-grid; place-items: center; border-radius: 11px; color: #ffffff; background: #0f8b72; font-size: 1rem; }
+  .pdf-export-option--without .pdf-export-option__icon { background: #2563eb; }
+  .pdf-export-option strong { font-size: .92rem; }
+  @media (max-width: 600px) { .pdf-export-modal__options { grid-template-columns: 1fr; } .pdf-export-option { min-height: 0; } }
+</style>
 
 <div class="results-hub">
   {% include "admin/_results_hub_header.html" %}
@@ -22,6 +38,27 @@
         <button class="rh-btn outline rh-export-btn rh-export-btn--print" type="button" onclick="exportPDF()" {% if not (selected_exam and scope_info and scope_info.level and scope_info.class) %}disabled{% endif %}>
           <i class="fa-solid fa-print" aria-hidden="true"></i><span>Daabac/La dag</span>
         </button>
+      </div>
+    </div>
+
+    <div class="pdf-export-modal" id="pdfExportModal" hidden role="dialog" aria-modal="true" aria-labelledby="pdfExportModalTitle">
+      <div class="pdf-export-modal__panel" role="document">
+        <div class="pdf-export-modal__head">
+          <div>
+            <h2 class="pdf-export-modal__title" id="pdfExportModalTitle">Dooro xogta PDF-ka lagu darayo</h2>
+          </div>
+          <button class="pdf-export-modal__close" type="button" onclick="closePDFOptions()" aria-label="Xir doorashada PDF-ga"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </div>
+        <div class="pdf-export-modal__options">
+          <button class="pdf-export-option pdf-export-option--with" type="button" onclick="exportPDF(true)">
+            <span class="pdf-export-option__icon"><i class="fa-solid fa-user-check" aria-hidden="true"></i></span>
+            <strong>With Behavior and Attendance</strong>
+          </button>
+          <button class="pdf-export-option pdf-export-option--without" type="button" onclick="exportPDF(false)">
+            <span class="pdf-export-option__icon"><i class="fa-solid fa-file-lines" aria-hidden="true"></i></span>
+            <strong>Without Behavior and Attendance</strong>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -234,9 +271,35 @@ function exportExcel() {
   window.location.href = scopedExportUrl(`{{ url_for('admin_advanced_results.export_class_excel') }}`);
 }
 
-function exportPDF() {
-  window.AdminLoader?.show?.();
-  window.location.href = scopedExportUrl(`{{ url_for('admin_advanced_results.export_class_pdf') }}`);
+function openPDFOptions() {
+  const modal = document.getElementById('pdfExportModal');
+  if (!modal) return;
+  modal.hidden = false;
+  modal.querySelector('.pdf-export-option')?.focus();
 }
+
+function closePDFOptions() {
+  const modal = document.getElementById('pdfExportModal');
+  if (modal) modal.hidden = true;
+}
+
+function exportPDF(includeBehaviorAttendance) {
+  if (typeof includeBehaviorAttendance !== 'boolean') {
+    openPDFOptions();
+    return;
+  }
+  window.AdminLoader?.show?.();
+  const url = new URL(scopedExportUrl(`{{ url_for('admin_advanced_results.export_class_pdf') }}`), window.location.origin);
+  url.searchParams.set('include_behavior', includeBehaviorAttendance ? '1' : '0');
+  closePDFOptions();
+  window.location.href = url.toString();
+}
+
+document.getElementById('pdfExportModal')?.addEventListener('click', (event) => {
+  if (event.target.id === 'pdfExportModal') closePDFOptions();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') closePDFOptions();
+});
 </script>
 {% endblock %}

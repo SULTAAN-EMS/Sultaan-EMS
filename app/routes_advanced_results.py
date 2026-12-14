@@ -1854,6 +1854,7 @@ def export_class_pdf():
     level_id = int_or_none(request.args.get("level_id"))
     class_id = int_or_none(request.args.get("class_id"))
     section_id = int_or_none(request.args.get("section_id"))
+    include_behavior_attendance = (request.args.get("include_behavior", "1") or "1").strip().lower() not in {"0", "false", "no", "off"}
     
     selected_year = db.session.get(AcademicYear, year_id)
     selected_exam = db.session.get(Exam, exam_id)
@@ -1890,10 +1891,13 @@ def export_class_pdf():
         academic_year_level_id=year_level_scope.id if year_level_scope else None,
         academic_level_id=level_id,
     )
-    attendance_uf_keys = attendance_uf_subject_keys(
-        selected_exam,
-        [student.id for student in students],
-        [subject.id for subject in subjects],
+    attendance_uf_keys = (
+        attendance_uf_subject_keys(
+            selected_exam,
+            [student.id for student in students],
+            [subject.id for subject in subjects],
+        )
+        if include_behavior_attendance else set()
     )
     results_by_student = defaultdict(dict)
     if students:
@@ -1906,13 +1910,13 @@ def export_class_pdf():
             results_by_student[result.student_id][result.subject_id] = result
     behavior_scores_by_student = {}
     legacy_behavior_reports_by_student = {}
-    if year_level_scope:
+    if include_behavior_attendance and year_level_scope:
         behavior_scores_by_student = get_behavior_scores_for_students(
             students,
             selected_exam,
             year_level_scope.id,
         )
-    else:
+    elif include_behavior_attendance:
         behavior_placements = _year_placement_cache(students, selected_year.id)
         legacy_behavior_reports_by_student = {
             student.id: get_behavior_report_data(
@@ -2720,6 +2724,7 @@ def export_class_pdf():
         grade_gradient=grade_gradient,
         analytics_page_count=analytics_page_count,
         document_total_pages=document_total_pages,
+        include_behavior_attendance=include_behavior_attendance,
         summary_colspan=summary_colspan,
         class_average=class_average,
         class_total_obtained=class_total_obtained,
