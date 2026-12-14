@@ -1556,13 +1556,14 @@ def grade_for_from_cache(score, scale_cache):
     return {"grade": "-", "comment": "", "grade_point": 0.0, "is_pass": False, "badge_color": "#64748b", "text_color": "#ffffff", "background_color": "#f1f5f9", "border_color": "#cbd5e1", "comment_color": "#475569"}
 
 
-def performance_tier_for(score, weak_config=None, fail_config=None):
-    """Classify a percentage using the configured weak/fail report tiers.
+def performance_tier_for(score, weak_config=None, fail_config=None, *, raw_score=None, max_score=None):
+    """Classify a report tier using the configured range basis.
 
     Grade-letter metadata (including ``GradeScale.is_pass``) is deliberately
     not used here.  Grade letters and report color tiers are separate
     Grade Management settings, so a configured tier is the only authority for
-    weak/fail score-cell styling.
+    weak/fail score-cell styling. ``score`` is the percentage; a config may
+    opt into ``points`` to compare the original mark instead.
     """
     try:
         score_value = Decimal(str(score or 0))
@@ -1577,7 +1578,14 @@ def performance_tier_for(score, weak_config=None, fail_config=None):
             maximum = Decimal(str(config.get("max")))
         except (AttributeError, TypeError, ValueError):
             return False
-        return minimum <= score_value <= maximum
+        basis = str(config.get("basis") or "percentage").strip().lower()
+        comparison_value = score_value
+        if basis == "points" and raw_score is not None:
+            try:
+                comparison_value = Decimal(str(raw_score or 0))
+            except (TypeError, ValueError):
+                comparison_value = Decimal("0")
+        return minimum <= comparison_value <= maximum
 
     is_fail = matches(fail_config)
     return {

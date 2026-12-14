@@ -1284,7 +1284,13 @@ def class_roster():
                 
                 # Get grade using exam-specific grade scale
                 grade_info = cached_grade_for(percentage)
-                tier = performance_tier_for(percentage, weak_config, fail_config)
+                tier = performance_tier_for(
+                    percentage,
+                    weak_config,
+                    fail_config,
+                    raw_score=score,
+                    max_score=max_score,
+                )
                 
                 # Apply grade_override if present
                 if result and result.grade_override:
@@ -1307,7 +1313,13 @@ def class_roster():
             
             overall_percentage = round((total_score / total_max * 100), 2) if total_max > 0 else 0
             overall_grade = cached_grade_for(overall_percentage)
-            overall_tier = performance_tier_for(overall_percentage, weak_config, fail_config)
+            overall_tier = performance_tier_for(
+                overall_percentage,
+                weak_config,
+                fail_config,
+                raw_score=total_score,
+                max_score=total_max,
+            )
 
             behavior_reports = behavior_reports_for(student)
             behavior_score = sum(
@@ -1322,7 +1334,13 @@ def class_roster():
             total_max += behavior_maximum
             overall_percentage = round((total_score / total_max * 100), 2) if total_max > 0 else 0
             overall_grade = cached_grade_for(overall_percentage)
-            overall_tier = performance_tier_for(overall_percentage, weak_config, fail_config)
+            overall_tier = performance_tier_for(
+                overall_percentage,
+                weak_config,
+                fail_config,
+                raw_score=total_score,
+                max_score=total_max,
+            )
 
             # Calculate GP (grade point average)
             total_points = sum(s["grade"]["grade_point"] for s in subject_data if s["grade"]["grade_point"])
@@ -1656,15 +1674,15 @@ def get_report_tier_configs(year_id=None, exam_id=None, level_id=None):
     weak_key = f"weak_tier_{year_id or 0}_{exam_id or 0}_{level_id or 0}"
     fail_key = f"fail_tier_{year_id or 0}_{exam_id or 0}_{level_id or 0}"
 
-    default_weak = {"min": 50.0, "max": 59.99, "bg_color": "#F5A400", "color": "#F5A400", "text_color": "#ffffff"}
-    default_fail = {"min": 0.0, "max": 49.99, "bg_color": "#DC2626", "color": "#DC2626", "text_color": "#ffffff"}
+    default_weak = {"min": 50.0, "max": 59.99, "bg_color": "#F5A400", "color": "#F5A400", "text_color": "#ffffff", "basis": "percentage"}
+    default_fail = {"min": 0.0, "max": 49.99, "bg_color": "#DC2626", "color": "#DC2626", "text_color": "#ffffff", "basis": "percentage"}
 
-    def _valid_percentage(value, fallback):
+    def _valid_range(value, fallback, basis):
         try:
             parsed = Decimal(str(value))
         except (InvalidOperation, TypeError, ValueError):
             return fallback
-        if not parsed.is_finite() or parsed < 0 or parsed > 100:
+        if not parsed.is_finite() or parsed < 0 or (basis == "percentage" and parsed > 100):
             return fallback
         return float(parsed)
 
@@ -1675,8 +1693,19 @@ def get_report_tier_configs(year_id=None, exam_id=None, level_id=None):
     def _normalize_config(value, default_dict):
         if not isinstance(value, dict):
             return None
-        minimum = _valid_percentage(value.get("min"), default_dict["min"])
-        maximum = _valid_percentage(value.get("max"), default_dict["max"])
+        raw_basis = str(value.get("basis") or "").strip().lower()
+        # Older settings had no unit field. Small ranges such as 0-4.5 and
+        # 5-5.9 came from marks out of 9/10, not percentages.
+        if raw_basis in {"percentage", "points"}:
+            basis = raw_basis
+        else:
+            try:
+                legacy_max = max(float(value.get("min") or 0), float(value.get("max") or 0))
+            except (TypeError, ValueError):
+                legacy_max = 100
+            basis = "points" if legacy_max <= 10 else "percentage"
+        minimum = _valid_range(value.get("min"), default_dict["min"], basis)
+        maximum = _valid_range(value.get("max"), default_dict["max"], basis)
         if minimum > maximum:
             minimum, maximum = default_dict["min"], default_dict["max"]
         background = _valid_color(
@@ -1690,6 +1719,7 @@ def get_report_tier_configs(year_id=None, exam_id=None, level_id=None):
             "bg_color": background,
             "color": background,
             "text_color": text,
+            "basis": basis,
         }
 
     # get_settings() is request-cached. Loading the settings map once avoids
@@ -1740,15 +1770,20 @@ def get_report_tier_configs(year_id=None, exam_id=None, level_id=None):
     }
 
 
-def save_report_tier_configs(year_id, exam_id, level_id, weak_min, weak_max, weak_bg, weak_text, fail_min, fail_max, fail_bg, fail_text):
+def save_report_tier_configs(year_id, exam_id, level_id, weak_min, weak_max, weak_bg, weak_text, fail_min, fail_max, fail_bg, fail_text, basis="percentage"):
     """Save Weak and Fail tier configurations for a scope."""
-    def _percentage(value, label):
+    basis = str(basis or "percentage").strip().lower()
+    if basis not in {"percentage", "points"}:
+        raise ValueError("Range basis must be percentage or points.")
+
+    def _range_value(value, label):
         try:
             parsed = Decimal(str(value))
         except (InvalidOperation, TypeError, ValueError) as exc:
-            raise ValueError(f"{label} must be a number between 0 and 100.") from exc
-        if not parsed.is_finite() or parsed < 0 or parsed > 100:
-            raise ValueError(f"{label} must be between 0 and 100.")
+            raise ValueError(f"{label} must be a valid number.") from exc
+        if not parsed.is_finite() or parsed < 0 or (basis == "percentage" and parsed > 100):
+            limit = "0 and 100" if basis == "percentage" else "zero or greater"
+            raise ValueError(f"{label} must be between {limit}.")
         return float(parsed)
 
     def _color(value, label):
@@ -1757,10 +1792,10 @@ def save_report_tier_configs(year_id, exam_id, level_id, weak_min, weak_max, wea
             raise ValueError(f"{label} must be a 6-digit hexadecimal color.")
         return candidate
 
-    weak_min_value = _percentage(weak_min, "Weak minimum")
-    weak_max_value = _percentage(weak_max, "Weak maximum")
-    fail_min_value = _percentage(fail_min, "Fail minimum")
-    fail_max_value = _percentage(fail_max, "Fail maximum")
+    weak_min_value = _range_value(weak_min, "Weak minimum")
+    weak_max_value = _range_value(weak_max, "Weak maximum")
+    fail_min_value = _range_value(fail_min, "Fail minimum")
+    fail_max_value = _range_value(fail_max, "Fail maximum")
     if weak_min_value > weak_max_value or fail_min_value > fail_max_value:
         raise ValueError("Each tier minimum must be less than or equal to its maximum.")
     weak_bg_value = _color(weak_bg, "Weak highlight color")
@@ -1782,6 +1817,7 @@ def save_report_tier_configs(year_id, exam_id, level_id, weak_min, weak_max, wea
         "bg_color": weak_bg_value,
         "color": weak_bg_value,
         "text_color": weak_text_value,
+        "basis": basis,
     })
     db.session.add(s_weak)
 
@@ -1792,6 +1828,7 @@ def save_report_tier_configs(year_id, exam_id, level_id, weak_min, weak_max, wea
         "bg_color": fail_bg_value,
         "color": fail_bg_value,
         "text_color": fail_text_value,
+        "basis": basis,
     })
     db.session.add(s_fail)
 
@@ -1805,7 +1842,8 @@ def get_weak_tier_config(year_id=None, exam_id=None, level_id=None):
 def save_weak_tier_config(year_id, exam_id, level_id, min_score, max_score, color):
     cfgs = get_report_tier_configs(year_id, exam_id, level_id)
     fail_c = cfgs["fail"]
-    save_report_tier_configs(year_id, exam_id, level_id, min_score, max_score, color, "#ffffff", fail_c["min"], fail_c["max"], fail_c["bg_color"], fail_c["text_color"])
+    basis = cfgs["weak"].get("basis") or fail_c.get("basis") or "percentage"
+    save_report_tier_configs(year_id, exam_id, level_id, min_score, max_score, color, "#ffffff", fail_c["min"], fail_c["max"], fail_c["bg_color"], fail_c["text_color"], basis)
 
 
 @advanced_results_bp.route("/export-class-pdf")
@@ -1952,7 +1990,13 @@ def export_class_pdf():
                 grade_info = dict(grade_info)
                 grade_info["grade"] = result.grade_override
 
-            tier = performance_tier_for(percentage, weak_config, fail_config)
+            tier = performance_tier_for(
+                percentage,
+                weak_config,
+                fail_config,
+                raw_score=score,
+                max_score=max_score,
+            )
             is_fail = tier["is_fail"]
             is_weak = tier["is_weak"]
 
@@ -1972,7 +2016,13 @@ def export_class_pdf():
         
         overall_percentage = round((total_score / total_max * 100), 2) if total_max > 0 else 0
         overall_grade = cached_grade_for(overall_percentage)
-        overall_tier = performance_tier_for(overall_percentage, weak_config, fail_config)
+        overall_tier = performance_tier_for(
+            overall_percentage,
+            weak_config,
+            fail_config,
+            raw_score=total_score,
+            max_score=total_max,
+        )
         overall_fail = overall_tier["is_fail"]
         overall_weak = overall_tier["is_weak"]
         behavior_reports = behavior_reports_by_student.get(student.id, [])
@@ -1988,7 +2038,13 @@ def export_class_pdf():
         total_max += behavior_maximum
         overall_percentage = round((total_score / total_max * 100), 2) if total_max > 0 else 0
         overall_grade = cached_grade_for(overall_percentage)
-        overall_tier = performance_tier_for(overall_percentage, weak_config, fail_config)
+        overall_tier = performance_tier_for(
+            overall_percentage,
+            weak_config,
+            fail_config,
+            raw_score=total_score,
+            max_score=total_max,
+        )
         overall_fail = overall_tier["is_fail"]
         overall_weak = overall_tier["is_weak"]
 
@@ -5257,6 +5313,7 @@ def save_report_tiers():
     fail_max = request.form.get("fail_max", "49.99")
     fail_bg = request.form.get("fail_bg_hex") or request.form.get("fail_bg_color") or "#DC2626"
     fail_text = request.form.get("fail_text_hex") or request.form.get("fail_text_color") or "#ffffff"
+    tier_basis = (request.form.get("tier_basis") or "percentage").strip().lower()
 
     try:
         min_w = float(weak_min)
@@ -5270,7 +5327,7 @@ def save_report_tiers():
         save_report_tier_configs(
             year_id, exam_id, level_id,
             weak_min, weak_max, weak_bg, weak_text,
-            fail_min, fail_max, fail_bg, fail_text
+            fail_min, fail_max, fail_bg, fail_text, tier_basis
         )
         flash("Whole-Class Report Tier configurations (Weak & Fail) saved successfully.", "success")
     except Exception as exc:

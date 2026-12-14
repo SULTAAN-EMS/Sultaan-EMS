@@ -249,6 +249,17 @@
         </span>
       </div>
 
+      <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; padding: 12px 14px; border: 1px solid #dbeafe; border-radius: 10px; background: #eff6ff;">
+        <label for="tier-basis" style="font-size: 0.82rem; font-weight: 700; color: #1e3a8a;">
+          <i class="fa-solid fa-ruler-combined"></i> Range basis
+        </label>
+        <select id="tier-basis" name="tier_basis" class="rh-input" style="width: auto; min-width: 180px; background: #ffffff;" data-initial-basis="{{ weak_tier_config.basis or 'percentage' }}">
+          <option value="percentage" {% if (weak_tier_config.basis or 'percentage') == 'percentage' %}selected{% endif %}>Boqolley (%)</option>
+          <option value="points" {% if weak_tier_config.basis == 'points' %}selected{% endif %}>Dhibco raw ah</option>
+        </select>
+        <span id="tier-basis-help" style="font-size: 0.78rem; color: #1e40af;">PDF-ku wuxuu isbarbardhigayaa boqolleyda natiijada.</span>
+      </div>
+
       <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px;">
         <!-- Weak Tier Configuration Box -->
         <div style="background: #fffbeb; border: 1px solid #fef3c7; border-radius: 12px; padding: 18px;">
@@ -259,12 +270,12 @@
           
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
             <div>
-              <label style="display: block; font-size: 0.78rem; font-weight: 600; color: #92400e; margin-bottom: 4px;">Range From (%)</label>
-              <input type="number" step="{{ decimal_step }}" name="weak_min" class="rh-input" value="{{ weak_tier_config.min }}" min="0" max="100" style="width: 100%; background: #ffffff;" required>
+              <label style="display: block; font-size: 0.78rem; font-weight: 600; color: #92400e; margin-bottom: 4px;">Range From (<span data-tier-unit>%</span>)</label>
+              <input type="number" step="{{ decimal_step }}" name="weak_min" class="rh-input" value="{{ weak_tier_config.min }}" min="0" max="100" data-tier-range-input style="width: 100%; background: #ffffff;" required>
             </div>
             <div>
-              <label style="display: block; font-size: 0.78rem; font-weight: 600; color: #92400e; margin-bottom: 4px;">Range To (%)</label>
-              <input type="number" step="{{ decimal_step }}" name="weak_max" class="rh-input" value="{{ weak_tier_config.max }}" min="0" max="100" style="width: 100%; background: #ffffff;" required>
+              <label style="display: block; font-size: 0.78rem; font-weight: 600; color: #92400e; margin-bottom: 4px;">Range To (<span data-tier-unit>%</span>)</label>
+              <input type="number" step="{{ decimal_step }}" name="weak_max" class="rh-input" value="{{ weak_tier_config.max }}" min="0" max="100" data-tier-range-input style="width: 100%; background: #ffffff;" required>
             </div>
           </div>
 
@@ -299,12 +310,12 @@
           
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
             <div>
-              <label style="display: block; font-size: 0.78rem; font-weight: 600; color: #991b1b; margin-bottom: 4px;">Range From (%)</label>
-              <input type="number" step="{{ decimal_step }}" name="fail_min" class="rh-input" value="{{ fail_tier_config.min }}" min="0" max="100" style="width: 100%; background: #ffffff;" required>
+              <label style="display: block; font-size: 0.78rem; font-weight: 600; color: #991b1b; margin-bottom: 4px;">Range From (<span data-tier-unit>%</span>)</label>
+              <input type="number" step="{{ decimal_step }}" name="fail_min" class="rh-input" value="{{ fail_tier_config.min }}" min="0" max="100" data-tier-range-input style="width: 100%; background: #ffffff;" required>
             </div>
             <div>
-              <label style="display: block; font-size: 0.78rem; font-weight: 600; color: #991b1b; margin-bottom: 4px;">Range To (%)</label>
-              <input type="number" step="{{ decimal_step }}" name="fail_max" class="rh-input" value="{{ fail_tier_config.max }}" min="0" max="100" style="width: 100%; background: #ffffff;" required>
+              <label style="display: block; font-size: 0.78rem; font-weight: 600; color: #991b1b; margin-bottom: 4px;">Range To (<span data-tier-unit>%</span>)</label>
+              <input type="number" step="{{ decimal_step }}" name="fail_max" class="rh-input" value="{{ fail_tier_config.max }}" min="0" max="100" data-tier-range-input style="width: 100%; background: #ffffff;" required>
             </div>
           </div>
 
@@ -384,6 +395,30 @@ function bindLiveGradePreviews() {
 }
 
 document.addEventListener('DOMContentLoaded', bindLiveGradePreviews);
+
+function bindReportTierBasis() {
+  const selector = document.getElementById('tier-basis');
+  if (!selector) return;
+  const help = document.getElementById('tier-basis-help');
+  const update = () => {
+    const points = selector.value === 'points';
+    document.querySelectorAll('[data-tier-unit]').forEach((node) => {
+      node.textContent = points ? 'dhibco' : '%';
+    });
+    document.querySelectorAll('[data-tier-range-input]').forEach((input) => {
+      input.max = points ? '' : '100';
+    });
+    if (help) {
+      help.textContent = points
+        ? 'PDF-ku wuxuu isbarbardhigayaa dhibcaha raw ah ee la helay.'
+        : 'PDF-ku wuxuu isbarbardhigayaa boqolleyda natiijada.';
+    }
+  };
+  selector.addEventListener('change', update);
+  update();
+}
+
+document.addEventListener('DOMContentLoaded', bindReportTierBasis);
 
 function changeYear() {
   const yearId = document.getElementById('year-selector').value;
