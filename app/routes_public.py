@@ -227,6 +227,30 @@ def _read_protected_photo(source):
     return data, guess_type(path.name)[0] or "image/jpeg"
 
 
+def _protected_student_photo_data_uri(student, variant="portal_thumbnail"):
+    """Inline a report photo so server-side PDF rendering makes no nested request.
+
+    The normal browser report intentionally uses a short-lived protected URL.
+    A headless PDF renderer, however, can deadlock on that same-origin URL when
+    production is running a single synchronous worker.  Inlining the approved
+    image keeps the download self-contained without exposing the stored path.
+    """
+    if not student or not student.photo_path:
+        return ""
+    source = student.photo_path
+    if variant in {"thumbnail", "portal_thumbnail"}:
+        source = cloudinary_thumbnail_url(
+            student.photo_path,
+            width=640 if variant == "portal_thumbnail" else 320,
+            height=640 if variant == "portal_thumbnail" else 320,
+        )
+    data, content_type = _read_protected_photo(source)
+    if not data:
+        return ""
+    encoded = base64.b64encode(data).decode("ascii")
+    return f"data:{content_type or 'image/jpeg'};base64,{encoded}"
+
+
 @public_bp.get("/protected/student-photo/<token>")
 def student_photo(token):
     """Serve a short-lived student photo without exposing its storage URL."""
@@ -1209,7 +1233,7 @@ def download_report(student_code):
     rendered_report = render_template(
         "print_report.html",
         result=payload,
-        student_photo_url=_protected_student_photo_url(student, context="portal"),
+        student_photo_url=_protected_student_photo_data_uri(student),
         result_scope=result_scope,
         settings=settings,
         feedback_token=feedback_access_token(student, exam),

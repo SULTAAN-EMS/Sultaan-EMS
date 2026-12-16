@@ -16,6 +16,16 @@ _CHROME_BINARY = None
 _CHROME_BINARY_LOOKED_UP = False
 
 
+def _strip_server_pdf_scripts(html_text):
+    """Remove browser-only scripts from HTML sent to the PDF renderer."""
+    return re.sub(
+        r"<script\b[^>]*>.*?</script\s*>",
+        "",
+        html_text,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+
+
 def _localize_static_assets(html_text):
     """Resolve same-app static files from disk while Chromium renders a PDF.
 
@@ -108,6 +118,7 @@ def _fallback_html_to_pdf(html_text):
 
 def html_report_to_pdf(html_text, base_url):
     """Render HTML as PDF, preferring Chromium for print CSS fidelity."""
+    html_text = _strip_server_pdf_scripts(html_text)
     chrome = _find_chrome_binary()
     if chrome:
         html_text = _localize_static_assets(html_text)
@@ -127,6 +138,7 @@ def html_report_to_pdf(html_text, base_url):
                         "--disable-gpu",
                         "--disable-dev-shm-usage",
                         "--disable-background-networking",
+                        "--disable-javascript",
                         "--disable-component-update",
                         "--disable-default-apps",
                         "--disable-extensions",
@@ -140,7 +152,7 @@ def html_report_to_pdf(html_text, base_url):
                     check=True,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
-                    timeout=60,
+                    timeout=25,
                 )
                 return pdf_path.read_bytes()
             except (OSError, subprocess.SubprocessError) as exc:
