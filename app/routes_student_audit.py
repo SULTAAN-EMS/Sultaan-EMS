@@ -182,6 +182,18 @@ def _student_photo_url(student):
         return ""
 
 
+def _student_class_label(student, snapshot=None):
+    """Prefer the audit-time class, then fall back to official placement."""
+    snapshot = str(snapshot or "").strip()
+    if snapshot:
+        return snapshot
+    if not student:
+        return ""
+    academic_class = getattr(student, "academic_class", None)
+    school_class = getattr(student, "school_class", None)
+    return getattr(academic_class, "name", None) or getattr(school_class, "name", None) or ""
+
+
 def _event_visual(event_type, action=None):
     """Return stable event/action icons, including a safe future-event fallback."""
     event_key = str(event_type or "action")
@@ -429,6 +441,7 @@ def dashboard():
         device_visual=_device_visual,
         status_visual=_status_visual,
         student_photo_url=_student_photo_url,
+        student_class_label=_student_class_label,
         audit_time_label=_time_label,
         print_mode=request.args.get("print") == "1",
     )
