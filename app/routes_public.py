@@ -76,11 +76,24 @@ def _student_result_portal_is_enabled(student=None, exam=None, settings=None):
     settings = settings or get_settings()
     if student is None:
         value = str(settings.get("student_results_portal_enabled", "on") or "on").strip().lower()
-        return value not in {"off", "false", "0", "no"}
+        enabled = value not in {"off", "false", "0", "no"}
+        cache = getattr(g, "_student_result_visibility_cache", None)
+        if cache is None:
+            cache = {}
+            g._student_result_visibility_cache = cache
+        cache["global"] = enabled
+        return enabled
 
     year_id = exam.academic_year_id if exam else None
     if year_id is None:
         year_id = request.args.get("year_id", type=int) or request.form.get("year_id", type=int)
+    cache = getattr(g, "_student_result_visibility_cache", None)
+    if cache is None:
+        cache = {}
+        g._student_result_visibility_cache = cache
+    cache_key = ("student", student.id, exam.id if exam else None, year_id)
+    if cache_key in cache:
+        return cache[cache_key]
     if year_id is None:
         enrollment = (
             StudentEnrollment.query
@@ -93,7 +106,9 @@ def _student_result_portal_is_enabled(student=None, exam=None, settings=None):
     shift = None
     if enrollment and enrollment.academic_year_class:
         shift = normalize_result_visibility_shift(enrollment.academic_year_class.school_shift)
-    return result_portal_shift_enabled(settings, shift)
+    enabled = result_portal_shift_enabled(settings, shift)
+    cache[cache_key] = enabled
+    return enabled
 
 
 def _student_result_visibility_context():
@@ -109,7 +124,13 @@ def _student_result_visibility_context():
         or view_args.get("student_code")
         or ""
     ).strip()
-    student = find_student_by_code(student_code) if student_code else None
+    # The audit before-request hook resolves the same student for portal
+    # requests. Reuse that object so the visibility guard does not repeat the
+    # lookup before the route itself loads the result.
+    if getattr(g, "_student_audit_student_resolved", False):
+        student = getattr(g, "_student_audit_student", None)
+    else:
+        student = find_student_by_code(student_code) if student_code else None
     exam_id = (
         request.args.get("exam_id", type=int)
         or request.form.get("exam_id", type=int)
@@ -294,9 +315,14 @@ def enforce_student_results_portal_visibility():
         return None
 
     settings = get_settings()
-    student, exam = _student_result_visibility_context()
-    if _student_result_portal_is_enabled(student, exam, settings):
-        return None
+    # The global switch is the cheapest and most common decision when the
+    # portal is closed. Do not resolve a student, exam, or enrollment just to
+    # render the same closed-state page; those lookups were adding avoidable
+    # latency to every public result request.
+    if _student_result_portal_is_enabled(None, None, settings):
+        student, exam = _student_result_visibility_context()
+        if _student_result_portal_is_enabled(student, exam, settings):
+            return None
 
     if request.path.startswith("/api/"):
         return _no_store(make_response(jsonify(
@@ -1101,7 +1127,6 @@ def print_report(student_code):
     payload["verification"] = verification_payload(student, exam)
     payload["generated_at"] = datetime.now()
     result_scope = public_result_scope(student, exam)
-    db.session.commit()
 
     return render_template(
         "print_report.html",

@@ -1,10 +1,16 @@
 """Append-only models for the Student Portal full audit trail."""
 
 from datetime import datetime
+from threading import Lock
 
+from flask import current_app
 from sqlalchemy import inspect, text
 
 from . import db
+
+
+_SCHEMA_LOCK = Lock()
+_SCHEMA_APP_STATE_KEY = "student_audit_schema_ready"
 
 
 class StudentAuditEvent(db.Model):
@@ -129,32 +135,49 @@ class StudentAuditFinding(db.Model):
 
 def ensure_student_audit_schema():
     """Create the audit tables when a host starts Gunicorn without migrations."""
-    tables = [
-        StudentAuditEvent.__table__,
-        StudentAuditRun.__table__,
-        StudentAuditFinding.__table__,
-    ]
-    db.metadata.create_all(bind=db.engine, tables=tables)
-    with db.engine.begin() as connection:
-        inspector = inspect(connection)
-        columns = {column["name"] for column in inspector.get_columns("student_audit_events")}
-        if "school_shift" not in columns:
-            dialect = connection.dialect.name
-            if dialect == "postgresql":
-                connection.execute(text(
-                    "ALTER TABLE student_audit_events "
-                    "ADD COLUMN IF NOT EXISTS school_shift VARCHAR(20)"
-                ))
-            elif dialect in {"mysql", "mariadb"}:
-                connection.execute(text(
-                    "ALTER TABLE student_audit_events ADD COLUMN school_shift VARCHAR(20)"
-                ))
-            else:
-                connection.execute(text(
-                    "ALTER TABLE student_audit_events ADD COLUMN school_shift VARCHAR(20)"
-                ))
-        db.Index(
-            "idx_student_audit_event_shift_time",
-            StudentAuditEvent.__table__.c.school_shift,
-            StudentAuditEvent.__table__.c.created_at,
-        ).create(bind=connection, checkfirst=True)
+    # Startup migrations normally create these tables. Keep the compatibility
+    # guard for recovery deployments, but do not run DDL and schema inspection
+    # on every admin page request. The state is app-local so tests and separate
+    # Flask app instances still initialize independently.
+    if current_app.extensions.get(_SCHEMA_APP_STATE_KEY):
+        return
+
+    with _SCHEMA_LOCK:
+        if current_app.extensions.get(_SCHEMA_APP_STATE_KEY):
+            return
+
+        tables = [
+            StudentAuditEvent.__table__,
+            StudentAuditRun.__table__,
+            StudentAuditFinding.__table__,
+        ]
+        db.metadata.create_all(bind=db.engine, tables=tables)
+        with db.engine.begin() as connection:
+            inspector = inspect(connection)
+            columns = {column["name"] for column in inspector.get_columns("student_audit_events")}
+            if "school_shift" not in columns:
+                dialect = connection.dialect.name
+                if dialect == "postgresql":
+                    connection.execute(text(
+                        "ALTER TABLE student_audit_events "
+                        "ADD COLUMN IF NOT EXISTS school_shift VARCHAR(20)"
+                    ))
+                elif dialect in {"mysql", "mariadb"}:
+                    connection.execute(text(
+                        "ALTER TABLE student_audit_events ADD COLUMN school_shift VARCHAR(20)"
+                    ))
+                else:
+                    connection.execute(text(
+                        "ALTER TABLE student_audit_events ADD COLUMN school_shift VARCHAR(20)"
+                    ))
+            shift_index = next(
+                (
+                    index
+                    for index in StudentAuditEvent.__table__.indexes
+                    if index.name == "idx_student_audit_event_shift_time"
+                ),
+                None,
+            )
+            if shift_index is not None:
+                shift_index.create(bind=connection, checkfirst=True)
+        current_app.extensions[_SCHEMA_APP_STATE_KEY] = True

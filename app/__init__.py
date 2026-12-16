@@ -432,6 +432,15 @@ def create_app(config_class=Config):
                 ensure_grade_scale_comment_color()
         except Exception:
             app.logger.exception("Grade comment colour schema check failed during production startup.")
+        try:
+            # Keep the Student Portal audit compatibility check on startup,
+            # never on the first admin dashboard request.
+            from .student_audit_models import ensure_student_audit_schema
+
+            with app.app_context():
+                ensure_student_audit_schema()
+        except Exception:
+            app.logger.exception("Student audit schema check failed during production startup.")
         return app
 
     # =========================

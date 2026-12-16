@@ -133,7 +133,7 @@ def _normalise_shift(value):
     return aliases.get(raw) if raw else None
 
 
-def _scope_from_request(scope=None, student=None):
+def _scope_from_request(scope=None, student=None, resolve_objects=True):
     values = dict(scope or {})
     if has_request_context():
         for key in ("academic_year_id", "exam_id", "level_id", "academic_level_id", "class_id", "subject_id"):
@@ -157,7 +157,7 @@ def _scope_from_request(scope=None, student=None):
             object_id = int(raw) if raw not in (None, "") else None
         except (TypeError, ValueError):
             object_id = None
-        row = db.session.get(model, object_id) if object_id else None
+        row = db.session.get(model, object_id) if resolve_objects and object_id else None
         result[f"{label}_id"] = object_id
         result[f"{label}_name"] = getattr(row, "name", None) if row else None
         if label == "exam" and row and not result.get("academic_year_id"):
@@ -219,19 +219,54 @@ def begin_student_audit_request():
     if request.endpoint not in STUDENT_AUDIT_ENDPOINTS:
         return
     g._student_audit_started_at = perf_counter()
-    g._student_audit_student = _student_from_request()
     g._student_audit_lookup_code = (
         (request.view_args or {}).get("student_code")
         or request.values.get("student_id")
         or request.values.get("student_code")
         or ""
     ).strip()[:80]
+
+    result_portal_endpoint = request.endpoint in {
+        "public.portal",
+        "public.result",
+        "public.result_view",
+        "public.api_result",
+        "public.behavior_reading_view",
+        "public.attendance_reading_view",
+        "public.print_report",
+        "public.download_report",
+    }
+    # When the global result portal is closed, the request will be rejected by
+    # the visibility guard. Skip even the initial student lookup in that case;
+    # there is no reason to resolve a student, exam, or enrollment to render a
+    # shared closed-state page. The request is still audited as closed below.
+    portal_settings = None
+    if result_portal_endpoint:
+        try:
+            from .routes_public import _student_result_portal_is_enabled
+            from .services import get_settings
+
+            portal_settings = get_settings()
+            if not _student_result_portal_is_enabled(None, None, portal_settings):
+                g._student_audit_student = None
+                g._student_audit_student_resolved = True
+                g._student_result_portal_closed = True
+                return
+        except Exception:
+            # Never let audit optimization change the authoritative visibility
+            # decision made by the public route guard.
+            pass
+
+    g._student_audit_student = _student_from_request()
+    g._student_audit_student_resolved = True
     # An explicitly submitted ID must take precedence over the previous
     # browser session. Otherwise a bad ID could be attached to an old student
     # and incorrectly appear as a successful portal view.
     explicit_student = None
     if request.endpoint == "public.result" and g._student_audit_lookup_code:
-        explicit_student = find_student_by_code(g._student_audit_lookup_code)
+        # _student_from_request() already resolved this exact code above.
+        # Reuse it instead of issuing the same student lookup a second time.
+        explicit_student = g._student_audit_student
         g._student_audit_student = explicit_student
         if explicit_student is None:
             g._student_audit_failure = "student_id"
@@ -246,25 +281,24 @@ def begin_student_audit_request():
                     g._student_audit_failure = "access_code"
             except Exception:
                 g._student_audit_failure = "access_code"
-    if request.endpoint in {
-        "public.portal",
-        "public.result",
-        "public.result_view",
-        "public.api_result",
-        "public.behavior_reading_view",
-        "public.attendance_reading_view",
-        "public.print_report",
-        "public.download_report",
-    }:
+    if result_portal_endpoint:
         try:
-            # The visibility guard runs immediately after this hook. Resolve
-            # the same context early so a blocked request is logged as closed,
-            # never as a successful result view.
+            # Avoid resolving student/exam/enrollment for a globally closed
+            # portal. The visibility guard will make the same authoritative
+            # decision, while the audit event still records the closed state.
             from .routes_public import _student_result_portal_is_enabled, _student_result_visibility_context
-
-            visibility_student, visibility_exam = _student_result_visibility_context()
-            if not _student_result_portal_is_enabled(visibility_student, visibility_exam):
-                g._student_result_portal_closed = True
+            settings = portal_settings
+            if settings is None:
+                from .services import get_settings
+                settings = get_settings()
+            if _student_result_portal_is_enabled(None, None, settings):
+                visibility_student, visibility_exam = _student_result_visibility_context()
+                if not _student_result_portal_is_enabled(
+                    visibility_student,
+                    visibility_exam,
+                    settings,
+                ):
+                    g._student_result_portal_closed = True
         except Exception:
             # Audit capture must never prevent the portal visibility guard from
             # making its own authoritative decision.
@@ -324,7 +358,9 @@ def finish_student_audit_request(response):
     """Append one page/action event without allowing audit failure to break the portal."""
     if request.endpoint not in STUDENT_AUDIT_ENDPOINTS:
         return response
-    student = getattr(g, "_student_audit_student", None) or _student_from_request()
+    student = getattr(g, "_student_audit_student", None)
+    if not getattr(g, "_student_audit_student_resolved", False):
+        student = _student_from_request()
     event_type, action = _event_descriptor()
     status = "success" if response.status_code < 400 else "failed"
     if getattr(g, "_student_result_portal_closed", False):
@@ -363,7 +399,11 @@ def finish_student_audit_request(response):
 def student_audit_event(*, student=None, event_type="action", action="Activity", details="", status=None, duration_ms=None, scope=None, gps=None, commit=False):
     """Create one append-only event. This intentionally never records secrets."""
     device, browser, os_name, user_agent = _client_fingerprint() if has_request_context() else ("unknown", "unknown", "unknown", "")
-    scope_values = _scope_from_request(scope, student=student)
+    scope_values = _scope_from_request(
+        scope,
+        student=student,
+        resolve_objects=not getattr(g, "_student_result_portal_closed", False),
+    )
     gps_context = gps or {}
     gps_status = str(gps_context.get("status") or "")[:20] or None
     event = StudentAuditEvent(
