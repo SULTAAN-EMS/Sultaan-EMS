@@ -226,6 +226,26 @@ def begin_student_audit_request():
         or request.values.get("student_code")
         or ""
     ).strip()[:80]
+    # An explicitly submitted ID must take precedence over the previous
+    # browser session. Otherwise a bad ID could be attached to an old student
+    # and incorrectly appear as a successful portal view.
+    explicit_student = None
+    if request.endpoint == "public.result" and g._student_audit_lookup_code:
+        explicit_student = find_student_by_code(g._student_audit_lookup_code)
+        g._student_audit_student = explicit_student
+        if explicit_student is None:
+            g._student_audit_failure = "student_id"
+    if request.endpoint == "public.result" and request.method == "POST" and request.form.get("access_code_form") == "1":
+        if explicit_student is None:
+            g._student_audit_failure = "student_id"
+        else:
+            try:
+                from .student_portal_access import access_code_record, verify_code
+
+                if not verify_code(access_code_record(explicit_student), request.form.get("access_code")):
+                    g._student_audit_failure = "access_code"
+            except Exception:
+                g._student_audit_failure = "access_code"
     if request.endpoint in {
         "public.portal",
         "public.result",
@@ -261,6 +281,11 @@ def _event_descriptor():
     method = request.method
     if getattr(g, "_student_result_portal_closed", False):
         return "page_visit", "Student result portal closed"
+    failure = getattr(g, "_student_audit_failure", None)
+    if failure == "student_id":
+        return "access_verification", "Student ID not found"
+    if failure == "access_code":
+        return "access_verification", "Student access code failed"
     if endpoint == "public.portal":
         return "page_visit", "Student Portal opened"
     if endpoint == "public.result" and method == "POST":
@@ -304,7 +329,9 @@ def finish_student_audit_request(response):
     status = "success" if response.status_code < 400 else "failed"
     if getattr(g, "_student_result_portal_closed", False):
         status = "closed"
-    if event_type == "access_verification" and response.status_code < 400:
+    if getattr(g, "_student_audit_failure", None):
+        status = "failed"
+    elif event_type == "access_verification" and response.status_code < 400:
         status = "submitted"
     started_at = getattr(g, "_student_audit_started_at", None)
     duration_ms = int(max(0, (perf_counter() - started_at) * 1000)) if started_at else None

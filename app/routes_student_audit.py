@@ -95,6 +95,8 @@ ACTION_LABELS = {
     "GPS permission result": "Natiijada oggolaanshaha GPS-ka ayaa la kaydiyey",
     "Student feedback action": "Ficil falcelin ah ayaa la sameeyey",
     "Student result portal closed": "Portalka natiijooyinka waa xiran yahay",
+    "Student ID not found": "Lambarka ardayga lama helin",
+    "Student access code failed": "Lambar-sireedku waa khaldan yahay",
 }
 
 EVENT_VISUALS = {
@@ -123,6 +125,8 @@ ACTION_VISUALS = {
     "GPS permission result": ("fa-solid fa-user-check", "tone-teal"),
     "Student feedback action": ("fa-solid fa-comment-dots", "tone-pink"),
     "Student result portal closed": ("fa-solid fa-lock", "tone-amber"),
+    "Student ID not found": ("fa-solid fa-id-card-clip", "tone-red"),
+    "Student access code failed": ("fa-solid fa-key", "tone-red"),
 }
 
 _EVENT_FALLBACKS = (
