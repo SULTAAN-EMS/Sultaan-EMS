@@ -207,7 +207,7 @@
   @media (max-width: 560px) { .behavior-reading-context { grid-template-columns: repeat(2, minmax(0, 1fr)); } .behavior-reading-ledger__values { grid-template-columns: 1fr; } .behavior-reading-record { grid-template-columns: 1fr auto; } .behavior-reading-record__body { grid-column: 1 / -1; grid-row: 2; } .behavior-result-breakdown { grid-template-columns: 1fr; } }
   @media (max-width: 560px) { .behavior-choice-dialog__content { padding: 20px 16px; } .behavior-choice-dialog__grid { grid-template-columns: 1fr; gap: 10px; } .behavior-choice-card { width: 100%; min-height: 78px; box-sizing: border-box; } }
 </style>
-<main class="public-hero student-homepage premium-homepage {% if result %}has-result{% endif %}" {% if result %}data-mg-token="{{ feedback_access_token|e }}" style="
+<main class="public-hero student-homepage premium-homepage {% if result %}has-result{% endif %}" data-student-audit-enabled="{{ '1' if result or result_options or access_code_challenge else '0' }}" {% if result %}data-mg-token="{{ feedback_access_token|e }}" style="
   --sis-primary: {{ settings.result_dashboard_primary_color }};
   --sis-secondary: {{ settings.result_dashboard_secondary_color }};
   --sis-accent: {{ settings.result_dashboard_accent_color }};
@@ -1132,5 +1132,32 @@
       if (icon) icon.className = 'fa-solid fa-spinner fa-spin';
     });
   });
+
+  // Ask for an optional GPS snapshot once per verified browser session. The
+  // audit remains useful when permission is denied; GPS never blocks the portal.
+  (() => {
+    const auditRoot = document.querySelector('[data-student-audit-enabled="1"]');
+    const key = 'student-portal-audit-gps-v1';
+    if (!auditRoot || !navigator.geolocation || sessionStorage.getItem(key)) return;
+    const send = (payload) => fetch("{{ url_for('public.student_audit_location') }}", {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+      keepalive: true,
+    }).catch(() => {});
+    const finish = (status, extra = {}) => {
+      sessionStorage.setItem(key, status);
+      send({status, ...extra});
+    };
+    navigator.geolocation.getCurrentPosition(
+      (position) => finish('granted', {
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+        accuracy_m: position.coords.accuracy,
+      }),
+      (error) => finish(error?.code === 1 ? 'denied' : error?.code === 3 ? 'timeout' : 'error'),
+      {enableHighAccuracy: false, timeout: 5000, maximumAge: 300000},
+    );
+  })();
 </script>
 {% endblock %}

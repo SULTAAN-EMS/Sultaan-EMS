@@ -368,6 +368,7 @@
       {% if can('results') %}<a href="{{ url_for('admin_advanced_results.new_dashboard') }}"><i class="fa-solid fa-square-poll-vertical" style="flex-shrink:0;width:20px;text-align:center;"></i><span class="nav-label">Diiwaannada Waxbarashada</span></a>{% endif %}
       {% if can('results') %}<a href="{{ url_for('admin.promotion_rules_dashboard') }}"><i class="fa-solid fa-scale-balanced" style="flex-shrink:0;width:20px;text-align:center;"></i><span class="nav-label">Xeerarka Gudbidda</span></a>{% endif %}
       {% if can('behavior.view') %}<a href="{{ url_for('behavior.dashboard') }}" class="{% if request.endpoint and request.endpoint.startswith('behavior.') %}is-active{% endif %}"><i class="fa-solid fa-person-chalkboard" style="flex-shrink:0;width:20px;text-align:center;"></i><span class="nav-label">Anshaxa iyo Xaadirka</span></a>{% endif %}
+      {% if can('students') %}<a href="{{ url_for('admin_student_audit.dashboard') }}" class="{% if request.endpoint and request.endpoint.startswith('admin_student_audit.') %}is-active{% endif %}"><i class="fa-solid fa-user-shield" style="flex-shrink:0;width:20px;text-align:center;"></i><span class="nav-label">Hanti-dhowrka Portalka Ardayda</span></a>{% endif %}
     </div>
 
     <div class="nav-group">

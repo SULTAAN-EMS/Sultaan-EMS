@@ -39,6 +39,7 @@ from .student_portal_access import (
     normalize_access_code,
     verify_code,
 )
+from .student_audit import begin_student_audit_request, finish_student_audit_request, record_student_gps
 from .seat_mixer_layout import seat_row_placement
 from .pdf_rendering import html_report_to_pdf
 from .routes_invigilator import current_invigilator, invigilator_login_required
@@ -285,6 +286,7 @@ def student_photo(token):
 
 @public_bp.before_request
 def enforce_student_results_portal_visibility():
+    begin_student_audit_request()
     if request.endpoint in {"public.result", "public.result_view", "public.api_result"}:
         g._student_result_request_started_at = perf_counter()
 
@@ -315,6 +317,7 @@ def enforce_student_results_portal_visibility():
 
 @public_bp.after_request
 def prevent_student_result_portal_caching(response):
+    finish_student_audit_request(response)
     started_at = getattr(g, "_student_result_request_started_at", None)
     if started_at is not None:
         elapsed_ms = (perf_counter() - started_at) * 1000
@@ -343,6 +346,32 @@ def prevent_student_result_portal_caching(response):
 @public_bp.route("/api/ping", methods=["GET", "HEAD"])
 def ping():
     return jsonify(status="ok", timestamp=datetime.utcnow().isoformat()), 200
+@public_bp.route("/api/audit/student/location", methods=["POST"])
+@csrf.exempt
+def student_audit_location():
+    """Store an optional browser GPS decision for the verified portal session."""
+    student_id = session.get("student_portal_notification_student_id")
+    try:
+        student = db.session.get(Student, int(student_id)) if student_id else None
+    except (TypeError, ValueError):
+        student = None
+    if not student:
+        return jsonify(ok=False, message="Student portal session lama helin."), 401
+    payload = request.get_json(silent=True) or {}
+    status = str(payload.get("status") or "unavailable").strip().lower()
+    record_student_gps(
+        student,
+        status,
+        latitude=payload.get("latitude"),
+        longitude=payload.get("longitude"),
+        accuracy_m=payload.get("accuracy_m"),
+        details="Student Portal browser GPS permission/capture result",
+        source="browser",
+    )
+    response = jsonify(ok=True, status=status)
+    return _no_store(response)
+
+
 
 
 @public_bp.route("/favicon.ico", methods=["GET", "HEAD"])

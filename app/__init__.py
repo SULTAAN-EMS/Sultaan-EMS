@@ -362,6 +362,7 @@ def create_app(config_class=Config):
     from .routes_auth import auth_bp
     from .routes_behavior import behavior_bp
     from .routes_id_cards import id_cards_bp
+    from .routes_student_audit import student_audit_bp
     from .routes_public import public_bp
     from .routes_teacher_portal import teacher_portal_bp
     from .routes_teachers import teachers_bp
@@ -377,6 +378,7 @@ def create_app(config_class=Config):
     app.register_blueprint(admin_bp, url_prefix="/admin")
     app.register_blueprint(attendance_bp, url_prefix="/admin/attendance")
     app.register_blueprint(behavior_bp, url_prefix="/admin/behavior")
+    app.register_blueprint(student_audit_bp, url_prefix="/admin/students/audit")
     app.register_blueprint(id_cards_bp, url_prefix="/admin/id-cards")
     app.register_blueprint(advanced_results_bp, url_prefix="/admin/advanced-results")
     app.register_blueprint(teachers_bp, url_prefix="/admin/teachers")
