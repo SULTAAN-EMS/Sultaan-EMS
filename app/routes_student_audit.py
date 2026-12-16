@@ -256,6 +256,9 @@ def _academic_filter_options(filters):
             AcademicYearClass.is_active.is_(True),
             AcademicYearLevel.is_active.is_(True),
         )
+        # PostgreSQL requires every DISTINCT/ORDER BY expression to be in the
+        # select list. Include the level sort key while retaining class objects.
+        .with_entities(AcademicClass, AcademicLevel.sort_order.label("_level_sort_order"))
         .distinct()
         .order_by(AcademicLevel.sort_order.asc(), AcademicClass.sort_order.asc(), AcademicClass.name.asc())
     )
@@ -263,7 +266,13 @@ def _academic_filter_options(filters):
         class_query = class_query.filter(AcademicClass.academic_level_id == selected_level_id)
     if selected_year_id:
         class_query = class_query.filter(AcademicYearLevel.academic_year_id == selected_year_id)
-    classes = [school_class for school_class in class_query.all() if not _is_placeholder_academic_label(school_class.name)]
+    classes = []
+    seen_class_ids = set()
+    for school_class, _level_sort_order in class_query.all():
+        if school_class.id in seen_class_ids or _is_placeholder_academic_label(school_class.name):
+            continue
+        seen_class_ids.add(school_class.id)
+        classes.append(school_class)
     return academic_years, levels, classes
 
 
