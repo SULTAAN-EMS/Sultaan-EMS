@@ -9,7 +9,11 @@
   {% include "admin/_results_hub_header.html" %}
 
   <main class="rh-screen">
-    {% set student_results_open = student_results_shift_states.morning or student_results_shift_states.afternoon %}
+    {% set morning_results_open = student_results_shift_states.morning %}
+    {% set afternoon_results_open = student_results_shift_states.afternoon %}
+    {% set student_results_open = morning_results_open or afternoon_results_open %}
+    {% set student_results_all_open = morning_results_open and afternoon_results_open %}
+    {% set student_results_mixed = morning_results_open != afternoon_results_open %}
     {% if can_manage_student_results_visibility %}
     <section class="rh-card student-results-visibility" aria-labelledby="studentResultsVisibilityTitle">
       <style>
@@ -22,9 +26,10 @@
         .srv-copy>p{margin:8px 0 0;color:#596b79;line-height:1.55}
         .srv-status{display:inline-flex;align-items:center;gap:8px;flex:none;padding:9px 12px;border:1px solid;border-radius:999px;font-size:.8rem;font-weight:850}
         .srv-status.is-open{color:#08764f;border-color:#b7e4cf;background:#effaf4}
+        .srv-status.is-mixed{color:#9a6700;border-color:#f0d8a7;background:#fffaf0}
         .srv-status.is-closed{color:#a12d38;border-color:#f0c5c8;background:#fff3f3}
-        .srv-impact{display:flex;gap:11px;margin:20px 0;padding:14px 15px;border:1px solid #dce8f1;border-radius:10px;color:#304b60;background:#f5f9fc;line-height:1.5}
-        .srv-impact i{margin-top:3px;color:#2869a5}
+        .srv-section-caption{display:flex;align-items:center;gap:8px;margin:18px 0 8px;color:#254254;font-size:.84rem;font-weight:850}
+        .srv-section-caption i{color:#2869a5}
         .srv-schedule{margin:18px 0;padding:16px 0;border-top:1px solid #e1e9ed;border-bottom:1px solid #e1e9ed}
         .srv-schedule__heading{display:flex;align-items:flex-start;gap:11px;margin-bottom:12px}
         .srv-schedule__icon{display:grid;place-items:center;width:38px;height:38px;flex:0 0 38px;border:1px solid #c9e4df;border-radius:10px;color:#087f72;background:#edf8f5}
@@ -44,11 +49,20 @@
         .srv-toggle.is-closed{background:#12825d}
         .srv-toggle:focus-visible{outline:3px solid #edbd56;outline-offset:3px}
         .srv-note{margin:0;color:#64748b;font-size:.82rem}
-        .srv-shifts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:18px 0}
+        .srv-shifts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:8px 0 18px}
         .srv-shift{display:flex;align-items:center;gap:11px;padding:12px 14px;border:1px solid #dce5eb;border-radius:11px;background:#fbfdff}
         .srv-shift__icon{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;color:#2869a5;background:#e9f3fb}
         .srv-shift__copy{min-width:0;flex:1}.srv-shift__copy strong{display:block;color:#254254;font-size:.86rem}.srv-shift__copy small{display:block;margin-top:2px;color:#667987;font-size:.76rem}
         .srv-shift__state{font-size:.74rem;font-weight:850;white-space:nowrap}.srv-shift__state.is-open{color:#08764f}.srv-shift__state.is-closed{color:#a12d38}
+        .srv-rules{margin:20px 0;padding:17px;border:1px solid #cfe2f1;border-radius:14px;background:linear-gradient(135deg,#f5fbff,#fff 58%,#f1faf7)}
+        .srv-rules__head{display:flex;align-items:flex-start;gap:11px;margin-bottom:14px}.srv-rules__icon{display:grid;place-items:center;width:38px;height:38px;flex:0 0 38px;border-radius:11px;color:#fff;background:linear-gradient(145deg,#1464a5,#087f72)}
+        .srv-rules__head strong{display:block;color:#20435b;font-size:.94rem}.srv-rules__head p{margin:4px 0 0;color:#657887;font-size:.78rem;line-height:1.45}
+        .srv-rules__form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end;padding:13px;border:1px solid #d7e7ef;border-radius:11px;background:#fff}
+        .srv-rule-field{display:grid;gap:5px;min-width:0;color:#536c7b;font-size:.72rem;font-weight:850}.srv-rule-field select{width:100%;min-height:40px;padding:8px 9px;border:1px solid #cbdbe4;border-radius:8px;color:#203e52;background:#fff;font:inherit;font-size:.78rem}.srv-rule-field select:focus{outline:3px solid #cce8e2;outline-offset:1px;border-color:#087f72}
+        .srv-rule-save{display:inline-flex;align-items:center;justify-content:center;gap:7px;grid-column:1 / -1;min-height:40px;padding:9px 12px;border:0;border-radius:8px;color:#fff;background:#087f72;font-size:.78rem;font-weight:850;cursor:pointer}.srv-rule-save:hover{background:#066957}
+        .srv-rule-preview{grid-column:1 / -1;margin:0;padding:8px 10px;border-left:3px solid #2b78bd;border-radius:6px;color:#496475;background:#f4f9fd;font-size:.74rem;line-height:1.4}
+        .srv-rule-list{display:grid;gap:7px;margin-top:12px}.srv-rule-row{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid #e0e9ee;border-radius:9px;background:rgba(255,255,255,.82)}.srv-rule-row__icon{display:grid;place-items:center;width:28px;height:28px;flex:0 0 28px;border-radius:8px}.srv-rule-row.is-open .srv-rule-row__icon{color:#08764f;background:#e4f8ee}.srv-rule-row.is-closed .srv-rule-row__icon{color:#a12d38;background:#fff0f1}.srv-rule-row__copy{min-width:0;flex:1}.srv-rule-row__copy strong{display:block;color:#27465a;font-size:.78rem;line-height:1.35}.srv-rule-row__copy small{display:block;margin-top:2px;color:#718391;font-size:.7rem}.srv-rule-delete{display:grid;place-items:center;width:30px;height:30px;padding:0;border:1px solid #f1c8ce;border-radius:8px;color:#b33140;background:#fff5f6;cursor:pointer}.srv-rule-delete:hover{color:#fff;background:#b33140}
+        @media(max-width:920px){.srv-rules__form{grid-template-columns:repeat(2,minmax(0,1fr))}.srv-rule-save,.srv-rule-preview{grid-column:1 / -1}}
         .srv-scope-picker{display:grid;gap:7px;margin:18px 0;padding:14px;border:1px solid #dce8f1;border-radius:11px;background:#f8fbfd}
         .srv-scope-picker strong{color:#254254;font-size:.9rem}.srv-scope-picker p{margin:0;color:#667987;font-size:.78rem}
         .srv-scope-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:4px}
@@ -75,7 +89,7 @@
         .srv-confirm.is-open .srv-confirm__button--commit{background:#12825d}
         .srv-confirm__button--commit:hover{filter:brightness(.94)}
         .srv-confirm__button:focus-visible{outline:3px solid #edbd56;outline-offset:2px}
-        @media(max-width:640px){.student-results-visibility{padding:18px}.srv-head{flex-wrap:wrap}.srv-status{margin-left:68px}.srv-copy h2{font-size:1.12rem}.srv-schedule__field{align-items:stretch;flex-direction:column}.srv-schedule__save{width:100%}.srv-actions{align-items:stretch;flex-direction:column}.srv-toggle{width:100%}.srv-shifts{grid-template-columns:1fr}.srv-scope-options{grid-template-columns:1fr}}
+        @media(max-width:640px){.student-results-visibility{padding:18px}.srv-head{flex-wrap:wrap}.srv-status{margin-left:68px}.srv-copy h2{font-size:1.12rem}.srv-schedule__field{align-items:stretch;flex-direction:column}.srv-schedule__save{width:100%}.srv-actions{align-items:stretch;flex-direction:column}.srv-toggle{width:100%}.srv-shifts{grid-template-columns:1fr}.srv-scope-options{grid-template-columns:1fr}.srv-rules__form{grid-template-columns:1fr}.srv-rule-save,.srv-rule-preview{grid-column:auto}.srv-rule-row{align-items:flex-start}.srv-rule-row__copy strong{overflow-wrap:anywhere}}
       </style>
       <div class="srv-head">
         <span class="srv-icon" aria-hidden="true"><i class="fa-solid fa-eye-slash"></i></span>
@@ -83,15 +97,12 @@
           <p class="srv-kicker">XAKAMAYNTA PORTALKA ARDAYGA</p>
           <h2 id="studentResultsVisibilityTitle">Fasax / Xidh Natiijada Imtixaanka</h2>
         </div>
-        <span class="srv-status {{ 'is-open' if student_results_open else 'is-closed' }}" role="status" aria-live="polite">
-          <i class="fa-solid {{ 'fa-lock-open' if student_results_open else 'fa-lock' }}" aria-hidden="true"></i>
-          {{ 'NATIIJADU WAY FURAN TAHAY' if student_results_open else 'NATIIJADU WAY XIRAN TAHAY' }}
+        <span class="srv-status {{ 'is-mixed' if student_results_mixed else 'is-open' if student_results_all_open else 'is-closed' }}" role="status" aria-live="polite">
+          <i class="fa-solid {{ 'fa-code-branch' if student_results_mixed else 'fa-lock-open' if student_results_all_open else 'fa-lock' }}" aria-hidden="true"></i>
+          {{ 'AASAASKU WUU QAYB FURAN YAHAY' if student_results_mixed else 'AASAASKU WUU FURAN YAHAY' if student_results_all_open else 'AASAASKU WUU XIRAN YAHAY' }}
         </span>
       </div>
-      <div class="srv-impact">
-        <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-        <span>{% if student_results_open %}Ardaydu waxay arki karaan natiijooyinka la daabacay. Xiritaanku wuxuu qarinayaa bogagga natiijada ardayga oo keliya.{% else %}Natiijooyinka ardayda way qarsoon yihiin ilaa dib loo fasaxo. Dhibcaha, gudbinta macallinka, dib-u-eegista iyo ansixintu sidii hore ayay u shaqaynayaan; wax xog ah lama tirtirayo.{% endif %}</span>
-      </div>
+      <div class="srv-section-caption"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Xaaladda aasaasiga ah ee gelinnada</div>
       <div class="srv-shifts" aria-label="Xaaladda gelinnada">
         {% for shift_key, shift_name, icon in [('morning', 'Gelin Hore', 'fa-sun'), ('afternoon', 'Gelin Dambe', 'fa-cloud-sun')] %}
         <div class="srv-shift">
@@ -101,9 +112,70 @@
         </div>
         {% endfor %}
       </div>
+      <section class="srv-rules" aria-labelledby="studentResultsRulesTitle">
+        <div class="srv-rules__head">
+          <span class="srv-rules__icon" aria-hidden="true"><i class="fa-solid fa-sliders"></i></span>
+          <div>
+            <strong id="studentResultsRulesTitle">Xeerarka aragtida natiijooyinka</strong>
+          </div>
+        </div>
+        <form class="srv-rules__form" method="post" action="{{ url_for('admin_advanced_results.save_student_results_visibility_rule') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label class="srv-rule-field">Sannad-dugsiyeedka
+            <select name="visibility_year_id" id="visibilityYear">
+              <option value="">Dooro sannad-dugsiyeedka</option>
+              {% for year in visibility_years %}<option value="{{ year.id }}">{{ year.name }}</option>{% endfor %}
+            </select>
+          </label>
+          <label class="srv-rule-field">Nooca imtixaanka
+            <select name="visibility_exam_id" id="visibilityExam" required disabled>
+              <option value="">Marka hore dooro sannadka</option>
+              {% for exam in visibility_exams %}<option value="{{ exam.id }}" data-year-id="{{ exam.academic_year_id }}">{{ exam.name }}</option>{% endfor %}
+            </select>
+          </label>
+          <label class="srv-rule-field">Heerka
+            <select name="visibility_level_id" id="visibilityLevel" disabled>
+              <option value="">Dhammaan heerarka firfircoon</option>
+              {% for level in visibility_levels %}<option value="{{ level.id }}" data-year-id="{{ level.academic_year_id }}">{{ level.academic_year.name if level.academic_year else 'Sannad' }} · {{ level.name }}</option>{% endfor %}
+            </select>
+          </label>
+          <label class="srv-rule-field">Fasalka
+            <select name="visibility_class_id" id="visibilityClass" disabled>
+              <option value="">Dhammaan fasallada firfircoon</option>
+              {% for year_class in visibility_classes %}<option value="{{ year_class.id }}" data-year-id="{{ year_class.academic_year_level.academic_year_id if year_class.academic_year_level else '' }}" data-level-id="{{ year_class.academic_year_level_id }}">{{ year_class.academic_year_level.name if year_class.academic_year_level else 'Heer' }} · {{ year_class.name }}</option>{% endfor %}
+            </select>
+          </label>
+          <label class="srv-rule-field">Gelinka
+            <select name="visibility_shift">
+              <option value="">Dhammaan gelinnada</option><option value="morning">Gelin Hore</option><option value="afternoon">Gelin Dambe</option>
+            </select>
+          </label>
+          <label class="srv-rule-field">Xaaladda
+            <select name="visibility_state" required><option value="" selected disabled>Dooro xaalad</option><option value="on">Fur</option><option value="off">Xir</option></select>
+          </label>
+          <p class="srv-rule-preview" id="visibilityRulePreview" role="status">Xeerka cusub: dooro sannad-dugsiyeed iyo nooca imtixaanka; kadib heer/fasal iyo xaalad.</p>
+          <button class="srv-rule-save" type="submit"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Kaydi xeerka</button>
+        </form>
+        {% if visibility_rules %}
+        <div class="srv-rule-list" aria-label="Xeerarka firfircoon">
+          {% for rule in visibility_rules %}
+          <div class="srv-rule-row {{ 'is-open' if rule.is_open else 'is-closed' }}">
+            <span class="srv-rule-row__icon" aria-hidden="true"><i class="fa-solid {{ 'fa-lock-open' if rule.is_open else 'fa-lock' }}"></i></span>
+            <div class="srv-rule-row__copy">
+              <strong>{{ 'Furan' if rule.is_open else 'Xiran' }} · {{ rule.exam.name if rule.exam else 'Dhammaan imtixaannada (xeer hore)' }} · {{ rule.academic_year.name if rule.academic_year else 'Dhammaan sannadaha' }} · {{ rule.academic_year_level.name if rule.academic_year_level else 'Dhammaan heerarka' }} · {{ rule.academic_year_class.name if rule.academic_year_class else 'Dhammaan fasallada' }}</strong>
+              <small>{{ 'Gelin Hore' if rule.school_shift == 'morning' else 'Gelin Dambe' if rule.school_shift == 'afternoon' else 'Dhammaan gelinnada' }}</small>
+            </div>
+            <form method="post" action="{{ url_for('admin_advanced_results.delete_student_results_visibility_rule', rule_id=rule.id) }}" data-rule-delete>
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="srv-rule-delete" type="submit" title="Dami xeerkan"><i class="fa-solid fa-trash-can"></i></button>
+            </form>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}<p class="srv-note" style="margin-top:12px;">Weli lama kaydin xeer gaar ah; fallback-ka gelinnada hoose ayaa shaqaynaya.</p>{% endif %}
+      </section>
       <div class="srv-scope-picker">
-        <strong>Baaxadda xidhitaanka</strong>
-        <p>Dooro gelinka uu badaluhu khuseeyo ka hor intaadan fasaxin ama xidhin natiijooyinka.</p>
+        <strong>Maamulka xaaladda aasaasiga ah</strong>
+        <p>Dooro gelinka aad rabto inaad beddesho. Xeerarka fasal/heer ee kore ayaa ka mudnaan badan xaaladdan aasaasiga ah.</p>
         <div class="srv-scope-options" role="radiogroup" aria-label="Baaxadda xidhitaanka natiijada">
           <label class="srv-scope-option"><input type="radio" name="shift_scope" value="morning" form="studentResultsVisibilityToggleForm"> <i class="fa-solid fa-sun" aria-hidden="true"></i> Gelin Hore</label>
           <label class="srv-scope-option"><input type="radio" name="shift_scope" value="afternoon" form="studentResultsVisibilityToggleForm"> <i class="fa-solid fa-cloud-sun" aria-hidden="true"></i> Gelin Dambe</label>
@@ -218,18 +290,21 @@
           // The policy list is rendered after this script, so delegate the
           // submit handler from document instead of binding to an empty list.
           document.addEventListener('submit', (event) => {
-            const form = event.target.closest('[data-policy-delete]');
+            const form = event.target.closest('[data-policy-delete], [data-rule-delete]');
             if (!form) return;
             event.preventDefault();
             pendingForm = form;
             dialog.classList.add('is-close');
             dialog.classList.remove('is-open');
             icon.className = 'fa-solid fa-trash-can';
-            title.textContent = 'Tirtir xeerkan?';
-            message.textContent = 'Xeerkan ayaa laga saarayaa dejinta lambarrada sireed. Haddii aad hubto, xaqiiji tirtiridda.';
+            const isVisibilityRule = form.matches('[data-rule-delete]');
+            title.textContent = isVisibilityRule ? 'Dami xeerka aragtida?' : 'Tirtir xeerkan?';
+            message.textContent = isVisibilityRule
+              ? 'Xeerkan gaarka ah waa la daminayaa; fallback-ka ayaa markaas shaqayn doona.'
+              : 'Xeerkan ayaa laga saarayaa dejinta lambarrada sireed. Haddii aad hubto, xaqiiji tirtiridda.';
             commitButton.classList.add('is-close');
             commitButton.querySelector('i').className = 'fa-solid fa-trash-can';
-            commitButton.querySelector('span').textContent = 'Haa, tirtir xeerka';
+            commitButton.querySelector('span').textContent = isVisibilityRule ? 'Haa, dami xeerka' : 'Haa, tirtir xeerka';
             dialog.showModal();
           });
 
@@ -245,6 +320,69 @@
             dialog.close();
             HTMLFormElement.prototype.submit.call(form);
           });
+        })();
+      </script>
+      <script>
+        (() => {
+          const year = document.getElementById('visibilityYear');
+          const exam = document.getElementById('visibilityExam');
+          const level = document.getElementById('visibilityLevel');
+          const classSelect = document.getElementById('visibilityClass');
+          const shift = document.querySelector('select[name="visibility_shift"]');
+          const state = document.querySelector('select[name="visibility_state"]');
+          const preview = document.getElementById('visibilityRulePreview');
+          const examScopes = {{ visibility_scope_options|tojson }};
+          if (!year || !exam || !level || !classSelect || !shift || !state || !preview) return;
+
+          function selectedLabel(select, fallback) {
+            const option = select.options[select.selectedIndex];
+            return option && option.value ? option.textContent.trim() : fallback;
+          }
+
+          function filterOptions(select, predicate) {
+            [...select.options].forEach((option, index) => {
+              if (index === 0) {
+                option.hidden = false;
+                option.disabled = false;
+                return;
+              }
+              const visible = predicate(option);
+              option.hidden = !visible;
+              option.disabled = !visible;
+              if (!visible && option.selected) select.value = '';
+            });
+          }
+
+          function refreshVisibilityScope() {
+            const yearId = year.value;
+            filterOptions(exam, (option) => option.dataset.yearId === yearId);
+            exam.disabled = !yearId;
+            if (!yearId) exam.value = '';
+            const examId = exam.value;
+            const examScope = examScopes[examId] || {scoped: false, level_ids: [], class_ids: []};
+            level.disabled = !yearId || !examId;
+            classSelect.disabled = !yearId || !examId;
+            filterOptions(level, (option) => {
+              if (yearId && option.dataset.yearId !== yearId) return false;
+              return !examScope.scoped || examScope.level_ids.includes(Number(option.value));
+            });
+            const levelId = level.value;
+            filterOptions(classSelect, (option) => {
+              if (yearId && option.dataset.yearId !== yearId) return false;
+              if (examScope.scoped && !examScope.class_ids.includes(Number(option.value))) return false;
+              return !levelId || option.dataset.levelId === levelId;
+            });
+            const stateLabel = selectedLabel(state, 'xaalad aan la dooran');
+            preview.textContent = `Xeer cusub: ${selectedLabel(year, 'sannad aan la dooran')} · ${selectedLabel(exam, 'imtixaan aan la dooran')} · ${selectedLabel(level, 'dhammaan heerarka')} · ${selectedLabel(classSelect, 'dhammaan fasallada')} · ${selectedLabel(shift, 'dhammaan gelinnada')} · ${stateLabel}.`;
+          }
+
+          year.addEventListener('change', refreshVisibilityScope);
+          exam.addEventListener('change', refreshVisibilityScope);
+          level.addEventListener('change', refreshVisibilityScope);
+          classSelect.addEventListener('change', refreshVisibilityScope);
+          shift.addEventListener('change', refreshVisibilityScope);
+          state.addEventListener('change', refreshVisibilityScope);
+          refreshVisibilityScope();
         })();
       </script>
     </section>

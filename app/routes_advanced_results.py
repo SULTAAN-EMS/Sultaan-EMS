@@ -19,7 +19,7 @@ from . import db
 from .audit import audit
 from .cloudinary_service import cloudinary_thumbnail_url, upload_image
 from .import_wizard import normalize_student_phone, process_result_import, process_student_import, result_entry_import_template, student_template
-from .models import AcademicYear, AcademicClass, AcademicLevel, AcademicSection, AcademicYearClass, AcademicYearClassSubjectExclusion, AcademicYearLevel, AcademicYearSubject, AttendanceRecord, Exam, ExamType, ExamMarkingConfiguration, GradeScale, IncidentReport, Result, SchoolClass, Setting, Student, StudentCodeAlias, StudentEnrollment, StudentEnrollmentMovement, StudentPortalAccessCode, StudentPortalAccessPolicy, Subject, Teacher, LabelTranslation
+from .models import AcademicYear, AcademicClass, AcademicLevel, AcademicSection, AcademicYearClass, AcademicYearClassSubjectExclusion, AcademicYearLevel, AcademicYearSubject, AttendanceRecord, Exam, ExamType, ExamMarkingConfiguration, GradeScale, IncidentReport, Result, SchoolClass, Setting, Student, StudentCodeAlias, StudentEnrollment, StudentEnrollmentMovement, StudentPortalAccessCode, StudentPortalAccessPolicy, StudentResultsVisibilityRule, Subject, Teacher, LabelTranslation
 from .academic_hierarchy import (
     students_for_year_scope_query,
     year_classes,
@@ -5566,6 +5566,77 @@ def results_settings():
     access_class_id = request.args.get("access_class_id", type=int)
     access_shift = (request.args.get("access_shift") or "").strip() or None
     access_years = AcademicYear.query.order_by(AcademicYear.is_current.desc(), AcademicYear.name.desc()).all()
+    visibility_exams = (
+        Exam.query
+        .filter(Exam.is_active.is_(True))
+        .order_by(Exam.academic_year_id.desc(), Exam.sort_order, Exam.name, Exam.id)
+        .all()
+    )
+    visibility_rules = (
+        StudentResultsVisibilityRule.query
+        .options(
+            joinedload(StudentResultsVisibilityRule.exam),
+            joinedload(StudentResultsVisibilityRule.academic_year),
+            joinedload(StudentResultsVisibilityRule.academic_year_level),
+            joinedload(StudentResultsVisibilityRule.academic_year_class),
+        )
+        .filter(StudentResultsVisibilityRule.is_active.is_(True))
+        .order_by(StudentResultsVisibilityRule.updated_at.desc(), StudentResultsVisibilityRule.id.desc())
+        .limit(100)
+        .all()
+    )
+    visibility_levels = (
+        AcademicYearLevel.query
+        .filter(AcademicYearLevel.is_active.is_(True))
+        .order_by(AcademicYearLevel.academic_year_id.desc(), AcademicYearLevel.sort_order, AcademicYearLevel.name)
+        .all()
+    )
+    visibility_classes = (
+        AcademicYearClass.query
+        .options(joinedload(AcademicYearClass.academic_year_level))
+        .filter(AcademicYearClass.is_active.is_(True))
+        .order_by(AcademicYearClass.academic_year_level_id, AcademicYearClass.sort_order, AcademicYearClass.name)
+        .all()
+    )
+    visibility_scope_options = {}
+    for exam in visibility_exams:
+        year_levels_for_exam = [
+            level for level in visibility_levels
+            if level.academic_year_id == exam.academic_year_id
+        ]
+        year_classes_for_exam = [
+            year_class for year_class in visibility_classes
+            if year_class.academic_year_level
+            and year_class.academic_year_level.academic_year_id == exam.academic_year_id
+        ]
+        if exam.academic_level_id:
+            year_levels_for_exam = [
+                level for level in year_levels_for_exam
+                if level.legacy_level_id == exam.academic_level_id
+            ]
+            level_ids_for_exam = {level.id for level in year_levels_for_exam}
+            year_classes_for_exam = [
+                year_class for year_class in year_classes_for_exam
+                if year_class.academic_year_level_id in level_ids_for_exam
+            ]
+        if exam.academic_class_id:
+            year_classes_for_exam = [
+                year_class for year_class in year_classes_for_exam
+                if year_class.legacy_class_id == exam.academic_class_id
+            ]
+            level_ids_for_exam = {
+                year_class.academic_year_level_id
+                for year_class in year_classes_for_exam
+            }
+            year_levels_for_exam = [
+                level for level in year_levels_for_exam
+                if level.id in level_ids_for_exam
+            ]
+        visibility_scope_options[str(exam.id)] = {
+            "scoped": bool(exam.academic_level_id or exam.academic_class_id),
+            "level_ids": [level.id for level in year_levels_for_exam],
+            "class_ids": [year_class.id for year_class in year_classes_for_exam],
+        }
     access_levels = (
         AcademicYearLevel.query.filter_by(academic_year_id=access_year_id, is_active=True)
         .order_by(AcademicYearLevel.sort_order, AcademicYearLevel.name, AcademicYearLevel.id).all()
@@ -5684,7 +5755,114 @@ def results_settings():
         access_level_id=access_level_id,
         access_class_id=access_class_id,
         access_shift=access_shift,
+        visibility_rules=visibility_rules,
+        visibility_years=access_years,
+        visibility_exams=visibility_exams,
+        visibility_levels=visibility_levels,
+        visibility_classes=visibility_classes,
+        visibility_scope_options=visibility_scope_options,
     )
+
+
+def _student_results_visibility_scope_from_form():
+    """Validate the year-aware scope used by a result visibility rule."""
+    year_id = request.form.get("visibility_year_id", type=int)
+    exam_id = request.form.get("visibility_exam_id", type=int)
+    level_id = request.form.get("visibility_level_id", type=int)
+    class_id = request.form.get("visibility_class_id", type=int)
+    shift = (request.form.get("visibility_shift") or "").strip().lower() or None
+    year = db.session.get(AcademicYear, year_id) if year_id else None
+    exam = db.session.get(Exam, exam_id) if exam_id else None
+    level = db.session.get(AcademicYearLevel, level_id) if level_id else None
+    year_class = db.session.get(AcademicYearClass, class_id) if class_id else None
+    if not year:
+        raise ValueError("Sannad-dugsiyeedka dooro.")
+    if not exam:
+        raise ValueError("Nooca imtixaanka dooro.")
+    if not exam.is_active:
+        raise ValueError("Imtixaanka la doortay ma firfircoona.")
+    if exam.academic_year_id != year.id:
+        raise ValueError("Imtixaanku kuma jiro sannadka la doortay.")
+    if level:
+        if level.academic_year_id != year.id:
+            raise ValueError("Heerku kuma jiro sannadka la doortay.")
+    if year_class:
+        level = level or year_class.academic_year_level
+        if not level or (year and level.academic_year_id != year.id):
+            raise ValueError("Fasalku kuma jiro sannadka la doortay.")
+        if year and year_class.academic_year_level_id != level.id:
+            raise ValueError("Fasalku kuma jiro heerka la doortay.")
+        year_id = year_id or level.academic_year_id
+    if level and not year:
+        raise ValueError("Heer doorashadiisu waxay u baahan tahay sannad-dugsiyeed.")
+    if class_id and not year_class:
+        raise ValueError("Fasalka lama helin.")
+    if shift not in {None, "morning", "afternoon"}:
+        raise ValueError("Gelin sax ah dooro.")
+    return year, exam, level, year_class, shift
+
+
+@advanced_results_bp.route("/settings/student-results-visibility-rule", methods=["POST"])
+def save_student_results_visibility_rule():
+    try:
+        year, exam, level, year_class, shift = _student_results_visibility_scope_from_form()
+        visibility_state = (request.form.get("visibility_state") or "").strip().lower()
+        if visibility_state not in {"on", "off"}:
+            raise ValueError("Xaaladda xeerka dooro: Fur ama Xir.")
+        is_open = visibility_state == "on"
+        query = StudentResultsVisibilityRule.query.filter_by(
+            exam_id=exam.id,
+            academic_year_id=year.id if year else None,
+            academic_year_level_id=level.id if level else None,
+            academic_year_class_id=year_class.id if year_class else None,
+            school_shift=shift,
+            is_active=True,
+        )
+        rule = query.first()
+        if not rule:
+            rule = StudentResultsVisibilityRule(
+                exam_id=exam.id,
+                academic_year_id=year.id if year else None,
+                academic_year_level_id=level.id if level else None,
+                academic_year_class_id=year_class.id if year_class else None,
+                school_shift=shift,
+                created_by_id=current_user.id,
+            )
+        rule.is_open = is_open
+        rule.is_active = True
+        rule.updated_by_id = current_user.id
+        db.session.add(rule)
+        audit(
+            "Student Results Portal Visibility",
+            f"Scoped result visibility updated: exam={exam.id}, year={year.id if year else 'all'}, "
+            f"level={level.id if level else 'all'}, class={year_class.id if year_class else 'all'}, "
+            f"shift={shift or 'all'}, state={'on' if is_open else 'off'}.",
+        )
+        db.session.commit()
+        flash("Xeerka aragtida natiijooyinka waa la kaydiyey.", "success")
+    except Exception as exc:
+        db.session.rollback()
+        flash(str(exc), "danger")
+    return redirect(url_for("admin_advanced_results.results_settings"))
+
+
+@advanced_results_bp.route("/settings/student-results-visibility-rule/<int:rule_id>/delete", methods=["POST"])
+def delete_student_results_visibility_rule(rule_id):
+    rule = db.session.get(StudentResultsVisibilityRule, rule_id)
+    if not rule:
+        flash("Xeerka aragtida lama helin.", "warning")
+        return redirect(url_for("admin_advanced_results.results_settings"))
+    try:
+        rule.is_active = False
+        rule.updated_by_id = current_user.id
+        db.session.add(rule)
+        audit("Student Results Portal Visibility", f"Scoped result visibility rule {rule_id} disabled.")
+        db.session.commit()
+        flash("Xeerka aragtida waa la damiyey.", "success")
+    except Exception as exc:
+        db.session.rollback()
+        flash(str(exc), "danger")
+    return redirect(url_for("admin_advanced_results.results_settings"))
 
 
 @advanced_results_bp.route("/settings/student-portal-access/print")

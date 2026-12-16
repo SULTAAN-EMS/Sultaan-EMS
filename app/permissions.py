@@ -81,6 +81,8 @@ ENDPOINT_PERMISSIONS = {
     "admin_advanced_results.update_student_portal_access_global": ("settings", "system_settings"),
     "admin_advanced_results.save_student_portal_access_policy": ("settings", "system_settings"),
     "admin_advanced_results.delete_student_portal_access_policy": ("settings", "system_settings"),
+    "admin_advanced_results.save_student_results_visibility_rule": "system_settings",
+    "admin_advanced_results.delete_student_results_visibility_rule": "system_settings",
     "admin_advanced_results.generate_student_portal_access_codes": ("settings", "system_settings"),
     "admin_advanced_results.save_student_portal_access_code": ("settings", "system_settings"),
     "admin_advanced_results.student_portal_access_code_status": ("settings", "system_settings"),

@@ -1785,6 +1785,62 @@ class StudentPortalAccessPolicy(TimestampMixin, db.Model):
     updated_by = db.relationship("User", foreign_keys=[updated_by_id])
 
 
+class StudentResultsVisibilityRule(TimestampMixin, db.Model):
+    """Scoped open/closed override for the public Student Results Portal."""
+
+    __tablename__ = "student_results_visibility_rules"
+
+    id = db.Column(db.Integer, primary_key=True)
+    exam_id = db.Column(
+        db.Integer,
+        db.ForeignKey("exams.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    academic_year_id = db.Column(
+        db.Integer,
+        db.ForeignKey("academic_years.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    academic_year_level_id = db.Column(
+        db.Integer,
+        db.ForeignKey("academic_year_levels.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    academic_year_class_id = db.Column(
+        db.Integer,
+        db.ForeignKey("academic_year_classes.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    school_shift = db.Column(db.String(20), nullable=True, index=True)
+    is_open = db.Column(db.Boolean, nullable=False, default=True, index=True)
+    is_active = db.Column(db.Boolean, nullable=False, default=True, index=True)
+    created_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+    exam = db.relationship("Exam")
+    academic_year = db.relationship("AcademicYear")
+    academic_year_level = db.relationship("AcademicYearLevel")
+    academic_year_class = db.relationship("AcademicYearClass")
+    created_by = db.relationship("User", foreign_keys=[created_by_id])
+    updated_by = db.relationship("User", foreign_keys=[updated_by_id])
+
+    __table_args__ = (
+        db.Index(
+            "idx_student_results_visibility_exam_scope",
+            "exam_id",
+            "academic_year_id",
+            "academic_year_level_id",
+            "academic_year_class_id",
+            "school_shift",
+            "is_active",
+        ),
+    )
+
+
 class StudentCodeAlias(TimestampMixin, db.Model):
     """Historical student IDs that should continue resolving to one identity.
 

@@ -43,10 +43,10 @@ from .student_audit import begin_student_audit_request, finish_student_audit_req
 from .seat_mixer_layout import seat_row_placement
 from .pdf_rendering import html_report_to_pdf
 from .routes_invigilator import current_invigilator, invigilator_login_required
-from .student_results_portal import (
-    announcement_datetime_payload,
-    normalize_result_visibility_shift,
-    result_portal_shift_enabled,
+from .student_results_portal import announcement_datetime_payload
+from .student_results_visibility import (
+    has_open_visibility_override,
+    resolve_student_results_visibility,
 )
 from .cloudinary_service import cloudinary_thumbnail_url
 
@@ -74,39 +74,14 @@ STUDENT_RESULTS_CLOSED_MESSAGE = (
 
 def _student_result_portal_is_enabled(student=None, exam=None, settings=None):
     settings = settings or get_settings()
-    if student is None:
-        value = str(settings.get("student_results_portal_enabled", "on") or "on").strip().lower()
-        enabled = value not in {"off", "false", "0", "no"}
-        cache = getattr(g, "_student_result_visibility_cache", None)
-        if cache is None:
-            cache = {}
-            g._student_result_visibility_cache = cache
-        cache["global"] = enabled
-        return enabled
-
-    year_id = exam.academic_year_id if exam else None
-    if year_id is None:
-        year_id = request.args.get("year_id", type=int) or request.form.get("year_id", type=int)
     cache = getattr(g, "_student_result_visibility_cache", None)
     if cache is None:
         cache = {}
         g._student_result_visibility_cache = cache
-    cache_key = ("student", student.id, exam.id if exam else None, year_id)
+    cache_key = ("decision", getattr(student, "id", None), getattr(exam, "id", None))
     if cache_key in cache:
         return cache[cache_key]
-    if year_id is None:
-        enrollment = (
-            StudentEnrollment.query
-            .filter_by(student_id=student.id)
-            .order_by(StudentEnrollment.academic_year_id.desc(), StudentEnrollment.id.desc())
-            .first()
-        )
-    else:
-        enrollment = get_enrollment_for_student_year(student.id, year_id)
-    shift = None
-    if enrollment and enrollment.academic_year_class:
-        shift = normalize_result_visibility_shift(enrollment.academic_year_class.school_shift)
-    enabled = result_portal_shift_enabled(settings, shift)
+    enabled = bool(resolve_student_results_visibility(student, exam=exam, settings=settings)["enabled"])
     cache[cache_key] = enabled
     return enabled
 
@@ -315,11 +290,14 @@ def enforce_student_results_portal_visibility():
         return None
 
     settings = get_settings()
-    # The global switch is the cheapest and most common decision when the
-    # portal is closed. Do not resolve a student, exam, or enrollment just to
-    # render the same closed-state page; those lookups were adding avoidable
-    # latency to every public result request.
-    if _student_result_portal_is_enabled(None, None, settings):
+    # The landing page is safe to show when an explicitly open class/level
+    # override exists; the scoped decision is applied after the student ID is
+    # submitted. Every result/report endpoint is checked against that exact
+    # student scope below.
+    if request.endpoint == "public.portal":
+        if has_open_visibility_override(settings):
+            return None
+    else:
         student, exam = _student_result_visibility_context()
         if _student_result_portal_is_enabled(student, exam, settings):
             return None
