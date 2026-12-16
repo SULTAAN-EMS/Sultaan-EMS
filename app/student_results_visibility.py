@@ -93,6 +93,19 @@ def _rule_matches(rule, exam_id, year_id, level_id, class_id, shift):
     return True
 
 
+def _rule_matches_scope(rule, year_id, level_id, class_id, shift):
+    """Match the year/class/shift part of a rule without its exam."""
+    if rule.academic_year_id is not None and rule.academic_year_id != year_id:
+        return False
+    if rule.academic_year_level_id is not None and rule.academic_year_level_id != level_id:
+        return False
+    if rule.academic_year_class_id is not None and rule.academic_year_class_id != class_id:
+        return False
+    if rule.school_shift and rule.school_shift != shift:
+        return False
+    return True
+
+
 def _rule_specificity(rule):
     """An exam-specific class rule wins over broader legacy rules."""
     return (
@@ -142,15 +155,51 @@ def resolve_student_results_visibility(student=None, exam=None, settings=None):
     if enrollment and enrollment.academic_year_class:
         shift = normalize_result_visibility_shift(enrollment.academic_year_class.school_shift)
 
-    matching_rules = [
-        rule for rule in active_visibility_rules()
-        if _rule_matches(rule, exam_id, year_id, level_id, class_id, shift)
+    rules = active_visibility_rules()
+    exam_rules = [
+        rule for rule in rules
+        if rule.exam_id is not None
+        and _rule_matches_scope(rule, year_id, level_id, class_id, shift)
     ]
-    if matching_rules:
-        rule = max(matching_rules, key=_rule_specificity)
+    matching_exam_rules = [rule for rule in exam_rules if rule.exam_id == exam_id]
+    if matching_exam_rules:
+        rule = max(matching_exam_rules, key=_rule_specificity)
         return {
             "enabled": bool(rule.is_open),
             "source": "rule",
+            "rule": rule,
+            "exam_id": exam_id,
+            "shift": shift,
+            "academic_year_id": year_id,
+            "academic_year_level_id": level_id,
+            "academic_year_class_id": class_id,
+        }
+
+    # Once the new exam-scoped system is in use, an exam without an explicit
+    # rule remains open. This prevents one closed exam from inheriting a legacy
+    # global/shift closure and hiding every other published exam.
+    if exam_id is not None and exam_rules:
+        return {
+            "enabled": True,
+            "source": "exam-default-open",
+            "rule": None,
+            "exam_id": exam_id,
+            "shift": shift,
+            "academic_year_id": year_id,
+            "academic_year_level_id": level_id,
+            "academic_year_class_id": class_id,
+        }
+
+    legacy_rules = [
+        rule for rule in rules
+        if rule.exam_id is None
+        and _rule_matches(rule, exam_id, year_id, level_id, class_id, shift)
+    ]
+    if legacy_rules:
+        rule = max(legacy_rules, key=_rule_specificity)
+        return {
+            "enabled": bool(rule.is_open),
+            "source": "legacy-rule",
             "rule": rule,
             "exam_id": exam_id,
             "shift": shift,
@@ -175,4 +224,10 @@ def has_open_visibility_override(settings):
     """Whether a closed global fallback still has an explicitly open scope."""
     if _base_visibility(settings, None):
         return True
-    return any(bool(rule.is_open) for rule in active_visibility_rules())
+    rules = active_visibility_rules()
+    # The landing page must remain reachable when the new exam-scoped system
+    # has rules, because the visitor still needs to choose another exam that
+    # has no explicit closure.
+    if any(rule.exam_id is not None for rule in rules):
+        return True
+    return any(bool(rule.is_open) for rule in rules)
