@@ -9,6 +9,7 @@ from flask import Blueprint, abort, flash, jsonify, redirect, render_template, r
 from flask_login import current_user
 from openpyxl import Workbook
 from sqlalchemy import case, func, or_
+from sqlalchemy.orm import joinedload
 
 from . import db
 from .audit import audit
@@ -61,6 +62,11 @@ STATUS_VISUALS = {
     "timeout": ("fa-solid fa-hourglass-end", "status-amber"),
     "unavailable": ("fa-solid fa-circle-minus", "status-slate"),
     "unsupported": ("fa-solid fa-circle-question", "status-slate"),
+    "closed": ("fa-solid fa-lock", "status-amber"),
+}
+
+STATUS_LABELS = {
+    "closed": "Xiran",
 }
 
 EVENT_TYPE_LABELS = {
@@ -88,6 +94,7 @@ ACTION_LABELS = {
     "GPS location captured": "Goobta GPS-ka ayaa la helay",
     "GPS permission result": "Natiijada oggolaanshaha GPS-ka ayaa la kaydiyey",
     "Student feedback action": "Ficil falcelin ah ayaa la sameeyey",
+    "Student result portal closed": "Portalka natiijooyinka waa xiran yahay",
 }
 
 EVENT_VISUALS = {
@@ -106,7 +113,7 @@ EVENT_VISUALS = {
 
 ACTION_VISUALS = {
     "Student Portal opened": ("fa-solid fa-house-chimney", "tone-blue"),
-    "Student result portal viewed": ("fa-solid fa-display", "tone-cyan"),
+    "Student result portal viewed": ("fa-solid fa-eye", "tone-cyan"),
     "Student result lookup submitted": ("fa-solid fa-paper-plane", "tone-indigo"),
     "Student access code submitted": ("fa-solid fa-unlock-keyhole", "tone-purple"),
     "Published result viewed": ("fa-solid fa-file-circle-check", "tone-green"),
@@ -115,6 +122,7 @@ ACTION_VISUALS = {
     "GPS location captured": ("fa-solid fa-location-crosshairs", "tone-red"),
     "GPS permission result": ("fa-solid fa-user-check", "tone-teal"),
     "Student feedback action": ("fa-solid fa-comment-dots", "tone-pink"),
+    "Student result portal closed": ("fa-solid fa-lock", "tone-amber"),
 }
 
 _EVENT_FALLBACKS = (
@@ -153,7 +161,21 @@ def _device_visual(value):
 def _status_visual(value):
     key = str(value or "unknown").strip().lower()
     icon, tone = STATUS_VISUALS.get(key, ("fa-solid fa-circle-info", "status-blue"))
-    return {"icon": icon, "tone": tone, "label": str(value or "Unknown").replace("_", " ").title()}
+    return {"icon": icon, "tone": tone, "label": STATUS_LABELS.get(key, str(value or "Unknown").replace("_", " ").title())}
+
+
+def _student_photo_url(student):
+    """Return a short-lived official photo URL for an admin audit row."""
+    if not student or not getattr(student, "photo_path", None):
+        return ""
+    try:
+        # Imported lazily because routes_public imports the student audit
+        # recorder during application setup.
+        from .routes_public import _protected_student_photo_url
+
+        return _protected_student_photo_url(student, context="scan", variant="thumbnail")
+    except Exception:
+        return ""
 
 
 def _event_visual(event_type, action=None):
@@ -331,6 +353,7 @@ def dashboard():
     if run:
         findings = (
             StudentAuditFinding.query
+            .options(joinedload(StudentAuditFinding.student))
             .filter(StudentAuditFinding.audit_run_id == run.id)
             .order_by(
                 case((StudentAuditFinding.status == "open", 0), else_=1),
@@ -401,6 +424,7 @@ def dashboard():
         event_visual=_event_visual,
         device_visual=_device_visual,
         status_visual=_status_visual,
+        student_photo_url=_student_photo_url,
         audit_time_label=_time_label,
         print_mode=request.args.get("print") == "1",
     )

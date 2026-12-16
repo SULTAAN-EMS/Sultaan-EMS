@@ -226,6 +226,29 @@ def begin_student_audit_request():
         or request.values.get("student_code")
         or ""
     ).strip()[:80]
+    if request.endpoint in {
+        "public.portal",
+        "public.result",
+        "public.result_view",
+        "public.api_result",
+        "public.behavior_reading_view",
+        "public.attendance_reading_view",
+        "public.print_report",
+        "public.download_report",
+    }:
+        try:
+            # The visibility guard runs immediately after this hook. Resolve
+            # the same context early so a blocked request is logged as closed,
+            # never as a successful result view.
+            from .routes_public import _student_result_portal_is_enabled, _student_result_visibility_context
+
+            visibility_student, visibility_exam = _student_result_visibility_context()
+            if not _student_result_portal_is_enabled(visibility_student, visibility_exam):
+                g._student_result_portal_closed = True
+        except Exception:
+            # Audit capture must never prevent the portal visibility guard from
+            # making its own authoritative decision.
+            pass
     if g._student_audit_student and not session.get("student_audit_session_id"):
         import secrets
 
@@ -236,6 +259,8 @@ def begin_student_audit_request():
 def _event_descriptor():
     endpoint = request.endpoint or "unknown"
     method = request.method
+    if getattr(g, "_student_result_portal_closed", False):
+        return "page_visit", "Student result portal closed"
     if endpoint == "public.portal":
         return "page_visit", "Student Portal opened"
     if endpoint == "public.result" and method == "POST":
@@ -277,6 +302,8 @@ def finish_student_audit_request(response):
     student = getattr(g, "_student_audit_student", None) or _student_from_request()
     event_type, action = _event_descriptor()
     status = "success" if response.status_code < 400 else "failed"
+    if getattr(g, "_student_result_portal_closed", False):
+        status = "closed"
     if event_type == "access_verification" and response.status_code < 400:
         status = "submitted"
     started_at = getattr(g, "_student_audit_started_at", None)
