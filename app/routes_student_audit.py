@@ -19,7 +19,12 @@ from .student_audit import (
     student_audit_filters,
     student_audit_summary,
 )
-from .student_audit_models import StudentAuditEvent, StudentAuditFinding, StudentAuditRun
+from .student_audit_models import (
+    StudentAuditEvent,
+    StudentAuditFinding,
+    StudentAuditRun,
+    ensure_student_audit_schema,
+)
 from .models import AcademicClass, AcademicLevel, AcademicYear, AcademicYearClass, AcademicYearLevel, Student, StudentEnrollment
 from .tenant_context import current_school_id
 
@@ -309,6 +314,7 @@ def student_search():
 @student_audit_bp.route("/", methods=["GET"])
 @permission_required("students")
 def dashboard():
+    ensure_student_audit_schema()
     filters = student_audit_filters(request.args)
     events = _scoped_events(filters)
     run = _scoped_run(request.args.get("run_id", type=int))

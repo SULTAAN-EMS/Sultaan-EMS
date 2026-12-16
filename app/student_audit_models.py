@@ -2,6 +2,8 @@
 
 from datetime import datetime
 
+from sqlalchemy import inspect, text
+
 from . import db
 
 
@@ -123,3 +125,36 @@ class StudentAuditFinding(db.Model):
         db.Index("idx_student_audit_finding_run_status", "audit_run_id", "status"),
         db.Index("idx_student_audit_finding_school_severity", "school_id", "severity"),
     )
+
+
+def ensure_student_audit_schema():
+    """Create the audit tables when a host starts Gunicorn without migrations."""
+    tables = [
+        StudentAuditEvent.__table__,
+        StudentAuditRun.__table__,
+        StudentAuditFinding.__table__,
+    ]
+    db.metadata.create_all(bind=db.engine, tables=tables)
+    with db.engine.begin() as connection:
+        inspector = inspect(connection)
+        columns = {column["name"] for column in inspector.get_columns("student_audit_events")}
+        if "school_shift" not in columns:
+            dialect = connection.dialect.name
+            if dialect == "postgresql":
+                connection.execute(text(
+                    "ALTER TABLE student_audit_events "
+                    "ADD COLUMN IF NOT EXISTS school_shift VARCHAR(20)"
+                ))
+            elif dialect in {"mysql", "mariadb"}:
+                connection.execute(text(
+                    "ALTER TABLE student_audit_events ADD COLUMN school_shift VARCHAR(20)"
+                ))
+            else:
+                connection.execute(text(
+                    "ALTER TABLE student_audit_events ADD COLUMN school_shift VARCHAR(20)"
+                ))
+        db.Index(
+            "idx_student_audit_event_shift_time",
+            StudentAuditEvent.__table__.c.school_shift,
+            StudentAuditEvent.__table__.c.created_at,
+        ).create(bind=connection, checkfirst=True)
