@@ -290,6 +290,17 @@ def enforce_student_results_portal_visibility():
         return None
 
     settings = get_settings()
+    # The first /result request is the exam-selection screen. Do not resolve
+    # the newest exam here, otherwise a closed latest exam hides the choices
+    # for every other published exam before the student can select one.
+    if request.endpoint == "public.result":
+        requested_exam_id = (
+            request.args.get("exam_id", type=int)
+            or request.form.get("exam_id", type=int)
+        )
+        if requested_exam_id is None:
+            return None
+
     # The landing page is safe to show when an explicitly open class/level
     # override exists; the scoped decision is applied after the student ID is
     # submitted. Every result/report endpoint is checked against that exact
