@@ -1,0 +1,123 @@
+{% extends "teacher/base.html" %}
+{% block teacher_title %}SSN · Gelinta natiijooyinka{% endblock %}
+{% block teacher_filters %}{% endblock %}
+{% block teacher_content %}
+<style>
+  .ssn-entry-page{max-width:1120px;margin:0 auto;padding:22px 22px 70px;color:#153b60}
+  .ssn-entry-hero{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:24px 26px;border-radius:22px;background:linear-gradient(115deg,#092e5d,#087e7c);color:#fff;box-shadow:0 18px 42px rgba(10,57,92,.18)}
+  .ssn-entry-kicker{display:flex;align-items:center;gap:9px;color:#a5ffe1;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}.ssn-entry-hero h1{margin:8px 0 5px;font-size:30px;line-height:1.15}.ssn-entry-hero p{margin:0;color:#d8f5f1}.ssn-entry-hero-icon{width:58px;height:58px;border-radius:17px;background:rgba(255,255,255,.14);display:grid;place-items:center;font-size:26px;flex:none}
+  .ssn-entry-grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:18px;margin-top:18px}.ssn-entry-panel{border:1px solid #d8e8f2;background:#fff;border-radius:18px;box-shadow:0 12px 30px rgba(19,64,95,.07)}.ssn-entry-panel-head{padding:18px 18px 12px;border-bottom:1px solid #e8f0f5}.ssn-entry-panel-head h2{margin:0;color:#123b62;font-size:16px}.ssn-entry-panel-head p{margin:5px 0 0;color:#7890a4;font-size:12px}
+  .ssn-assignment-list{padding:10px}.ssn-assignment-link{display:block;padding:13px;border-radius:12px;color:#325976;text-decoration:none;margin-bottom:6px;border:1px solid transparent}.ssn-assignment-link:hover{background:#f0fbfa;border-color:#c8ebe6}.ssn-assignment-link.active{background:#e5f8f4;border-color:#92d9ce;color:#075f65}.ssn-assignment-link strong{display:block;font-size:13px}.ssn-assignment-link small{display:block;margin-top:5px;color:#7890a4;line-height:1.4}.ssn-assignment-link.active small{color:#257b7a}
+  .ssn-search{padding:18px}.ssn-search label,.ssn-score-form label{display:block;margin-bottom:7px;color:#355b7a;font-size:12px;font-weight:850}.ssn-search input,.ssn-score-form select,.ssn-score-form input{width:100%;box-sizing:border-box;height:42px;border:1px solid #c9deeb;border-radius:10px;padding:0 12px;background:#fff;color:#183f61;font:inherit;font-weight:700}.ssn-btn{border:0;border-radius:11px;padding:11px 14px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:12px}.ssn-btn.search{width:100%;margin-top:10px;background:#0b9187;color:#fff}.ssn-btn.scan{width:100%;margin-top:8px;background:#edf4fa;color:#2c5778;text-decoration:none}.ssn-help{margin:13px 0 0;padding:11px 12px;border-radius:11px;background:#f3f8fc;color:#6f879b;font-size:11px;line-height:1.5}.ssn-help i{color:#0b9187;margin-right:4px}
+  .ssn-toolbar{padding:18px;border-bottom:1px solid #e7eff4}.ssn-toolbar h2{margin:0;color:#123b62;font-size:17px}.ssn-toolbar p{margin:5px 0 0;color:#7890a4;font-size:12px}.ssn-empty{padding:52px 24px;text-align:center;color:#7a91a3}.ssn-empty i{font-size:32px;color:#70b9b1}.ssn-empty h3{margin:12px 0 5px;color:#214e70}.ssn-empty p{margin:0;font-size:13px}.ssn-alert{margin:16px 18px 0;padding:11px 13px;border-radius:11px;background:#fff1f2;color:#a1263c;font-size:12px;font-weight:700}
+
+  .ssn-candidate{margin:18px;padding:0;border:1px solid #ead9a6;border-radius:19px;background:#fffbeb;color:#2b1a05;box-shadow:0 14px 34px rgba(113,63,18,.12);overflow:hidden}.ssn-gold-identity{display:flex;align-items:center;gap:18px;padding:20px;background:linear-gradient(135deg,#713f12,#92400e);color:#fff}.ssn-gold-avatar{position:relative;width:88px;height:88px;flex:none}.ssn-avatar{width:100%;height:100%;overflow:hidden;border-radius:21px;border:4px solid #fbbf24;background:#fff7d6;color:#713f12;display:grid;place-items:center;font-size:28px;font-weight:900;box-shadow:0 7px 18px rgba(43,26,5,.22)}.ssn-avatar img{width:100%;height:100%;object-fit:cover}.ssn-gold-verified{position:absolute;right:-9px;bottom:-8px;width:36px;height:36px;border:2px solid #fff;border-radius:50%;display:grid;place-items:center;background:#1d4ed8;color:#fff;box-shadow:0 5px 14px rgba(15,23,42,.25);animation:ssn-gold-pop .55s cubic-bezier(.3,1.8,.5,1) both}.ssn-gold-verified i{font-size:15px}.ssn-gold-identity-copy{min-width:0}.ssn-gold-kicker{color:#fde68a;font-size:10px;font-weight:900;letter-spacing:.08em}.ssn-candidate-top h3{margin:5px 0 9px;color:#fff;font-size:19px;line-height:1.25}.ssn-candidate-top p{display:inline-flex;align-items:center;gap:6px;margin:0;padding:5px 12px;border-radius:999px;background:#fff;color:#713f12;font-size:12px;font-weight:900;white-space:nowrap}
+  .ssn-gold-details{padding:7px 18px 13px;background:#fff}.ssn-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}.ssn-meta div{display:flex;align-items:center;gap:10px;min-width:0;padding:10px 0;border-bottom:1px solid #f5e9c4;background:transparent}.ssn-meta div:nth-last-child(-n+2){border-bottom:0}.ssn-meta i{width:37px;height:37px;flex:none;border-radius:12px;display:grid;place-items:center;background:#fef3c7;color:#854d0e;font-size:15px}.ssn-meta span{min-width:0}.ssn-meta small{display:block;color:#854d0e;font-size:10px;font-weight:900;letter-spacing:.04em}.ssn-meta strong{display:block;overflow:hidden;margin-top:3px;color:#2b1a05;font-size:13px;font-weight:800;text-overflow:ellipsis;white-space:nowrap}
+
+  .ssn-score-form{margin:0;padding:16px 18px 18px;border-top:1px solid #f5e9c4;background:#fffdf6}.ssn-score-form label{color:#713f12}.ssn-score-form label>i{margin-right:5px;color:#92400e}.ssn-subject-picker{position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;white-space:nowrap!important;border:0!important}.ssn-subject-surface,.ssn-score-surface{padding:14px;border:1px solid #f1e2bd;border-radius:18px;background:#fff;box-shadow:0 10px 26px rgba(113,63,18,.07)}.ssn-subject-surface{margin-bottom:12px}.ssn-gold-section-title{display:flex;align-items:center;gap:9px;margin-bottom:12px;color:#422006;font-size:16px;font-weight:850}.ssn-gold-section-title i{color:#92400e;font-size:19px}.ssn-subject-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.ssn-subject-option{position:relative;min-height:92px;border:2px solid #f1ead5;border-radius:17px;background:#fff;color:#422006;font:inherit;font-size:12px;font-weight:850;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;cursor:pointer;transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease,background .2s ease}.ssn-subject-option:hover{transform:translateY(-2px);border-color:#e4b824;box-shadow:0 8px 18px rgba(212,160,23,.16)}.ssn-subject-option.is-active{border-color:#d4a017;background:#fef3c7;box-shadow:0 8px 18px rgba(212,160,23,.34)}.ssn-subject-option .ssn-subject-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:#fff8df;font-size:23px}.ssn-subject-option .ssn-subject-max{font-size:10px;color:#927348;font-weight:750}.ssn-subject-option.is-active:after{content:'\f00c';position:absolute;top:-8px;right:-8px;width:23px;height:23px;border:2px solid #fff;border-radius:50%;display:grid;place-items:center;background:#15803d;color:#fff;font:900 11px 'Font Awesome 6 Free';box-shadow:0 4px 10px rgba(21,128,61,.25)}.ssn-subject-blue .ssn-subject-icon{color:#1d4ed8}.ssn-subject-purple .ssn-subject-icon{color:#7e22ce}.ssn-subject-pink .ssn-subject-icon{color:#be185d}.ssn-subject-green .ssn-subject-icon{color:#15803d}.ssn-subject-orange .ssn-subject-icon{color:#c2410c}.ssn-subject-teal .ssn-subject-icon{color:#0f766e}
+  .ssn-score-surface{padding:16px;margin-top:12px}.ssn-score-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.ssn-score-heading label{margin:0!important;font-size:16px}.ssn-score-heading select{width:auto;min-width:126px;height:44px!important;border:2px solid #f1e2bd!important;border-radius:13px!important;padding:0 12px!important;background:#fff!important;color:#422006!important}.ssn-score-grid{display:grid;grid-template-columns:1fr 1.4fr;gap:14px;align-items:center}.ssn-score-input{width:162px!important;height:70px!important;border:2px solid #d4a017!important;border-radius:17px!important;text-align:center;padding:0 10px!important;color:#000!important;font-size:31px!important;font-weight:850!important}.ssn-score-result{text-align:right}.ssn-score-percent{color:#15803d;font-size:46px;font-weight:850;line-height:1}.ssn-score-word{margin-top:5px;color:#15803d;font-size:14px;font-weight:850}.ssn-score-progress{height:20px;margin-top:15px;border-radius:99px;background:#f3f0e6;overflow:hidden}.ssn-score-progress span{display:block;width:0;height:100%;border-radius:99px;background:repeating-linear-gradient(45deg,transparent 0 8px,rgba(255,255,255,.28) 8px 16px),linear-gradient(90deg,#15803d,#22c55e);background-size:23px 23px,100% 100%;animation:ssn-score-flow 1s linear infinite;transition:width .35s ease}.ssn-score-range{width:100%;height:32px;margin-top:8px;accent-color:#92400e}.ssn-score-form select,.ssn-score-form input{height:44px;border-color:#ead9a6;border-radius:12px;color:#422006;background:#fff}.ssn-score-form select:focus,.ssn-score-form input:focus{outline:3px solid rgba(212,160,23,.18);border-color:#d4a017}.ssn-score-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:13px}.ssn-btn.draft{background:#fef3c7;color:#713f12}.ssn-btn.submit{background:linear-gradient(135deg,#713f12,#92400e);color:#fff;box-shadow:0 8px 18px rgba(113,63,18,.2)}.ssn-status{display:inline-flex;align-items:center;gap:6px;margin-top:14px;padding:7px 9px;border-radius:9px;background:#fef3c7;color:#854d0e;font-size:11px;font-weight:800}@keyframes ssn-gold-pop{from{opacity:0;transform:scale(0)}to{opacity:1;transform:scale(1)}}@keyframes ssn-score-flow{to{background-position:23px 0,0 0}}
+  @media(max-width:900px){.ssn-entry-grid{grid-template-columns:1fr}}@media(max-width:620px){.ssn-entry-page{padding:14px 10px 60px}.ssn-entry-hero{padding:20px}.ssn-entry-hero h1{font-size:24px}.ssn-entry-hero-icon{display:none}.ssn-gold-identity{align-items:flex-start;padding:17px}.ssn-gold-avatar{width:74px;height:74px}.ssn-candidate-top h3{font-size:16px}.ssn-meta{grid-template-columns:1fr}.ssn-meta div:nth-last-child(-n+2){border-bottom:1px solid #f5e9c4}.ssn-meta div:last-child{border-bottom:0}.ssn-subject-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ssn-score-grid{grid-template-columns:1fr}.ssn-score-result{text-align:left}.ssn-score-actions{flex-direction:column}.ssn-btn{width:100%}}
+  .ssn-subject-error{margin:10px 0 0;color:#b91c1c;font-size:12px;font-weight:850}.ssn-subject-error i{margin-right:5px}
+</style>
+
+<main class="ssn-entry-page">
+  <section class="ssn-entry-hero"><div><div class="ssn-entry-kicker"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> SSN · Waaxda Natiijooyinka</div><h1>Gelinta natiijada SSN</h1><p>QR scan ama manual search; dugsiga iyo fasalka laguma xaddidayo.</p></div><span class="ssn-entry-hero-icon"><i class="fa-solid fa-qrcode" aria-hidden="true"></i></span></section>
+
+  <div class="ssn-entry-grid">
+    <aside>
+      {% if assignment %}<section class="ssn-entry-panel ssn-search" style="margin-top:14px"><label for="candidateCode"><i class="fa-solid fa-keyboard"></i> SSN Reference Code ama magaca ardayga</label><form method="get" action="{{ url_for('teacher_portal.ssn_result_entry') }}"><input type="hidden" name="assignment_id" value="{{ assignment.id }}"><input id="candidateCode" name="candidate_code" value="{{ request.args.get('candidate_code','') }}" placeholder="SSN-AB12 ama magaca" autocomplete="off" required><button class="ssn-btn search" type="submit"><i class="fa-solid fa-magnifying-glass"></i> Raadi ardayga</button></form><a class="ssn-btn scan" href="{{ url_for('teacher_portal.ssn_qr_scanner', assignment_id=assignment.id) }}"><i class="fa-solid fa-qrcode"></i> Fur QR scanner-ka</a><p class="ssn-help"><i class="fa-solid fa-circle-info"></i> QR-ga ama Reference Code-ka SSN ayaa lagu aqoonsanayaa ardayga. Maaddada waxaa lagu dooranayaa kadib.</p></section>{% endif %}
+    </aside>
+
+    {% if lookup_error or rows %}<section class="ssn-entry-panel">
+      {% if lookup_error %}<div class="ssn-alert"><i class="fa-solid fa-triangle-exclamation"></i> {{ lookup_error }}</div><div class="ssn-empty"><i class="fa-solid fa-user-slash"></i><h3>Ardayga lama helin</h3><p>Hubi SSN ID-ga ama magaca, kadib mar kale raadi.</p></div>
+      {% elif rows %}
+        {% set row = rows[0] %}
+        {% set candidate = row.candidate %}
+        {% set existing = row.result %}
+        {% set display_subject_id = selected_subject_id or (existing.subject_id if existing else none) %}
+        {% set school_name = candidate.exam_school.school.name if candidate.exam_school and candidate.exam_school.school else '—' %}
+        {% set gender_label = 'Wiil' if candidate.gender_snapshot == 'Male' else 'Gabar' if candidate.gender_snapshot == 'Female' else '—' %}
+        <div class="ssn-toolbar"><h2><i class="fa-solid fa-id-card"></i> Xogta ardayga waa la helay</h2><p>Dooro maaddada, kadib geli dhibcaha.</p></div>
+        <article class="ssn-candidate ssn-gold-card">
+          <div class="ssn-gold-identity"><div class="ssn-gold-avatar"><span class="ssn-avatar">{% if candidate.photo_path_snapshot %}<img src="{{ asset_url(candidate.photo_path_snapshot) }}" alt="Sawirka {{ candidate.full_name_snapshot }}" loading="lazy">{% else %}{{ candidate.full_name_snapshot[:1]|upper }}{% endif %}</span><span class="ssn-gold-verified" title="Xogta waa la xaqiijiyey"><i class="fa-solid fa-check"></i></span></div><div class="ssn-candidate-top ssn-gold-identity-copy"><div class="ssn-gold-kicker"><i class="fa-solid fa-shield-halved"></i> ARDAY LA XAQIIJIYAY</div><h3>{{ candidate.full_name_snapshot }}</h3><p><i class="fa-solid fa-key"></i> CODE: {{ candidate.candidate_code }}</p></div></div>
+          <div class="ssn-gold-details"><div class="ssn-meta"><div><i class="fa-solid fa-school"></i><span><small>DUGSI</small><strong>{{ school_name }}</strong></span></div><div><i class="fa-solid fa-graduation-cap"></i><span><small>HEER</small><strong>{{ candidate.level_label }}</strong></span></div><div><i class="fa-solid fa-table-cells-large"></i><span><small>FASAL</small><strong>{{ candidate.class_label }}</strong></span></div><div><i class="fa-solid fa-person-dress"></i><span><small>HOOYO</small><strong>{{ candidate.mother_name_snapshot or '—' }}</strong></span></div><div><i class="fa-solid fa-venus-mars"></i><span><small>JINSI</small><strong>{{ gender_label }}</strong></span></div><div><i class="fa-solid fa-phone"></i><span><small>TELEEFAN</small><strong>{{ candidate.phone_snapshot or '—' }}</strong></span></div></div></div>
+          <form method="post" action="{{ url_for('teacher_portal.ssn_result_entry_save') }}" class="ssn-score-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="assignment_id" value="{{ assignment.id }}"><input type="hidden" name="candidate_id" value="{{ candidate.id }}">
+            <section class="ssn-subject-surface" id="ssnSubjectSurface"><div class="ssn-gold-section-title"><i class="fa-solid fa-book-open"></i><span>Dooro maaddada</span></div><div class="ssn-subject-grid">{% for subject in subjects %}{% set subject_key = subject.name|lower %}{% if 'xisaab' in subject_key or 'math' in subject_key %}{% set subject_icon = 'fa-calculator' %}{% set subject_style = 'ssn-subject-blue' %}{% elif 'fiisigis' in subject_key or 'physics' in subject_key %}{% set subject_icon = 'fa-atom' %}{% set subject_style = 'ssn-subject-purple' %}{% elif 'kimistari' in subject_key or 'chem' in subject_key %}{% set subject_icon = 'fa-flask' %}{% set subject_style = 'ssn-subject-pink' %}{% elif 'bayoloji' in subject_key or 'biology' in subject_key %}{% set subject_icon = 'fa-leaf' %}{% set subject_style = 'ssn-subject-green' %}{% elif 'english' in subject_key or 'ingiriis' in subject_key %}{% set subject_icon = 'fa-book-open' %}{% set subject_style = 'ssn-subject-orange' %}{% else %}{% set subject_icon = 'fa-message' %}{% set subject_style = 'ssn-subject-teal' %}{% endif %}<button type="button" class="ssn-subject-option {{ subject_style }}{% if display_subject_id == subject.id %} is-active{% endif %}" data-ssn-subject="{{ subject.id }}" data-max-score="{{ subject.max_score|float }}" aria-pressed="{{ 'true' if display_subject_id == subject.id else 'false' }}"><span class="ssn-subject-icon"><i class="fa-solid {{ subject_icon }}" aria-hidden="true"></i></span><span>{{ subject.name }}</span><small class="ssn-subject-max">/ {{ subject.max_score|float|round(2) }}</small></button>{% endfor %}</div><select id="ssnSubjectPicker" class="ssn-subject-picker" name="subject_id" required aria-label="Maaddada SSN"><option value="">Dooro maaddada</option>{% for subject in subjects %}<option value="{{ subject.id }}" data-max-score="{{ subject.max_score|float }}" {% if display_subject_id == subject.id %}selected{% endif %}>{{ subject.name }} · {{ subject.max_score|float|round(2) }}</option>{% endfor %}</select><p id="ssnSubjectError" class="ssn-subject-error" role="alert" hidden><i class="fa-solid fa-circle-exclamation"></i> Marka hore dooro maaddada.</p></section>
+            <section class="ssn-score-surface"><div class="ssn-score-heading"><label for="ssnScoreField"><i class="fa-solid fa-chart-line"></i> Dhibcaha / 100</label><label class="ssn-state-label" for="ssnState"><select id="ssnState" name="state_{{ candidate.id }}"><option value="present" {% if not existing or row.kind == 'present' %}selected{% endif %}>Dhibco</option><option value="absent" {% if row.kind == 'absent' %}selected{% endif %}>Maqan</option><option value="withheld" {% if row.kind == 'withheld' %}selected{% endif %}>La hakiyey</option></select></label></div><div class="ssn-score-grid"><input id="ssnScoreField" class="ssn-score-input" name="points_{{ candidate.id }}" type="number" min="0" step="0.01" value="{{ existing.points if existing and existing.points is not none else '' }}" placeholder="0" aria-label="Dhibcaha"><div class="ssn-score-result"><div id="ssnScorePercent" class="ssn-score-percent">0%</div><div id="ssnScoreWord" class="ssn-score-word">Geli dhibcaha</div></div></div><div class="ssn-score-progress" aria-hidden="true"><span id="ssnScoreBar"></span></div><input id="ssnScoreRange" class="ssn-score-range" type="range" min="0" max="100" value="{{ existing.points if existing and existing.points is not none else 0 }}" aria-label="Jiid si aad dhibcaha u geliso"></section>
+            <span class="ssn-status"><i class="fa-solid fa-clock"></i> {{ {'draft':'Qabyo','submitted':'Review','approved':'La ansixiyey','locked':'La xiray'}.get(row.phase, 'Qabyo') }} · Gudbin {{ row.submission_count }}/{{ row.submission_limit }}</span><div class="ssn-score-actions"><button class="ssn-btn draft" type="submit" name="action" value="draft"><i class="fa-solid fa-floppy-disk"></i> Kaydi qabyo</button><button class="ssn-btn submit" type="submit" name="action" value="submit"><i class="fa-solid fa-paper-plane"></i> Gudbi Review</button></div>
+          </form>
+        </article>
+      {% endif %}
+    </section>{% endif %}
+  </div>
+</main>
+<script>
+  (function () {
+    const picker = document.getElementById('ssnSubjectPicker');
+    const subjectCards = Array.from(document.querySelectorAll('[data-ssn-subject]'));
+    const scoreInput = document.getElementById('ssnScoreField');
+    const scoreRange = document.getElementById('ssnScoreRange');
+    const scorePercent = document.getElementById('ssnScorePercent');
+    const scoreWord = document.getElementById('ssnScoreWord');
+    const scoreBar = document.getElementById('ssnScoreBar');
+    if (!picker || !scoreInput || !scoreRange) return;
+
+    function selectedMax() {
+      const option = picker.options[picker.selectedIndex];
+      const max = Number(option && option.dataset.maxScore);
+      return max > 0 ? max : 100;
+    }
+
+    function updateScore(value) {
+      const max = selectedMax();
+      const raw = String(value == null ? '' : value).trim();
+      const number = raw === '' ? 0 : Math.max(0, Math.min(max, Number(raw) || 0));
+      const percent = Math.round((number / max) * 100);
+      scoreInput.max = String(max);
+      scoreRange.max = String(max);
+      scoreRange.value = String(number);
+      scorePercent.textContent = `${percent}%`;
+      scoreWord.textContent = raw === '' ? 'Geli dhibcaha' : percent >= 85 ? 'Heer sare' : percent >= 70 ? 'Aad u wanaagsan' : percent >= 50 ? 'Wanaagsan' : 'Hoose';
+      scoreBar.style.width = `${percent}%`;
+      const tone = percent >= 85 ? '#15803d' : percent >= 70 ? '#1d4ed8' : percent >= 50 ? '#a16207' : '#b91c1c';
+      scorePercent.style.color = tone;
+      scoreWord.style.color = tone;
+      scoreBar.style.background = `repeating-linear-gradient(45deg,transparent 0 8px,rgba(255,255,255,.28) 8px 16px),linear-gradient(90deg,${tone},#22c55e)`;
+    }
+
+    function chooseSubject(card) {
+      picker.value = card.dataset.ssnSubject;
+      const subjectError = document.getElementById('ssnSubjectError');
+      if (subjectError) subjectError.hidden = true;
+      subjectCards.forEach((item) => {
+        const active = item === card;
+        item.classList.toggle('is-active', active);
+        item.setAttribute('aria-pressed', String(active));
+      });
+      updateScore(scoreInput.value);
+    }
+
+    subjectCards.forEach((card) => card.addEventListener('click', () => chooseSubject(card)));
+    picker.addEventListener('change', () => {
+      const card = subjectCards.find((item) => item.dataset.ssnSubject === picker.value);
+      if (card) chooseSubject(card);
+      else updateScore(scoreInput.value);
+    });
+    scoreInput.addEventListener('input', () => updateScore(scoreInput.value));
+    scoreRange.addEventListener('input', () => {
+      scoreInput.value = scoreRange.value;
+      updateScore(scoreRange.value);
+    });
+    const resultForm = picker.closest('form');
+    if (resultForm) resultForm.addEventListener('submit', (event) => {
+      if (picker.value) return;
+      event.preventDefault();
+      const subjectError = document.getElementById('ssnSubjectError');
+      if (subjectError) subjectError.hidden = false;
+      const surface = document.getElementById('ssnSubjectSurface');
+      if (surface) surface.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    updateScore(scoreInput.value);
+  }());
+</script>
+{% endblock %}

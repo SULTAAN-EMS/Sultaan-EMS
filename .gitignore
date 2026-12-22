@@ -15,6 +15,17 @@ __pycache__/
 # Flask instance
 instance/
 
+# Phase snapshots and local recovery archives
+backups/
+
 # Uploaded files
 app/static/uploads/*
 !app/static/uploads/.gitkeep
+
+# Local previews, runtime captures, and generated exports
+*.out
+*.err
+analyticsv2*-preview.png
+output/
+tmp/
+tmp-live-download.html

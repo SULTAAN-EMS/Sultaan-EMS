@@ -2456,6 +2456,46 @@ class IdCardIssue(TimestampMixin, db.Model):
     )
 
 
+class StaffIdCard(TimestampMixin, db.Model):
+    """Official identity card snapshot for non-student school personnel."""
+
+    __tablename__ = "staff_id_cards"
+
+    id = db.Column(db.Integer, primary_key=True)
+    token = db.Column(db.String(120), unique=True, nullable=False, index=True)
+    source_type = db.Column(db.String(20), nullable=False, index=True)
+    source_id = db.Column(db.Integer, nullable=True, index=True)
+    staff_code = db.Column(db.String(80), nullable=False, index=True)
+    full_name = db.Column(db.String(180), nullable=False)
+    arabic_name = db.Column(db.String(180))
+    role = db.Column(db.String(100), nullable=False, default="Shaqaale")
+    department = db.Column(db.String(120))
+    phone = db.Column(db.String(40))
+    email = db.Column(db.String(120))
+    address = db.Column(db.String(255))
+    photo_path = db.Column(db.String(255))
+    template_name = db.Column(db.String(40), nullable=False, default="navy")
+    status = db.Column(db.String(20), nullable=False, default="Active", index=True)
+    report_reason = db.Column(db.String(80))
+    report_notes = db.Column(db.Text)
+    issue_date = db.Column(db.Date, nullable=False)
+    expiry_date = db.Column(db.Date)
+    created_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class StaffIdCardReport(TimestampMixin, db.Model):
+    """Append-only report history for a staff card."""
+
+    __tablename__ = "staff_id_card_reports"
+
+    id = db.Column(db.Integer, primary_key=True)
+    card_id = db.Column(db.Integer, db.ForeignKey("staff_id_cards.id", ondelete="CASCADE"), nullable=False, index=True)
+    status = db.Column(db.String(20), nullable=False)
+    reason = db.Column(db.String(80), nullable=False)
+    notes = db.Column(db.Text)
+    created_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+
+
 class AuditLog(db.Model):
     __tablename__ = "audit_logs"
 

@@ -2,6 +2,7 @@ import base64
 import json
 import secrets
 from datetime import date, datetime
+from decimal import Decimal
 from io import BytesIO
 from mimetypes import guess_type
 from pathlib import Path
@@ -20,8 +21,8 @@ from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from . import csrf, db
 from .academic_hierarchy import year_subjects, year_subjects_for_class_scope
 from .i18n import language_redirect
-from .models import AcademicLevel, AcademicYear, AcademicYearSubject, Exam, ExamHall, ExamHallVersion, ExamInvigilator, IdCardIssue, IncidentAction, IncidentCategory, IncidentReport, IncidentReportCategory, ReportVerification, Result, SeatMixerAssignment, SeverityLevel, Student, StudentComplaint, StudentComplaintReply, StudentFeedback, StudentFeedbackReply, StudentEnrollment, Subject, Teacher, TeacherResultAssignment
-from .services import attendance_uf_record, get_settings, result_payload, result_success_overlay_config, scoped_legacy_subjects, top_students_for_class
+from .models import AcademicLevel, AcademicYear, AcademicYearSubject, Exam, ExamHall, ExamHallVersion, ExamInvigilator, IdCardIssue, IncidentAction, IncidentCategory, IncidentReport, IncidentReportCategory, ReportVerification, Result, SeatMixerAssignment, SeverityLevel, StaffIdCard, Student, StudentComplaint, StudentComplaintReply, StudentFeedback, StudentFeedbackReply, StudentEnrollment, Subject, Teacher, TeacherResultAssignment
+from .services import attendance_uf_record, get_settings, grade_for, result_payload, result_success_overlay_config, scoped_legacy_subjects, top_students_for_class
 from .attendance_rules import normalize_attendance_status
 from .enrollment_service import (
     enrollment_placement_for_student,
@@ -49,8 +50,164 @@ from .student_results_visibility import (
     resolve_student_results_visibility,
 )
 from .cloudinary_service import cloudinary_thumbnail_url
+from .ssn_exam_models import SsnCandidateCoreMap, SsnCandidateResult, SsnCoreIntegration, SsnExamCandidate
 
 public_bp = Blueprint("public", __name__)
+
+
+def _resolve_ssn_card_context(issue):
+    """Return SSN branding for a core ID card when it belongs to an SSN exam."""
+    if not issue or not issue.exam_id or not issue.student_id:
+        return None
+    integration = SsnCoreIntegration.query.filter_by(core_exam_id=issue.exam_id).first()
+    if not integration or not integration.ssn_exam:
+        return None
+    mapping = SsnCandidateCoreMap.query.filter_by(
+        ssn_exam_id=integration.ssn_exam_id,
+        core_student_id=issue.student_id,
+    ).first()
+    if not mapping or not mapping.candidate:
+        return None
+    candidate = mapping.candidate
+    school = candidate.exam_school.school if candidate.exam_school else None
+    organization = integration.ssn_exam.organization
+    return {
+        "exam": integration.ssn_exam,
+        "organization": organization,
+        "school": school,
+        "candidate": candidate,
+    }
+
+
+def _ssn_portal_candidate(code):
+    """Resolve the SSN school-facing ID without changing legacy Student lookup."""
+    normalized = str(code or "").strip().upper()
+    if not normalized:
+        return None
+    return (
+        SsnExamCandidate.query
+        .filter(
+            db.or_(
+                db.func.upper(SsnExamCandidate.school_student_id) == normalized,
+                db.func.upper(SsnExamCandidate.candidate_code) == normalized,
+            )
+        )
+        .order_by(SsnExamCandidate.id.desc())
+        .first()
+    )
+
+
+def _ssn_published_result_statuses():
+    return ("locked", "absent_locked", "withheld_locked")
+
+
+def _ssn_student_portal_top10(candidate):
+    peers = (
+        SsnExamCandidate.query
+        .filter(
+            SsnExamCandidate.exam_id == candidate.exam_id,
+            SsnExamCandidate.status != "withdrawn",
+            SsnExamCandidate.level_label == candidate.level_label,
+            SsnExamCandidate.class_label == candidate.class_label,
+        )
+        .order_by(SsnExamCandidate.full_name_snapshot.asc(), SsnExamCandidate.id.asc())
+        .all()
+    )
+    if not peers:
+        return []
+    peer_ids = [item.id for item in peers]
+    results = (
+        SsnCandidateResult.query
+        .filter(
+            SsnCandidateResult.exam_id == candidate.exam_id,
+            SsnCandidateResult.candidate_id.in_(peer_ids),
+            SsnCandidateResult.status.in_(_ssn_published_result_statuses()),
+        )
+        .all()
+    )
+    grouped = {}
+    for result in results:
+        grouped.setdefault(result.candidate_id, []).append(result)
+    ranked = []
+    for peer in peers:
+        rows = grouped.get(peer.id, [])
+        if not rows:
+            continue
+        total = sum((row.points or Decimal("0") for row in rows), Decimal("0"))
+        maximum = sum((row.max_score or Decimal("0") for row in rows), Decimal("0"))
+        if maximum <= 0:
+            continue
+        ranked.append({
+            "candidate_id": peer.id,
+            "name": peer.full_name_snapshot,
+            "school": peer.exam_school.school.name if peer.exam_school and peer.exam_school.school else "-",
+            "average": float((total / maximum * Decimal("100")).quantize(Decimal("0.01"))),
+            "photo": peer.photo_path_snapshot,
+        })
+    ranked.sort(key=lambda row: (-row["average"], row["name"].casefold()))
+    for index, row in enumerate(ranked[:10], start=1):
+        row["rank"] = index
+    return ranked[:10]
+
+
+def _ssn_student_portal_context(candidate):
+    integration = SsnCoreIntegration.query.filter_by(ssn_exam_id=candidate.exam_id).first()
+    core_exam = integration.core_exam if integration else None
+    published = (
+        SsnCandidateResult.query
+        .filter(
+            SsnCandidateResult.exam_id == candidate.exam_id,
+            SsnCandidateResult.candidate_id == candidate.id,
+            SsnCandidateResult.status.in_(_ssn_published_result_statuses()),
+        )
+        .order_by(SsnCandidateResult.subject_id.asc())
+        .all()
+    )
+    subject_rows = []
+    total = Decimal("0")
+    maximum = Decimal("0")
+    for result in published:
+        kind = "absent" if "absent" in result.status else "withheld" if "withheld" in result.status else "present"
+        points = result.points if kind == "present" else None
+        if points is not None:
+            total += points
+        maximum += result.max_score or Decimal("0")
+        percentage = float((points / result.max_score * Decimal("100")).quantize(Decimal("0.01"))) if points is not None and result.max_score else None
+        subject_rows.append({
+            "name": result.subject.name if result.subject else "Maaddo",
+            "points": float(points) if points is not None else None,
+            "max_score": float(result.max_score or 0),
+            "percentage": percentage,
+            "kind": kind,
+            "grade": grade_for(percentage, core_exam.id) if percentage is not None and core_exam else None,
+        })
+    average = float((total / maximum * Decimal("100")).quantize(Decimal("0.01"))) if maximum else None
+    core_student = None
+    mapping = SsnCandidateCoreMap.query.filter_by(
+        ssn_exam_id=candidate.exam_id,
+        candidate_id=candidate.id,
+    ).first()
+    if mapping:
+        core_student = mapping.core_student
+    return {
+        "candidate": candidate,
+        "core_student": core_student,
+        "exam": candidate.exam,
+        "school": candidate.exam_school.school if candidate.exam_school else None,
+        "organization": candidate.exam.organization,
+        "subject_rows": subject_rows,
+        "published": bool(subject_rows),
+        "total": float(total),
+        "maximum": float(maximum),
+        "average": average,
+        "overall_grade": (
+            grade_for(average, core_exam.id)
+            if average is not None and core_exam
+            else None
+        ),
+        "top10": _ssn_student_portal_top10(candidate),
+        "core_exam": core_exam,
+    }
 
 STUDENT_RESULT_PORTAL_ENDPOINTS = frozenset({
     "public.portal",
@@ -385,6 +542,8 @@ def prevent_student_result_portal_caching(response):
 @public_bp.route("/api/ping", methods=["GET", "HEAD"])
 def ping():
     return jsonify(status="ok", timestamp=datetime.utcnow().isoformat()), 200
+
+
 @public_bp.route("/api/audit/student/location", methods=["POST"])
 @csrf.exempt
 def student_audit_location():
@@ -409,8 +568,6 @@ def student_audit_location():
     )
     response = jsonify(ok=True, status=status)
     return _no_store(response)
-
-
 
 
 @public_bp.route("/favicon.ico", methods=["GET", "HEAD"])
@@ -634,6 +791,12 @@ def result():
     # Use POST -> Redirect -> GET so refreshing the result page never repeats
     # the lookup form submission.
     if request.method == "POST":
+        ssn_candidate = _ssn_portal_candidate(request.form.get("student_id"))
+        if ssn_candidate:
+            return redirect(url_for(
+                "public.ssn_student_result",
+                candidate_code=ssn_candidate.school_student_id or ssn_candidate.candidate_code,
+            ))
         redirect_values = {
             "student_id": request.form.get("student_id", "").strip(),
             "phone": request.form.get("phone", "").strip(),
@@ -680,6 +843,13 @@ def result():
     phone = request.args.get("phone", "").strip()
     selected_year_id = request.args.get("year_id", type=int)
     selected_exam_id = request.args.get("exam_id", type=int)
+
+    ssn_candidate = _ssn_portal_candidate(student_id)
+    if ssn_candidate:
+        return redirect(url_for(
+            "public.ssn_student_result",
+            candidate_code=ssn_candidate.school_student_id or ssn_candidate.candidate_code,
+        ))
 
     portal_context = getattr(g, "_student_result_visibility_context", None)
     student = (
@@ -820,6 +990,91 @@ def result():
             settings,
             letter_grade=(payload.get("overall_grade") or {}).get("grade") if isinstance(payload.get("overall_grade"), dict) else None,
         ),
+    )
+
+
+@public_bp.route("/ssn/student-result/<path:candidate_code>")
+def ssn_student_result(candidate_code):
+    """Read-only SSN result portal, keyed by the SSN school-facing ID."""
+    candidate = _ssn_portal_candidate(candidate_code) or abort(404)
+    mapping = SsnCandidateCoreMap.query.filter_by(
+        ssn_exam_id=candidate.exam_id,
+        candidate_id=candidate.id,
+    ).first()
+    if not mapping or not mapping.core_student:
+        abort(404, description="SSN ardaygan wali core identity looma diyaarin.")
+    context = _ssn_student_portal_context(candidate)
+    context["student_photo_url"] = _protected_student_photo_url(
+        mapping.core_student,
+        context="portal",
+        variant="portal_thumbnail",
+    )
+    context["settings"] = get_settings()
+    return render_template("ssn_student_result.html", **context)
+
+
+@public_bp.route("/ssn/student-result/<path:candidate_code>/api")
+def ssn_student_result_api(candidate_code):
+    candidate = _ssn_portal_candidate(candidate_code) or abort(404)
+    mapping = SsnCandidateCoreMap.query.filter_by(
+        ssn_exam_id=candidate.exam_id,
+        candidate_id=candidate.id,
+    ).first()
+    if not mapping or not mapping.core_student:
+        abort(404, description="SSN ardaygan wali core identity looma diyaarin.")
+    context = _ssn_student_portal_context(candidate)
+    return jsonify({
+        "ok": True,
+        "published": context["published"],
+        "student": {
+            "id": candidate.school_student_id or candidate.candidate_code,
+            "name": candidate.full_name_snapshot,
+            "mother_name": candidate.mother_name_snapshot,
+            "school": context["school"].name if context["school"] else None,
+            "level": candidate.level_label,
+            "class": candidate.class_label,
+        },
+        "exam": context["exam"].title,
+        "subjects": context["subject_rows"],
+        "total": context["total"],
+        "max_total": context["maximum"],
+        "average": context["average"],
+        "grade": context["overall_grade"],
+        "top10": context["top10"],
+    })
+
+
+@public_bp.route("/ssn/student-result/<path:candidate_code>/pdf")
+def ssn_student_result_pdf(candidate_code):
+    candidate = _ssn_portal_candidate(candidate_code) or abort(404)
+    context = _ssn_student_portal_context(candidate)
+    if not context["published"]:
+        return redirect(url_for("public.ssn_student_result", candidate_code=candidate_code))
+    mapping = SsnCandidateCoreMap.query.filter_by(
+        ssn_exam_id=candidate.exam_id,
+        candidate_id=candidate.id,
+    ).first()
+    if not mapping or not mapping.core_student:
+        abort(404)
+    context["student_photo_url"] = _protected_student_photo_url(
+        mapping.core_student,
+        context="portal",
+        variant="portal_thumbnail",
+    )
+    context["settings"] = get_settings()
+    context["pdf_mode"] = True
+    html = render_template("ssn_student_result.html", **context)
+    pdf_bytes = html_report_to_pdf(html, request.url_root)
+    filename = _safe_pdf_filename_part(
+        f"{candidate.full_name_snapshot} - SSN Natiijooyinka",
+        "SSN Natiijooyinka",
+    ) + ".pdf"
+    return send_file(
+        BytesIO(pdf_bytes),
+        mimetype="application/pdf",
+        as_attachment=True,
+        download_name=filename,
+        max_age=0,
     )
 
 
@@ -1980,6 +2235,7 @@ def verify_id_card(token):
     if ensure_issue_dates(issue, settings=settings):
         db.session.commit()
     status = effective_issue_status(issue)
+    ssn_context = _resolve_ssn_card_context(issue)
     placement = resolve_student_academic_context(issue.student, issue.academic_year_id) or {}
     if not placement and issue.student.academic_year_id == issue.academic_year_id:
         placement = {
@@ -2079,6 +2335,7 @@ def verify_id_card(token):
         id_card_valid_from_label=format_issue_validity(issue, "from") if issue.valid_from_at else None,
         id_card_valid_until_label=format_issue_validity(issue, "until") if issue.expires_at else None,
         exam=exam,
+        ssn_context=ssn_context,
         seating=seating,
         student_photo_url=_protected_student_photo_url(issue.student, context="id_card", access_token=issue.token),
         scan_return_url=(
@@ -2088,6 +2345,33 @@ def verify_id_card(token):
             if request.args.get("from_scan") == "1"
             else None
         ),
+    )
+
+
+@public_bp.route("/verify-staff-card/<token>")
+def verify_staff_card(token):
+    """Public, read-only QR verification for a staff identity card."""
+    settings = get_settings()
+    card = StaffIdCard.query.filter_by(token=token).first()
+    if not card:
+        return render_template("staff_card_verify.html", settings=settings, card=None), 404
+    status_labels = {
+        "Active": ("Firfircoon", "Kaadhkani wuxuu ka tirsan yahay hawl-wadeenka ku qoran.", "active"),
+        "Lost": ("La waayey", "Kaadhkani waa la soo sheegay inuu lumay; fadlan la xiriir xafiiska.", "danger"),
+        "Damaged": ("Waxyeelloobay", "Kaadhkani wuxuu u baahan yahay in dib loo soo saaro.", "warning"),
+        "Faulty": ("Cilladaysan", "Kaadhkani wuxuu leeyahay cillad; xaqiijinta xafiiska la xiriir.", "warning"),
+        "Replaced": ("La beddelay", "Kaadhkani ma aha kaadhka ugu dambeeya ee shaqaynaya.", "muted"),
+    }
+    status_label, status_message, status_class = status_labels.get(
+        card.status, (card.status, "Xaaladda kaadhkan hubi xafiiska.", "muted")
+    )
+    return render_template(
+        "staff_card_verify.html",
+        settings=settings,
+        card=card,
+        status_label=status_label,
+        status_message=status_message,
+        status_class=status_class,
     )
 
 
@@ -2108,6 +2392,7 @@ def qr_landing(token):
         if (issue.exam_id or requested_exam_id) else None
     )
     student_photo_url = _protected_student_photo_url(issue.student, context="id_card", access_token=issue.token)
+    ssn_context = _resolve_ssn_card_context(issue)
     return render_template(
         "qr_landing.html",
         settings=settings,
@@ -2119,6 +2404,7 @@ def qr_landing(token):
         id_card_valid_from_label=format_issue_validity(issue, "from") if issue.valid_from_at else None,
         id_card_valid_until_label=format_issue_validity(issue, "until") if issue.expires_at else None,
         qr_exam_id=qr_exam.id if qr_exam else None,
+        ssn_context=ssn_context,
     )
 
 
@@ -2455,6 +2741,7 @@ def scan_entry():
         if student and selected_issue
         else {}
     )
+    ssn_context = _resolve_ssn_card_context(selected_issue) if selected_issue else None
     issue_status = None
     verify_url = None
     incident_url = None
@@ -2506,6 +2793,7 @@ def scan_entry():
         incident_url=incident_url,
         placement=placement,
         student_photo_url=student_photo_url,
+        ssn_context=ssn_context,
         scan_error=scan_error,
         qr_scanner_version="1.4.2",
     )
@@ -2565,6 +2853,7 @@ def incident_report_form(token):
         )
 
     student = issue.student
+    ssn_context = _resolve_ssn_card_context(issue)
     student_photo_url = _protected_student_photo_url(
         student,
         context="id_card",
@@ -2575,10 +2864,9 @@ def incident_report_form(token):
     subject_is_shown = settings_dict.get("show_subject") == "true"
     subject_is_required = incident_bool_setting(settings_dict, "require_subject", False)
     submitted_subject_id = request.form.get("subject_id", type=int) if request.method == "POST" else None
-    placement = {}
+    placement = resolve_student_academic_context(student, issue.academic_year_id) or {}
     student_subjects = []
     if subject_is_shown or subject_is_required or submitted_subject_id:
-        placement = resolve_student_academic_context(student, issue.academic_year_id) or {}
         student_subjects = incident_subjects_for_student(
             student,
             issue.academic_year_id,
@@ -2825,7 +3113,8 @@ def incident_report_form(token):
         allow_signature_reuse=allow_signature_reuse,
         has_saved_signature=has_saved_signature,
         scan_return_url=scan_return_url,
-        exam=exam  # Pass the active exam to the template
+        exam=exam,  # Pass the active exam to the template
+        ssn_context=ssn_context,
     )
 
 
@@ -2857,11 +3146,13 @@ def incident_report_success(token, report_id):
         student_id=issue.student_id,
         invigilator_id=invigilator.id,
     ).first_or_404()
+    ssn_context = _resolve_ssn_card_context(issue)
     return render_template(
         "incident_success.html",
         settings=get_settings(),
         report=report,
         student=issue.student,
+        ssn_context=ssn_context,
         token=token,
         scan_return_url=url_for("public.scan_entry") if request.args.get("from_scan") == "1" else None,
     )

@@ -1,4 +1,5 @@
 import io
+import json
 import re
 import secrets
 from collections import defaultdict
@@ -16,6 +17,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from sqlalchemy import and_, or_
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import joinedload, selectinload
 
 from . import db
@@ -23,6 +25,17 @@ from .models import (
     AcademicClass, AcademicLevel, AcademicYear, AcademicYearClass, AcademicYearLevel, ClubTeamLeaderAssignment,
     AcademicYearClassSubjectExclusion, AcademicYearSubject, ClubTeamMembership, Exam, Result, Student, StudentEnrollment, Subject, TeacherResultAssignment,
     TeacherResultMark, TeacherResultMissingMarkReport, TeacherResultSubmission,
+)
+from .ssn_exam_models import (
+    SsnAuditEvent,
+    SsnCandidateCoreMap,
+    SsnCandidateResult,
+    SsnExamCandidate,
+    SsnExamSubject,
+    SsnJointExam,
+    SsnOrganization,
+    SsnResultChangeRequest,
+    SsnTeacherAssignment,
 )
 from .teacher_result_history import record_teacher_result_event, record_teacher_result_mark_revision
 from .teacher_analytics import (
@@ -83,6 +96,7 @@ from .teacher_notifications import (
     TeacherAnnouncementRead,
     TeacherAnnouncementTarget,
 )
+from .workspace_context import WORKSPACE_SESSION_KEY, WORKSPACE_SSN, WORKSPACE_TAYSIIR
 
 teacher_portal_bp = Blueprint("teacher_portal", __name__)
 
@@ -102,6 +116,8 @@ def _format_teacher_deadline(value):
 RESULT_ENTRY_FILTER_KEYS = (
     "academic_year_id", "exam_id", "academic_level_id", "class_id", "subject_id", "status",
 )
+
+SSN_RESULT_MAX_SUBMISSIONS = 5
 
 
 def _parse_result_entry_score(raw_value):
@@ -502,6 +518,118 @@ def _redirect_result_entry(assignment_id, preserve_status=True):
     return redirect(url_for("teacher_portal.result_entry", **arguments))
 
 
+def _ssn_teacher_result_kind(status):
+    status = str(status or "")
+    if "absent" in status:
+        return "absent"
+    if "withheld" in status:
+        return "withheld"
+    return "present"
+
+
+def _ssn_teacher_result_phase(status):
+    status = str(status or "")
+    if status in {"absent", "withheld"}:
+        return "draft"
+    for phase in ("locked", "approved", "submitted", "draft"):
+        if status == phase or status.endswith(f"_{phase}"):
+            return phase
+    return "draft"
+
+
+def _ssn_teacher_result_status(kind, phase):
+    return phase if kind == "present" else f"{kind}_{phase}"
+
+
+def _ssn_teacher_submission_count(result):
+    """Return the durable number of SSN submissions for the current row."""
+    if not result:
+        return 0
+    count = int(result.submission_count or 0)
+    if count:
+        return count
+    # Compatibility for a row created before phase 68 was applied.
+    return 1 if _ssn_teacher_result_phase(result.status) in {"submitted", "approved", "locked"} else 0
+
+
+def _ssn_teacher_assignments_for(teacher):
+    return (
+        SsnTeacherAssignment.query
+        .join(SsnJointExam, SsnJointExam.id == SsnTeacherAssignment.exam_id)
+        .filter(
+            SsnTeacherAssignment.teacher_id == teacher.id,
+            SsnTeacherAssignment.is_active.is_(True),
+            SsnJointExam.status != "archived",
+        )
+        .options(
+            joinedload(SsnTeacherAssignment.exam),
+            joinedload(SsnTeacherAssignment.exam_school),
+            joinedload(SsnTeacherAssignment.ssn_subject),
+            joinedload(SsnTeacherAssignment.academic_year_level),
+            joinedload(SsnTeacherAssignment.academic_year_class),
+        )
+        .order_by(SsnJointExam.official_date.desc(), SsnTeacherAssignment.id.desc())
+        .all()
+    )
+
+
+def _ssn_teacher_assignment_or_404(teacher, assignment_id):
+    return (
+        SsnTeacherAssignment.query
+        .filter_by(id=assignment_id, teacher_id=teacher.id, is_active=True)
+        .first_or_404()
+    )
+
+
+def _ssn_teacher_candidates_for(assignment):
+    """Return the SSN exam roster; the teacher normally selects one by scan/ID."""
+    query = (
+        SsnExamCandidate.query
+        .filter(
+            SsnExamCandidate.exam_id == assignment.exam_id,
+            SsnExamCandidate.status != "withdrawn",
+        )
+    )
+    return query.order_by(SsnExamCandidate.full_name_snapshot.asc(), SsnExamCandidate.id.asc()).all()
+
+
+def _record_ssn_teacher_audit(exam, assignment, action, details):
+    db.session.add(SsnAuditEvent(
+        exam_id=exam.id,
+        school_id=None,
+        user_id=current_user.id if current_user.is_authenticated else None,
+        event_type="result_workflow",
+        module="SSN Teacher Result Entry",
+        action=action,
+        details_json=json.dumps(details, ensure_ascii=True, default=str),
+        ip_address=request.remote_addr,
+        user_agent=(request.user_agent.string or "")[:500],
+    ))
+
+
+def _ssn_teacher_result_rows(assignment, candidates, subject_id=None):
+    subject_id = subject_id or assignment.ssn_subject_id
+    results = {
+        result.candidate_id: result
+        for result in SsnCandidateResult.query.filter_by(
+            exam_id=assignment.exam_id,
+            subject_id=subject_id,
+        ).filter(SsnCandidateResult.candidate_id.in_([item.id for item in candidates])).all()
+    } if candidates and subject_id else {}
+    rows = []
+    for candidate in candidates:
+        result = results.get(candidate.id)
+        rows.append({
+            "candidate": candidate,
+            "result": result,
+            "kind": _ssn_teacher_result_kind(result.status) if result else "present",
+            "phase": _ssn_teacher_result_phase(result.status) if result else "draft",
+            "submission_count": _ssn_teacher_submission_count(result),
+            "submission_limit": SSN_RESULT_MAX_SUBMISSIONS,
+        })
+    return rows
+
+
 @teacher_portal_bp.before_request
 def protect_teacher_portal():
     if not request.endpoint or not request.endpoint.startswith("teacher_portal."):
@@ -509,6 +637,23 @@ def protect_teacher_portal():
     if request.endpoint in TEACHER_PUBLIC_ENDPOINTS:
         return None
     return None
+
+
+def _ssn_result_login_requested(next_url):
+    return "ssn-result-entry" in str(next_url or "").lower()
+
+
+def _teacher_login_brand(next_url):
+    is_ssn_login = _ssn_result_login_requested(next_url)
+    organization = None
+    if is_ssn_login:
+        try:
+            organization = SsnOrganization.query.filter_by(code="SSN", is_active=True).first()
+        except SQLAlchemyError:
+            # Isolated test/minimal databases may not have SSN branding tables yet.
+            # The template has a stable SSN fallback and login must remain available.
+            db.session.rollback()
+    return is_ssn_login, organization
 
 
 def _ctx(teacher, filters, page_title, active_endpoint):
@@ -533,6 +678,7 @@ def _ctx(teacher, filters, page_title, active_endpoint):
 
 @teacher_portal_bp.route("/login", methods=["GET", "POST"])
 def login():
+    ssn_login, ssn_organization = _teacher_login_brand(request.args.get("next"))
     if current_user.is_authenticated and is_teacher_account():
         return redirect(safe_teacher_next_url(request.args.get("next")))
     if request.method == "POST":
@@ -544,9 +690,15 @@ def login():
             record_failed_teacher_login(username, error)
             db.session.commit()
             flash(error, "danger")
-            return render_template("teacher/login.html", login_username=username)
+            return render_template(
+                "teacher/login.html",
+                login_username=username,
+                ssn_login=ssn_login,
+                ssn_organization=ssn_organization,
+            )
         else:
             login_user(user)
+            session[WORKSPACE_SESSION_KEY] = WORKSPACE_SSN if ssn_login else WORKSPACE_TAYSIIR
             session["teacher_audit_session_id"] = secrets.token_urlsafe(18)
             session.pop("admin_last_activity", None)
             session.pop("admin_session_timeout_minutes", None)
@@ -555,7 +707,12 @@ def login():
             db.session.commit()
             return redirect(safe_teacher_next_url(request.args.get("next")))
     login_username = session.pop("teacher_login_username", "")
-    return render_template("teacher/login.html", login_username=login_username)
+    return render_template(
+        "teacher/login.html",
+        login_username=login_username,
+        ssn_login=ssn_login,
+        ssn_organization=ssn_organization,
+    )
 
 
 @teacher_portal_bp.route("/logout", methods=["POST"])
@@ -569,6 +726,7 @@ def logout():
     db.session.commit()
     session.pop("teacher_last_activity", None)
     session.pop("teacher_audit_session_id", None)
+    session.pop(WORKSPACE_SESSION_KEY, None)
     logout_user()
     flash("You have been logged out.", "success")
     return redirect(url_for("teacher_portal.login"))
@@ -978,6 +1136,7 @@ def result_entry():
     teacher = get_current_teacher()
     record_teacher_visit(teacher, "Result Entry")
     db.session.commit()
+    ssn_teacher_assignments = _ssn_teacher_assignments_for(teacher)
     assignments, entry_filter_options, filters, visible_assignments, assignment, assignment_scopes = _result_entry_scope(teacher)
     deadline_labels = {
         item.id: item.deadline_at.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo("Africa/Mogadishu"))
@@ -1140,11 +1299,303 @@ def result_entry():
         approved_mark_count=approved_mark_count,
         pending_mark_count=pending_mark_count,
         remaining_submissions=remaining_submissions if assignment else 0,
+        ssn_teacher_assignments=ssn_teacher_assignments,
         now=datetime.utcnow(),
     ))
     response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
     response.headers["Pragma"] = "no-cache"
     return response
+
+
+@teacher_portal_bp.route("/ssn-result-entry")
+@teacher_login_required
+def ssn_result_entry():
+    """SSN teacher console; one candidate is selected by QR or manual SSN ID."""
+    session[WORKSPACE_SESSION_KEY] = WORKSPACE_SSN
+    teacher = get_current_teacher()
+    _, ssn_organization = _teacher_login_brand("/teacher/ssn-result-entry")
+    assignments = _ssn_teacher_assignments_for(teacher)
+    selected_id = request.args.get("assignment_id", type=int)
+    assignment = None
+    if selected_id:
+        assignment = next((item for item in assignments if item.id == selected_id), None)
+        if assignment is None:
+            abort(404)
+    elif assignments:
+        assignment = assignments[0]
+
+    candidate_id = request.args.get("candidate_id", type=int)
+    candidate_code = (request.args.get("candidate_code") or "").strip()
+    qr_token = (request.args.get("qr_token") or "").strip()
+    candidate = None
+    lookup_error = None
+    if assignment and candidate_id:
+        candidate = SsnExamCandidate.query.filter_by(
+            id=candidate_id,
+            exam_id=assignment.exam_id,
+        ).filter(SsnExamCandidate.status != "withdrawn").first()
+        if not candidate:
+            lookup_error = "Ardaygaas kuma jiro SSN exam-kan."
+    elif assignment and qr_token:
+        candidate = SsnExamCandidate.query.filter_by(
+            qr_token=qr_token,
+            exam_id=assignment.exam_id,
+        ).filter(SsnExamCandidate.status != "withdrawn").first()
+        if not candidate:
+            lookup_error = "QR-gaasi kuma xirna imtixaan-gale SSN-kan."
+    elif assignment and candidate_code:
+        candidate = SsnExamCandidate.query.filter(
+            SsnExamCandidate.exam_id == assignment.exam_id,
+            SsnExamCandidate.status != "withdrawn",
+            db.or_(
+                SsnExamCandidate.candidate_code.ilike(candidate_code),
+                SsnExamCandidate.full_name_snapshot.ilike(f"%{candidate_code}%"),
+            ),
+        ).order_by(SsnExamCandidate.id.asc()).first()
+        if not candidate:
+            lookup_error = "SSN ID-ga ama magacaas lagama helin exam-kan."
+
+    candidates = [candidate] if candidate else []
+    selected_subject_id = request.args.get("subject_id", type=int)
+    rows = _ssn_teacher_result_rows(assignment, candidates, selected_subject_id) if assignment else []
+    subjects = (
+        SsnExamSubject.query
+        .filter_by(exam_id=assignment.exam_id, is_active=True)
+        .order_by(SsnExamSubject.sort_order.asc(), SsnExamSubject.name.asc())
+        .all()
+        if assignment else []
+    )
+    editing_locked = bool(
+        assignment and assignment.exam.status not in {"draft", "registration", "marking"}
+    )
+    response = make_response(render_template(
+        "teacher/ssn_result_entry.html",
+        teacher=teacher,
+        page_title="SSN · Gelinta natiijooyinka",
+        active_endpoint="teacher_portal.ssn_result_entry",
+        ssn_organization=ssn_organization,
+        teacher_can=teacher_can,
+        teacher_theme=teacher_theme(),
+        teacher_settings=get_teacher_settings(),
+        assignments=assignments,
+        assignment=assignment,
+        rows=rows,
+        subjects=subjects,
+        selected_subject_id=selected_subject_id,
+        lookup_error=lookup_error,
+        editing_locked=editing_locked,
+        now=datetime.utcnow(),
+    ))
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+    response.headers["Pragma"] = "no-cache"
+    return response
+
+
+@teacher_portal_bp.route("/ssn-result-entry/scanner")
+@teacher_login_required
+def ssn_qr_scanner():
+    """Open the teacher-only SSN camera scanner, not the school submission portal."""
+    session[WORKSPACE_SESSION_KEY] = WORKSPACE_SSN
+    teacher = get_current_teacher()
+    _, ssn_organization = _teacher_login_brand("/teacher/ssn-result-entry/scanner")
+    assignments = _ssn_teacher_assignments_for(teacher)
+    selected_id = request.args.get("assignment_id", type=int)
+    assignment = None
+    if selected_id:
+        assignment = next((item for item in assignments if item.id == selected_id), None)
+        if assignment is None:
+            abort(404)
+    elif assignments:
+        assignment = assignments[0]
+    response = make_response(render_template(
+        "teacher/ssn_qr_scanner.html",
+        teacher=teacher,
+        page_title="SSN · QR Scanner",
+        active_endpoint="teacher_portal.ssn_qr_scanner",
+        ssn_organization=ssn_organization,
+        teacher_can=teacher_can,
+        teacher_theme=teacher_theme(),
+        teacher_settings=get_teacher_settings(),
+        assignments=assignments,
+        assignment=assignment,
+    ))
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+    response.headers["Pragma"] = "no-cache"
+    return response
+
+
+@teacher_portal_bp.post("/ssn-result-entry/save")
+@teacher_login_required
+def ssn_result_entry_save():
+    """Save one scanned/manual SSN mark without touching legacy TeacherResult* records."""
+    session[WORKSPACE_SESSION_KEY] = WORKSPACE_SSN
+    teacher = get_current_teacher()
+    assignment_id = request.form.get("assignment_id", type=int)
+    if not assignment_id:
+        flash("Xilsaarista SSN lama helin.", "warning")
+        return redirect(url_for("teacher_portal.ssn_result_entry"))
+    assignment = _ssn_teacher_assignment_or_404(teacher, assignment_id)
+    if assignment.exam.status not in {"draft", "registration", "marking"}:
+        flash("Imtixaankan SSN wuu xiran yahay; natiijo cusub lama kaydin karo.", "warning")
+        return redirect(url_for("teacher_portal.ssn_result_entry", assignment_id=assignment.id))
+
+    action = (request.form.get("action") or "draft").strip().lower()
+    if action not in {"draft", "submit"}:
+        abort(400)
+    candidate_id = request.form.get("candidate_id", type=int)
+    candidate = SsnExamCandidate.query.filter_by(
+        id=candidate_id,
+        exam_id=assignment.exam_id,
+    ).filter(SsnExamCandidate.status != "withdrawn").first() if candidate_id else None
+    if not candidate:
+        flash("Marka hore QR scan garee ama geli SSN ID-ga ardayga.", "warning")
+        return redirect(url_for("teacher_portal.ssn_result_entry", assignment_id=assignment.id))
+    subject_id = request.form.get("subject_id", type=int)
+    subject = SsnExamSubject.query.filter_by(
+        id=subject_id,
+        exam_id=assignment.exam_id,
+        is_active=True,
+    ).first() if subject_id else None
+    if not subject:
+        flash("Dooro maaddada SSN ee natiijada.", "warning")
+        return redirect(url_for("teacher_portal.ssn_result_entry", assignment_id=assignment.id, candidate_id=candidate.id))
+    candidates = [candidate]
+    candidate_by_id = {candidate.id: candidate for candidate in candidates}
+    existing_by_candidate = {
+        result.candidate_id: result
+        for result in SsnCandidateResult.query.filter_by(
+            exam_id=assignment.exam_id,
+            subject_id=subject.id,
+        ).filter(SsnCandidateResult.candidate_id.in_(list(candidate_by_id))).all()
+    } if candidate_by_id else {}
+    max_score = Decimal(str(subject.max_score or "100"))
+    errors = []
+    changed = 0
+    now = datetime.utcnow()
+
+    for candidate in candidates:
+        result = existing_by_candidate.get(candidate.id)
+        phase = _ssn_teacher_result_phase(result.status) if result else "draft"
+        raw_state = request.form.get(f"state_{candidate.id}")
+        raw_points = request.form.get(f"points_{candidate.id}")
+        # A published/locked result remains protected. A submitted result may
+        # be revised and sent again, up to the SSN five-submission limit.
+        if raw_state is None and result:
+            continue
+        if raw_state is None:
+            raw_state = "present"
+        raw_state = raw_state.strip().lower()
+        if raw_state not in {"present", "absent", "withheld"}:
+            errors.append(f"Xaalad aan la aqbalin: {candidate.full_name_snapshot}.")
+            continue
+        if phase in {"approved", "locked"}:
+            errors.append(f"{candidate.full_name_snapshot} waa la ansixiyey/la xiray; admin ha dib u furo ka hor sixid.")
+            continue
+        current_submission_count = _ssn_teacher_submission_count(result)
+        next_submission_count = current_submission_count + (1 if action == "submit" else 0)
+        if action == "submit" and next_submission_count > SSN_RESULT_MAX_SUBMISSIONS:
+            errors.append(
+                f"{candidate.full_name_snapshot} wuxuu gaaray {SSN_RESULT_MAX_SUBMISSIONS} gudbin; "
+                "natiijada ugu dambeysa ayaa hadda la isticmaalayaa."
+            )
+            continue
+
+        points = None
+        if raw_state == "present":
+            if not str(raw_points or "").strip():
+                if action == "submit":
+                    errors.append(f"Dhibcaha {candidate.full_name_snapshot} waa ka maqan yihiin.")
+                else:
+                    # A draft may be created before the marker has entered a score.
+                    points = None
+            else:
+                points, error = _parse_result_entry_score(raw_points)
+                if error:
+                    errors.append(f"Dhibcaha {candidate.full_name_snapshot} waa khaldan yihiin.")
+                    continue
+                if points > max_score:
+                    errors.append(f"Dhibcaha {candidate.full_name_snapshot} kama badnaan karaan {max_score}.")
+                    continue
+
+        if result is None:
+            result = SsnCandidateResult(
+                exam_id=assignment.exam_id,
+                candidate_id=candidate.id,
+                subject_id=subject.id,
+                max_score=max_score,
+                submission_count=1 if action == "submit" else 0,
+            )
+            db.session.add(result)
+        else:
+            # Keep the old value before replacing the current row. The admin
+            # sees the latest row only, while this immutable entry preserves
+            # every prior score/state for audit and comparison.
+            db.session.add(SsnResultChangeRequest(
+                result=result,
+                old_points=result.points,
+                new_points=points,
+                reason=(
+                    f"Teacher {'resubmission' if action == 'submit' else 'draft update'} "
+                    f"({next_submission_count if action == 'submit' else current_submission_count}/"
+                    f"{SSN_RESULT_MAX_SUBMISSIONS}); "
+                    f"xaalad {result.status} -> {_ssn_teacher_result_status(_ssn_teacher_result_kind(raw_state), 'submitted' if action == 'submit' else 'draft')}"
+                ),
+                status="teacher_revision",
+                requested_by_id=current_user.id,
+                decided_by_id=current_user.id,
+                decided_at=now,
+            ))
+            if action == "submit":
+                result.submission_count = next_submission_count
+        result.points = points
+        result.max_score = max_score
+        result.status = _ssn_teacher_result_status(raw_state, "submitted" if action == "submit" else "draft")
+        result.entered_by_id = current_user.id
+        result.submitted_at = now if action == "submit" else None
+        result.approved_by_id = None
+        result.approved_at = None
+        result.published_at = None
+        changed += 1
+
+    if errors:
+        db.session.rollback()
+        preview = "Gudbin lama samayn. " + " ".join(errors[:3])
+        if len(errors) > 3:
+            preview += f" Iyo {len(errors) - 3} kale."
+        flash(preview, "danger")
+        return redirect(url_for("teacher_portal.ssn_result_entry", assignment_id=assignment.id, candidate_id=candidate.id, subject_id=subject.id))
+
+    if changed:
+        _record_ssn_teacher_audit(
+            assignment.exam,
+            assignment,
+            "teacher_submitted_for_review" if action == "submit" else "teacher_saved_draft",
+            {
+                "assignment_id": assignment.id,
+                "subject_id": subject.id,
+                "candidate_count": changed,
+                "phase": "submitted" if action == "submit" else "draft",
+                "submission_count": next_submission_count if action == "submit" else current_submission_count,
+                "submission_limit": SSN_RESULT_MAX_SUBMISSIONS,
+            },
+        )
+        db.session.commit()
+        if action == "submit":
+            flash(
+                f"Guul: {candidate.full_name_snapshot} · {subject.name} waxaa loo gudbiyey Review. "
+                f"Gudbin {next_submission_count}/{SSN_RESULT_MAX_SUBMISSIONS}; admin-ku wuxuu arkayaa nooca ugu dambeeya, "
+                "noocyadii horena history-ga ayaa lagu hayaa.",
+                "success",
+            )
+        else:
+            flash(
+                f"Qabyo waa la kaydiyey: {candidate.full_name_snapshot} · {subject.name}. "
+                f"Gudbin la isticmaalay {current_submission_count}/{SSN_RESULT_MAX_SUBMISSIONS}.",
+                "success",
+            )
+    else:
+        flash("Wax cusub oo la kaydiyo lama helin; hubi dhibcaha iyo maaddada.", "info")
+    return redirect(url_for("teacher_portal.ssn_result_entry", assignment_id=assignment.id, candidate_id=candidate.id, subject_id=subject.id))
 
 
 @teacher_portal_bp.route("/result-entry/missing-mark-report", methods=["POST"])

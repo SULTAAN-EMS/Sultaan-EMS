@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="so">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SSN School Member · Soo gal</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/all.min.css') }}">
+  <style>
+    :root{--navy:#08244f;--blue:#1d5fd1;--teal:#0f766e;--ink:#102a43;--muted:#627d98;--line:#d8e5ef;--paper:#fff}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;background:#edf4fb;color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+    .page{min-height:100vh;display:grid;place-items:center;padding:28px 18px;position:relative;overflow:hidden}
+    .page:before,.page:after{content:"";position:absolute;pointer-events:none;border:1px solid #b9d8ed;border-radius:50%}
+    .page:before{width:460px;height:460px;right:-190px;top:-210px;box-shadow:0 0 0 24px #e4eff8,0 0 0 25px #cfe3f0}
+    .page:after{width:340px;height:340px;left:-190px;bottom:-170px;box-shadow:0 0 0 18px #e3eef8,0 0 0 19px #cfe3f0}
+    .login-shell{position:relative;z-index:1;width:min(940px,100%);display:grid;grid-template-columns:minmax(300px,.92fr) minmax(360px,1.08fr);background:var(--paper);border:1px solid #d4e2ed;border-radius:26px;overflow:hidden;box-shadow:0 28px 70px rgba(8,36,79,.16)}
+    .brand-panel{position:relative;display:flex;flex-direction:column;justify-content:space-between;min-height:570px;padding:34px;background:linear-gradient(150deg,#071f49 0%,#0b4771 58%,#0f766e 100%);color:#fff;overflow:hidden}
+    .brand-panel:after{content:"";position:absolute;inset:auto -90px -110px auto;width:330px;height:330px;border:1px solid #ffffff2b;border-radius:50%;box-shadow:0 0 0 28px #ffffff0d,0 0 0 58px #ffffff08}
+    .brand-content,.brand-footer{position:relative;z-index:1}
+    .brand-identity{text-align:center}.brand-mark{width:104px;height:104px;margin:0 auto;display:grid;place-items:center;border-radius:26px;background:#ffffff;color:var(--teal);padding:10px;box-shadow:0 12px 28px #00163255}.brand-name{display:block;margin-top:14px;color:#fff;font-size:.92rem;font-weight:950;letter-spacing:.1em}
+    .brand-mark img{width:100%;height:100%;object-fit:contain;border-radius:15px}.brand-mark-icon{font-size:2rem;color:var(--teal)}
+    .eyebrow{display:inline-flex;align-items:center;gap:8px;margin-top:28px;color:#a7f3d0;font-size:.72rem;font-weight:900;letter-spacing:.12em;text-transform:uppercase}
+    .brand-panel h1{max-width:370px;margin:10px 0 12px;font-size:clamp(2rem,4vw,3rem);line-height:1.02;letter-spacing:-.03em}
+    .brand-copy{max-width:350px;margin:0;color:#dbeafe;font-size:.96rem;line-height:1.65}
+    .scope-list{display:grid;gap:10px;margin:30px 0 0;padding:0;list-style:none}
+    .scope-list li{display:flex;align-items:center;gap:10px;color:#e6f7ff;font-size:.83rem;font-weight:750}
+    .scope-list i{width:25px;height:25px;display:grid;place-items:center;border-radius:8px;background:#ffffff1c;color:#a7f3d0;font-size:.7rem}
+    .brand-footer{display:flex;align-items:center;gap:9px;margin-top:34px;padding-top:16px;border-top:1px solid #ffffff29;color:#bfdbfe;font-size:.72rem;font-weight:750}
+    .brand-footer i{color:#a7f3d0}
+    .form-panel{padding:38px 42px;background:#fff}
+    .form-kicker{display:inline-flex;align-items:center;gap:8px;color:var(--teal);font-size:.73rem;font-weight:900;letter-spacing:.08em;text-transform:uppercase}
+    .form-panel h2{margin:12px 0 7px;color:var(--navy);font-size:1.8rem;letter-spacing:-.02em}
+    .form-intro{margin:0;color:var(--muted);font-size:.88rem;line-height:1.55}
+    .flash{display:flex;align-items:flex-start;gap:9px;margin-top:20px;padding:12px 13px;border:1px solid #fecdd3;border-radius:12px;background:#fff1f2;color:#9f1239;font-size:.82rem;font-weight:750;line-height:1.45}
+    .login-form{display:grid;gap:16px;margin-top:28px}
+    .field{display:grid;gap:7px;color:#243b53;font-size:.78rem;font-weight:900}
+    .field-control{position:relative}
+    .field-control>i{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:#7b9ab6;font-size:.9rem;pointer-events:none}
+    .field input{width:100%;min-height:50px;padding:13px 44px 13px 42px;border:1px solid #c9d8e6;border-radius:13px;background:#fbfdff;color:var(--ink);font:inherit;transition:border-color .18s ease,box-shadow .18s ease}
+    .field input:focus{outline:0;border-color:#0f9b8c;box-shadow:0 0 0 4px #d8f3ed}
+    .password-toggle{position:absolute;right:7px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:0;border-radius:10px;background:transparent;color:#6b879e;cursor:pointer}
+    .password-toggle:hover{background:#eaf5f5;color:var(--teal)}
+    .submit{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:52px;margin-top:4px;border:0;border-radius:13px;background:linear-gradient(110deg,#0f766e,#1688a0);color:#fff;font:inherit;font-weight:900;cursor:pointer;box-shadow:0 12px 22px #0f766e2b;transition:transform .18s ease,box-shadow .18s ease}
+    .submit:hover{transform:translateY(-1px);box-shadow:0 16px 28px #0f766e36}
+    .security-note{display:flex;gap:9px;margin-top:22px;padding:12px 13px;border:1px solid #d9e9f3;border-radius:12px;background:#f6fbff;color:#52718c;font-size:.75rem;line-height:1.5}
+    .security-note i{margin-top:2px;color:#0f766e}
+    .back-link{display:inline-flex;align-items:center;gap:7px;margin-top:24px;color:#286090;font-size:.78rem;font-weight:850;text-decoration:none}
+    .back-link:hover{color:var(--teal)}
+    @media(max-width:760px){.page{padding:14px}.login-shell{grid-template-columns:1fr;border-radius:20px}.brand-panel{min-height:auto;padding:25px}.brand-panel h1{font-size:2rem}.scope-list{margin-top:22px}.brand-footer{margin-top:24px}.form-panel{padding:28px 23px}.page:before{width:300px;height:300px;right:-190px;top:-170px}.page:after{display:none}}
+    @media(prefers-reduced-motion:reduce){.submit{transition:none}.submit:hover{transform:none}}
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="login-shell" aria-label="SSN school member login">
+      <aside class="brand-panel">
+        <div class="brand-content">
+          <div class="brand-identity">
+            <div class="brand-mark">
+              {% if organization and organization.logo_path %}<img src="{{ asset_url(organization.logo_path) }}" alt="Logo-ga {{ organization.name }}">{% else %}<span class="brand-mark-icon"><i class="fa-solid fa-shield-halved"></i></span>{% endif %}
+            </div>
+            <strong class="brand-name">SOMALI SCHOOLS NETWORK</strong>
+          </div>
+          <h1>WAAXDA XUBNAHA SSN</h1>
+          <ul class="scope-list">
+            <li><i class="fa-solid fa-user-plus"></i> Ku dar imtixaan-galayaal</li>
+            <li><i class="fa-solid fa-file-arrow-up"></i> Soo geli CSV ama XLSX</li>
+            <li><i class="fa-solid fa-id-card"></i> Diyaari xogta admission cards</li>
+          </ul>
+        </div>
+      </aside>
+      <section class="form-panel">
+        <div class="form-kicker"><i class="fa-solid fa-building-columns"></i> School member</div>
+        <p class="form-intro">Geli username-ka iyo password-ka gaarka ah ee dugsigaaga.</p>
+        {% with messages=get_flashed_messages() %}
+          {% for message in messages %}<div class="flash"><i class="fa-solid fa-circle-exclamation"></i><span>{{ message }}</span></div>{% endfor %}
+        {% endwith %}
+        <form class="login-form" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label class="field">Username-ka
+            <span class="field-control"><i class="fa-solid fa-user"></i><input name="username" autocomplete="username" placeholder="Geli username-ka" required></span>
+          </label>
+          <label class="field">Password-ka
+            <span class="field-control"><i class="fa-solid fa-key"></i><input id="ssnPassword" name="password" type="password" autocomplete="current-password" placeholder="Geli password-ka" required><button class="password-toggle" type="button" data-toggle-password aria-label="Muuji password-ka" title="Muuji ama qari password-ka"><i class="fa-solid fa-eye"></i></button></span>
+          </label>
+          <button class="submit" type="submit"><i class="fa-solid fa-arrow-right-to-bracket"></i> Gudub</button>
+        </form>
+        <a class="back-link" href="{{ url_for('ssn_submission.submission_login') }}"><i class="fa-solid fa-rotate-left"></i> Dib u cusboonaysii</a>
+      </section>
+    </section>
+  </main>
+  <script>
+    document.querySelectorAll('[data-toggle-password]').forEach(function(button){
+      button.addEventListener('click',function(){
+        var input=document.getElementById('ssnPassword');
+        var icon=button.querySelector('i');
+        var visible=input.type==='text';
+        input.type=visible?'password':'text';
+        icon.className=visible?'fa-solid fa-eye':'fa-solid fa-eye-slash';
+        button.setAttribute('aria-label',visible?'Muuji password-ka':'Qari password-ka');
+      });
+    });
+  </script>
+</body>
+</html>

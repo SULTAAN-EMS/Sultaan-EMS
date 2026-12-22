@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block body_class %}admin-body sidebar-collapsed {{ 'theme-dark' if ui_settings.dashboard_theme == 'dark' else 'theme-light' }}{% endblock %}
 {% block extra_head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-loading-system.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-loading-system.css', v='admin-stable-loading-20261218-2') }}">
 <style id="admin-sidebar-prepaint">
   /* Match the first server paint to the compact state applied by the shared
      sidebar script. This prevents a full-width rail flash before JS starts. */
@@ -26,6 +26,8 @@
   --admin-sidebar-width: var(--admin-sidebar-expanded);
   grid-template-columns: var(--admin-sidebar-width) minmax(0, 1fr) !important;
   transition: grid-template-columns 280ms cubic-bezier(.4,0,.2,1);
+  overflow-x: clip;
+  overflow-anchor: none;
 }
 @media (min-width: 821px) {
   .admin-body.sidebar-collapsed { --admin-sidebar-width: var(--admin-sidebar-collapsed); }
@@ -39,6 +41,7 @@
   transition: box-shadow 280ms cubic-bezier(.4,0,.2,1);
 }
 .sidebar.collapsed { box-shadow: 8px 0 26px rgba(0, 23, 70, .12); }
+.admin-main { overflow-anchor: none; }
 
 /* Toggle button */
 .sidebar-toggle-btn {
@@ -261,6 +264,58 @@
   .sidebar .nav-group { margin:4px 0; padding-top:5px; }
   .sidebar .nav-group-header { padding:2px 12px 4px; }
 }
+
+.workspace-switcher {
+  margin-top: 10px;
+  padding: 9px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 14px;
+  background: rgba(255,255,255,.08);
+}
+.workspace-switcher-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 3px 7px;
+  color: rgba(219,234,254,.82);
+  font-size: .68rem;
+  font-weight: 800;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.workspace-switcher-actions { display: grid; gap: 5px; }
+.workspace-switcher form { margin: 0; }
+.workspace-switcher button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  padding: 7px 8px;
+  color: #dbeafe;
+  background: transparent;
+  font: inherit;
+  font-size: .76rem;
+  font-weight: 750;
+  text-align: left;
+  cursor: pointer;
+  transition: background .18s ease, border-color .18s ease, color .18s ease;
+}
+.workspace-switcher button:hover { background: rgba(255,255,255,.12); color: #fff; }
+.workspace-switcher button.is-active {
+  background: rgba(20,184,166,.2);
+  border-color: rgba(94,234,212,.55);
+  color: #ecfeff;
+}
+.workspace-switcher button i { width: 18px; text-align: center; flex: 0 0 18px; }
+@media (min-width: 821px) {
+  .sidebar.collapsed .workspace-switcher { padding: 5px 4px; }
+  .sidebar.collapsed .workspace-switcher-title { justify-content: center; margin: 0 0 4px; }
+  .sidebar.collapsed .workspace-switcher-title span,
+  .sidebar.collapsed .workspace-switcher button span { display: none; }
+  .sidebar.collapsed .workspace-switcher button { justify-content: center; padding: 8px 0; }
+}
 @media (max-width: 820px) {
   .admin-body { grid-template-columns: 1fr !important; }
 }
@@ -358,8 +413,30 @@
         </div>
       </div>
     </div>
+    {% if current_user.role in ['admin', 'super_admin'] %}
+    <section class="workspace-switcher" aria-label="Workspace-ka maamulka">
+      <div class="workspace-switcher-title"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><span>Workspace</span></div>
+      <div class="workspace-switcher-actions">
+        {% for workspace in available_workspaces %}
+        <form method="post" action="{{ url_for('admin.switch_workspace') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="workspace" value="{{ workspace.code }}">
+          <button type="submit" class="{% if active_workspace == workspace.code %}is-active{% endif %}" aria-pressed="{{ 'true' if active_workspace == workspace.code else 'false' }}" title="{{ workspace.label }}">
+            <i class="fa-solid {{ workspace.icon }}" aria-hidden="true"></i><span>{{ workspace.short_label }}</span>
+          </button>
+        </form>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
   </div>
   <nav class="side-nav">
+    {% if active_workspace == 'ssn' %}
+    <div class="nav-group">
+      <div class="nav-group-header">SSN Workspace</div>
+      {% if current_user.role in ['admin', 'super_admin'] %}<a href="{{ url_for('ssn_exam.index') }}" class="is-active"><i class="fa-solid fa-globe" style="flex-shrink:0;width:20px;text-align:center;"></i><span class="nav-label">SSN Joint Examination</span></a>{% endif %}
+    </div>
+    {% else %}
     {% if can('dashboard') %}<a href="{{ url_for('admin.dashboard') }}"><i class="fa-solid fa-chart-pie" style="flex-shrink:0;width:20px;text-align:center;"></i><span class="nav-label">Bogga Guud</span></a>{% endif %}
     
     <!-- Academic Records Group -->
@@ -369,6 +446,7 @@
       {% if can('results') %}<a href="{{ url_for('admin.promotion_rules_dashboard') }}"><i class="fa-solid fa-scale-balanced" style="flex-shrink:0;width:20px;text-align:center;"></i><span class="nav-label">Xeerarka Gudbidda</span></a>{% endif %}
       {% if can('behavior.view') %}<a href="{{ url_for('behavior.dashboard') }}" class="{% if request.endpoint and request.endpoint.startswith('behavior.') %}is-active{% endif %}"><i class="fa-solid fa-person-chalkboard" style="flex-shrink:0;width:20px;text-align:center;"></i><span class="nav-label">Anshaxa iyo Xaadirka</span></a>{% endif %}
       {% if can('students') %}<a href="{{ url_for('admin_student_audit.dashboard') }}" class="{% if request.endpoint and request.endpoint.startswith('admin_student_audit.') %}is-active{% endif %}"><i class="fa-solid fa-user-shield" style="flex-shrink:0;width:20px;text-align:center;"></i><span class="nav-label">Hanti-dhowrka Portalka Ardayda</span></a>{% endif %}
+      {% if active_workspace == 'ssn' and current_user.role in ['admin', 'super_admin'] %}<a href="{{ url_for('ssn_exam.index') }}" class="{% if request.endpoint and request.endpoint.startswith('ssn_exam.') %}is-active{% endif %}"><i class="fa-solid fa-globe" style="flex-shrink:0;width:20px;text-align:center;"></i><span class="nav-label">SSN Joint Examination</span></a>{% endif %}
     </div>
 
     <div class="nav-group">
@@ -381,6 +459,7 @@
       {% if can('settings') %}<a href="{{ url_for('admin.feedback_complaints') }}"><i class="fa-solid fa-comments" style="flex-shrink:0;width:20px;text-align:center;"></i><span class="nav-label">Falcelin &amp; Cabasho</span></a>{% endif %}
       <a href="{{ url_for('admin.incident_settings') }}"><i class="fa-solid fa-sliders" style="flex-shrink:0;width:20px;text-align:center;"></i><span class="nav-label">Dejinta Dhacdooyinka</span></a>
       {% if can('id_cards') %}<a href="{{ url_for('admin_id_cards.dashboard') }}"><i class="fa-solid fa-id-card-clip" style="flex-shrink:0;width:20px;text-align:center;"></i><span class="nav-label">Kaadhadhka Aqoonsiga</span></a>{% endif %}
+      {% if can('id_cards') %}<a href="{{ url_for('admin_staff_id_cards.dashboard') }}" class="{% if request.endpoint and request.endpoint.startswith('admin_staff_id_cards.') %}is-active{% endif %}"><i class="fa-solid fa-id-badge" style="flex-shrink:0;width:20px;text-align:center;"></i><span class="nav-label">Kaadhadhka Hawl-wadeennada</span></a>{% endif %}
       {% if can('teachers') %}<a href="{{ url_for('admin_teachers.dashboard') }}"><i class="fa-solid fa-chalkboard-user" style="flex-shrink:0;width:20px;text-align:center;"></i><span class="nav-label">Waaxda Macallimiinta</span></a>{% endif %}
       {% if can('teachers') %}<a href="{{ url_for('admin_teachers.teacher_audit') }}" class="{% if request.endpoint == 'admin_teachers.teacher_audit' %}is-active{% endif %}"><i class="fa-solid fa-clipboard-check" style="flex-shrink:0;width:20px;text-align:center;"></i><span class="nav-label">Hanti-dhawrka Buuxa</span></a>{% endif %}
       {% if current_user.role in ['admin', 'super_admin'] or can('teachers') %}<a href="{{ url_for('central_notifications.central_notification_admin') }}" class="{% if request.endpoint == 'central_notifications.central_notification_admin' %}is-active{% endif %}"><i class="fa-solid fa-bell" style="flex-shrink:0;width:20px;text-align:center;"></i><span class="nav-label">Ogeysiisyada Dhexe</span></a>{% endif %}
@@ -390,6 +469,7 @@
       <a href="{{ url_for('auth.change_password') }}"><i class="fa-solid fa-shield-halved" style="flex-shrink:0;width:20px;text-align:center;"></i><span class="nav-label">Amniga Nidaamka</span></a>
       {% if can('settings') or can('system_settings') %}<a href="{{ url_for('admin.settings') }}"><i class="fa-solid fa-sliders" style="flex-shrink:0;width:20px;text-align:center;"></i><span class="nav-label">Dejinta</span></a>{% endif %}
     </div>
+    {% endif %}
   </nav>
   <form method="post" action="{{ url_for('auth.logout') }}" class="sidebar-logout">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -457,10 +537,9 @@ document.addEventListener("DOMContentLoaded", function() {
     if (!sidebar || !toggle) return;
 
     const desktopQuery = window.matchMedia('(min-width: 821px)');
-    // Every page visit begins compact.  Expanding is intentionally temporary:
-    // refreshing or following a navigation link returns to the icon rail.
+    // Every page visit begins compact. Expanding stays in place until the
+    // administrator explicitly toggles it again.
     let collapsed = true;
-    let collapseTimer;
 
     const tooltip = document.createElement('div');
     tooltip.id = 'admin-sidebar-tooltip';
@@ -474,19 +553,6 @@ document.addEventListener("DOMContentLoaded", function() {
       toggle.setAttribute('aria-expanded', String(!compact));
       toggle.setAttribute('aria-label', compact ? 'Expand navigation' : 'Collapse navigation');
       tooltip.classList.remove('is-visible');
-    }
-
-    function clearAutoCollapse() {
-      window.clearTimeout(collapseTimer);
-    }
-
-    function scheduleAutoCollapse(delay = 9000) {
-      clearAutoCollapse();
-      if (collapsed || !desktopQuery.matches) return;
-      collapseTimer = window.setTimeout(() => {
-        collapsed = true;
-        applySidebarState();
-      }, delay);
     }
 
     function hideTooltip() {
@@ -529,16 +595,6 @@ document.addEventListener("DOMContentLoaded", function() {
       if (!desktopQuery.matches) return;
       collapsed = !collapsed;
       applySidebarState();
-      if (!collapsed) scheduleAutoCollapse();
-    });
-    sidebar.addEventListener('mouseenter', clearAutoCollapse);
-    sidebar.addEventListener('mouseleave', () => scheduleAutoCollapse(1600));
-    document.querySelectorAll('.side-nav a[href]').forEach((link) => {
-      link.addEventListener('click', () => {
-        // Immediately return to compact mode while the next page loads.
-        collapsed = true;
-        applySidebarState();
-      });
     });
     window.addEventListener('resize', applySidebarState);
     applySidebarState();
@@ -730,5 +786,5 @@ document.addEventListener("DOMContentLoaded", function() {
   });
 });
 </script>
-<script src="{{ url_for('static', filename='js/admin-loading-system.js', v='books-no-flash-20261011') }}"></script>
+<script src="{{ url_for('static', filename='js/admin-loading-system.js', v='admin-stable-loading-20261218-2') }}"></script>
 {% endblock %}

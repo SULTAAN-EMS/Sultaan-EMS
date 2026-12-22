@@ -2,6 +2,9 @@ import cloudinary
 import cloudinary.uploader
 from flask import current_app
 from urllib.parse import unquote, urlsplit, urlunsplit
+from pathlib import Path
+from uuid import uuid4
+from werkzeug.utils import secure_filename
 
 
 def cloudinary_thumbnail_url(image_url, width=320, height=320):
@@ -31,9 +34,32 @@ def cloudinary_thumbnail_url(image_url, width=320, height=320):
 def upload_image(file, folder):
     """Upload file to Cloudinary with error handling"""
     try:
-        # Check if Cloudinary is configured
-        if not current_app.config.get("CLOUDINARY_CLOUD_NAME"):
-            raise ValueError("Cloudinary is not configured")
+        # Check that Cloudinary has a complete configuration, not just a
+        # cloud name left over from an incomplete local environment file.
+        cloudinary_configured = all(
+            current_app.config.get(key)
+            for key in ("CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET")
+        )
+        if not cloudinary_configured:
+            # Local development must remain usable without a third-party
+            # storage account. Production still requires Cloudinary so that
+            # uploaded assets are not lost on an ephemeral filesystem.
+            if not current_app.config.get("AUTO_INIT_DB", True):
+                raise ValueError("Cloudinary is not configured")
+            original_name = secure_filename(getattr(file, "filename", "") or "upload")
+            suffix = Path(original_name).suffix.lower()
+            if suffix not in {".jpg", ".jpeg", ".png", ".webp"}:
+                raise ValueError("Unsupported image type")
+            clean_folder = "/".join(
+                part for part in str(folder or "uploads").replace("\\", "/").split("/")
+                if part and part not in {".", ".."}
+            )
+            upload_root = Path(current_app.static_folder) / "uploads" / clean_folder
+            upload_root.mkdir(parents=True, exist_ok=True)
+            destination = upload_root / f"{uuid4().hex}{suffix}"
+            file.stream.seek(0)
+            file.save(destination)
+            return f"/uploads/{clean_folder}/{destination.name}"
         
         cloudinary.config(
             cloud_name=current_app.config["CLOUDINARY_CLOUD_NAME"],

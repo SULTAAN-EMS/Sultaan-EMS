@@ -8,7 +8,10 @@ each version has its own hall configuration, classes/students mix, and
 seat assignments.
 """
 
+from collections import defaultdict
 from datetime import datetime, timezone
+import base64
+import io
 import json
 import re
 from zoneinfo import ZoneInfo
@@ -48,6 +51,14 @@ from .academic_hierarchy import year_classes, year_levels
 from .permissions import enforce_endpoint_permission
 from .verification import id_card_qr_payload
 from .seat_mixer_layout import seat_row_placement
+from .ssn_exam_models import (
+    SsnCandidateCoreMap,
+    SsnCoreIntegration,
+    SsnExamCandidate,
+    SsnJointExam,
+    SsnSchool,
+)
+from .workspace_context import WORKSPACE_SSN, current_workspace
 
 seat_mixer_bp = Blueprint("seat_mixer", __name__)
 
@@ -56,6 +67,134 @@ CLASS_PALETTE = [
     "#60A5FA", "#F472B6", "#34D399", "#FBBF24", "#A78BFA", "#22D3EE",
     "#FB923C", "#818CF8", "#F87171", "#4ADE80", "#FB7185", "#38BDF8",
 ]
+
+
+def resolve_ssn_scope(ssn_exam_id, core_exam_id, academic_year_id):
+    """Return the mapped Student ids for an SSN exam, or a precise error."""
+    if not ssn_exam_id:
+        return None, None
+    if current_workspace() != WORKSPACE_SSN:
+        return None, "SSN scope-ku wuxuu shaqeeyaa oo keliya marka SSN workspace la doorto."
+    ssn_exam = db.session.get(SsnJointExam, ssn_exam_id)
+    integration = SsnCoreIntegration.query.filter_by(ssn_exam_id=ssn_exam_id).first() if ssn_exam else None
+    if not ssn_exam or not integration:
+        return None, "SSN exam-kan wali lama xirin core Exam rasmi ah."
+    if integration.core_exam_id != core_exam_id:
+        return None, "SSN scope-ku kuma waafaqsana Exam-ka la doortay."
+    core_exam = db.session.get(Exam, core_exam_id)
+    if not core_exam or core_exam.academic_year_id != academic_year_id:
+        return None, "SSN core Exam-ku kuma jiro sannadka la doortay."
+    mapped_rows = (
+        db.session.query(
+            SsnCandidateCoreMap.candidate_id,
+            SsnCandidateCoreMap.core_student_id,
+            SsnExamCandidate.school_id,
+            SsnSchool.code,
+            SsnSchool.name,
+            SsnSchool.logo_path,
+        )
+        .join(SsnExamCandidate, SsnExamCandidate.id == SsnCandidateCoreMap.candidate_id)
+        .join(SsnSchool, SsnSchool.id == SsnExamCandidate.school_id)
+        .filter(
+            SsnCandidateCoreMap.ssn_exam_id == ssn_exam_id,
+            SsnExamCandidate.status != "withdrawn",
+        )
+        .all()
+    )
+    student_ids = {row.core_student_id for row in mapped_rows}
+    active_candidate_ids = {
+        row[0]
+        for row in db.session.query(SsnExamCandidate.id)
+        .filter(
+            SsnExamCandidate.exam_id == ssn_exam_id,
+            SsnExamCandidate.status != "withdrawn",
+        )
+        .all()
+    }
+    mapped_candidate_ids = {row.candidate_id for row in mapped_rows}
+    school_student_ids = defaultdict(set)
+    school_meta = {}
+    for row in mapped_rows:
+        school_student_ids[str(row.school_id)].add(row.core_student_id)
+        school_meta[row.school_id] = {
+            "id": row.school_id,
+            "code": row.code,
+            "name": row.name,
+            "logo_path": stored_photo_url(row.logo_path),
+        }
+    return {
+        "id": ssn_exam.id,
+        "code": ssn_exam.exam_code,
+        "title": ssn_exam.title,
+        "candidate_count": len(student_ids),
+        "candidate_total_count": len(active_candidate_ids),
+        "unmapped_count": len(active_candidate_ids - mapped_candidate_ids),
+        "student_ids": student_ids,
+        # Keep the school boundary explicit. A core class such as Form 4 can
+        # exist in more than one SSN school, so class id alone is not a safe
+        # grouping key for a joint examination.
+        "school_student_ids": {
+            school_id: sorted(student_ids)
+            for school_id, student_ids in school_student_ids.items()
+        },
+        "schools": sorted(school_meta.values(), key=lambda item: (item["name"].lower(), item["id"])),
+    }, None
+
+
+def ssn_candidate_meta_for_students(ssn_exam_id, student_ids):
+    """Return the SSN snapshot identity for mapped core students.
+
+    The existing Seat Mixer uses the central Student row for compatibility
+    with halls, attendance and saved layouts.  This projection adds the SSN
+    snapshot values alongside it so the joint-exam identity is never replaced
+    by a Taysiir-only label.
+    """
+    if not ssn_exam_id or not student_ids:
+        return {}
+    rows = (
+        db.session.query(
+            SsnCandidateCoreMap.core_student_id,
+            SsnExamCandidate.candidate_code,
+            SsnExamCandidate.school_student_id,
+            SsnExamCandidate.full_name_snapshot,
+            SsnExamCandidate.mother_name_snapshot,
+            SsnExamCandidate.phone_snapshot,
+            SsnExamCandidate.gender_snapshot,
+            SsnExamCandidate.level_label,
+            SsnExamCandidate.class_label,
+            SsnExamCandidate.photo_path_snapshot,
+            SsnSchool.id.label("school_id"),
+            SsnSchool.code.label("school_code"),
+            SsnSchool.name.label("school_name"),
+            SsnSchool.logo_path.label("school_logo_path"),
+        )
+        .join(SsnExamCandidate, SsnExamCandidate.id == SsnCandidateCoreMap.candidate_id)
+        .join(SsnSchool, SsnSchool.id == SsnExamCandidate.school_id)
+        .filter(
+            SsnCandidateCoreMap.ssn_exam_id == ssn_exam_id,
+            SsnCandidateCoreMap.core_student_id.in_(set(student_ids)),
+            SsnExamCandidate.status != "withdrawn",
+        )
+        .all()
+    )
+    return {
+        row.core_student_id: {
+            "ssn_id": row.candidate_code,
+            "ssn_school_student_id": row.school_student_id,
+            "ssn_school_id": row.school_id,
+            "ssn_school_code": row.school_code,
+            "ssn_school_name": row.school_name,
+            "ssn_school_logo": stored_photo_url(row.school_logo_path),
+            "ssn_full_name": row.full_name_snapshot,
+            "ssn_mother_name": row.mother_name_snapshot,
+            "ssn_phone": row.phone_snapshot,
+            "ssn_gender": row.gender_snapshot,
+            "ssn_level": row.level_label,
+            "ssn_class": row.class_label,
+            "ssn_photo_path": stored_photo_url(row.photo_path_snapshot),
+        }
+        for row in rows
+    }
 
 
 def get_class_color(class_id):
@@ -67,6 +206,7 @@ SEAT_MIXER_CLASS_COLORS_PREFIX = "seat_mixer_class_colors_v1:"
 SEAT_MIXER_CURRENT_SNAPSHOT_PREFIX = "seat_mixer_current_snapshot_v1:"
 SEAT_MIXER_HISTORY_LIMIT = 10
 HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
+SELECTION_KEY_RE = re.compile(r"^\d+(?::\d+)?$")
 
 
 def seat_mixer_class_color_key(version_id):
@@ -110,7 +250,7 @@ def version_class_colors(version_id):
     return {
         str(class_id): color.upper()
         for class_id, color in raw_colors.items()
-        if str(class_id).isdigit() and isinstance(color, str) and HEX_COLOR_RE.fullmatch(color)
+        if SELECTION_KEY_RE.fullmatch(str(class_id)) and isinstance(color, str) and HEX_COLOR_RE.fullmatch(color)
     }
 
 
@@ -265,6 +405,72 @@ def seat_mixer_levels_for_year(academic_year_id):
     return result
 
 
+def seat_mixer_levels_for_ssn_scope(academic_year_id, ssn_scope):
+    """Return SSN schools and their mapped classes for Seat Mixer.
+
+    The normal Seat Mixer selector is intentionally level-wide. An SSN exam is
+    different: the four participating schools are the primary mixing boundary,
+    while a school's core class remains a secondary roster selector. The
+    ``key`` field prevents identical class names/ids from different schools
+    colliding in the browser.
+    """
+    if not ssn_scope or not ssn_scope.get("student_ids"):
+        return []
+
+    class_catalog = {}
+    for year_level in year_levels(academic_year_id):
+        for year_class in year_classes(year_level.id):
+            legacy_class = year_class.legacy_class
+            if legacy_class and legacy_class.is_active and year_class.legacy_class_id:
+                class_catalog[year_class.legacy_class_id] = {
+                    "id": year_class.legacy_class_id,
+                    "name": year_class.name,
+                    "sort_order": year_class.sort_order,
+                }
+
+    result = []
+    for school in ssn_scope.get("schools", []):
+        school_id = str(school["id"])
+        school_student_ids = set(ssn_scope.get("school_student_ids", {}).get(school_id, []))
+        if not school_student_ids:
+            continue
+        class_rows = (
+            student_enrollment_legacy_scope_query(academic_year_id)
+            .filter(
+                Student.id.in_(school_student_ids),
+                Student.is_active.is_(True),
+            )
+            .with_entities(Student.id, Student.academic_class_id)
+            .all()
+        )
+        classes_by_id = defaultdict(list)
+        for student_id, class_id in class_rows:
+            if class_id in class_catalog:
+                classes_by_id[class_id].append(student_id)
+
+        scoped_classes = []
+        for class_id, student_ids in classes_by_id.items():
+            class_info = class_catalog[class_id]
+            scoped_classes.append({
+                **class_info,
+                "key": f"{school_id}:{class_id}",
+                "school_id": school["id"],
+                "school_name": school["name"],
+                "student_ids": sorted(set(student_ids)),
+            })
+        if scoped_classes:
+            scoped_classes.sort(key=lambda item: (item["sort_order"], item["name"].lower(), item["id"]))
+            result.append({
+                "id": school["id"],
+                "name": school["name"],
+                "code": school.get("code") or "",
+                "kind": "school",
+                "sort_order": len(result),
+                "classes": scoped_classes,
+            })
+    return result
+
+
 def students_for_current_classes(current_year, class_ids):
     """Resolve Seat Mixer candidates through the selected year's enrollments."""
     student_ids = set()
@@ -302,12 +508,32 @@ def stored_photo_url(path):
     """Return a browser-safe student photo URL without duplicating media storage."""
     if not path:
         return None
-    value = str(path)
+    value = str(path).strip()
     if value.startswith(("http://", "https://", "data:", "/static/")):
         return value
+    # SSN snapshots may be stored as either ``uploads/...`` or
+    # ``/uploads/...``. Normalize the leading slash before handing the path to
+    # Flask so it never becomes /static/uploads//uploads/....
+    value = value.lstrip("/")
+    if value.startswith("static/"):
+        value = value[len("static/"):]
     if value.startswith("uploads/"):
         return url_for("static", filename=value)
     return url_for("static", filename=f"uploads/{value}")
+
+
+def _ssn_sticker_qr_data(scan_url):
+    """Return a self-contained QR image for the SSN sticker print view."""
+    import qrcode
+
+    qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_H, box_size=7, border=2)
+    qr.add_data(scan_url)
+    qr.make(fit=True)
+    image = qr.make_image(fill_color="#08244f", back_color="white").convert("RGB")
+    output = io.BytesIO()
+    image.save(output, format="PNG")
+    encoded = base64.b64encode(output.getvalue()).decode("ascii")
+    return f"data:image/png;base64,{encoded}"
 
 
 def parse_optional_datetime(value, field_name):
@@ -403,13 +629,20 @@ def hall_frequency_counts(student_ids, hall_id):
     )
 
 
-def serialize_student(student, hall_frequency=0, elsewhere=None, academic_year_id=None):
+def serialize_student(
+    student,
+    hall_frequency=0,
+    elsewhere=None,
+    academic_year_id=None,
+    ssn_meta=None,
+):
     """Seat Mixer student projection sourced directly from central Student records."""
     full_name = student.full_name or ""
     placement = enrollment_placement_for_student(student, academic_year_id) if academic_year_id else None
     class_id = (placement or {}).get("academic_class_id") or student.academic_class_id
     class_name = (placement or {}).get("class_name") or (student.academic_class.name if student.academic_class else "")
     level_name = (placement or {}).get("level_name") or (student.academic_level.name if student.academic_level else "")
+    ssn_meta = ssn_meta or {}
     return {
         "id": student.id,
         "full_name": full_name,
@@ -419,7 +652,10 @@ def serialize_student(student, hall_frequency=0, elsewhere=None, academic_year_i
         "level": level_name,
         "gender": student.gender or "Not recorded",
         "class_color": get_class_color(class_id or student.id),
-        "photo_path": stored_photo_url(student.photo_path),
+        "photo_path": ssn_meta.get("ssn_photo_path") or stored_photo_url(student.photo_path),
+        # SSN snapshot identity is additive.  Core student values remain
+        # available for the shared hall/attendance/result contracts.
+        **ssn_meta,
         # Compatibility alias for existing clients. This is now the true
         # examination frequency in this physical hall, not a global layout count.
         "hall_assignment_count": hall_frequency,
@@ -488,9 +724,10 @@ def normalized_selected_students(raw_selection):
         return {}
     selected = {}
     for raw_class_id, raw_student_ids in raw_selection.items():
-        try:
-            class_id = int(raw_class_id)
-        except (TypeError, ValueError):
+        class_key = str(raw_class_id or "").strip()
+        # Taysiir keeps numeric class keys. SSN uses school:class keys so the
+        # same Form 4/Grade 8 class from two schools remains distinguishable.
+        if not (class_key.isdigit() or re.fullmatch(r"\d+:\d+", class_key)):
             continue
         if not isinstance(raw_student_ids, list):
             continue
@@ -503,8 +740,17 @@ def normalized_selected_students(raw_selection):
             if student_id not in student_ids:
                 student_ids.append(student_id)
         if student_ids:
-            selected[str(class_id)] = student_ids
+            selected[class_key] = student_ids
     return selected
+
+
+def selected_class_id(class_key):
+    """Return the core class id from either a legacy or SSN selection key."""
+    value = str(class_key or "").strip()
+    try:
+        return int(value.rsplit(":", 1)[-1])
+    except (TypeError, ValueError):
+        raise ValueError("Fasal qorshaha ku jira ma laha aqoonsi sax ah.")
 
 
 def optional_scope_id(value):
@@ -517,7 +763,7 @@ def optional_scope_id(value):
         return None
 
 
-def seat_mixer_metrics(assignments, academic_year_id=None):
+def seat_mixer_metrics(assignments, academic_year_id=None, ssn_exam_id=None):
     """Calculate the same class-separation metrics used by the live map."""
     student_ids = [item["student_id"] for item in assignments]
     class_ids = {}
@@ -525,11 +771,30 @@ def seat_mixer_metrics(assignments, academic_year_id=None):
         for student in Student.query.filter(Student.id.in_(student_ids)).all():
             placement = enrollment_placement_for_student(student, academic_year_id) if academic_year_id else None
             class_ids[student.id] = (placement or {}).get("academic_class_id") or student.academic_class_id
+    school_ids = {}
+    if ssn_exam_id and student_ids:
+        school_ids = {
+            student_id: school_id
+            for student_id, school_id in db.session.query(
+                SsnCandidateCoreMap.core_student_id,
+                SsnExamCandidate.school_id,
+            )
+            .join(SsnExamCandidate, SsnExamCandidate.id == SsnCandidateCoreMap.candidate_id)
+            .filter(
+                SsnCandidateCoreMap.ssn_exam_id == ssn_exam_id,
+                SsnCandidateCoreMap.core_student_id.in_(student_ids),
+            )
+            .all()
+        }
     grouped = {}
     for item in assignments:
         class_id = class_ids.get(item["student_id"])
         if class_id is not None:
-            grouped.setdefault(class_id, []).append(item)
+            # In SSN, Form 4 at School A and Form 4 at School B are two
+            # different source groups. The optimizer must be allowed to place
+            # them together without falsely reporting a same-class violation.
+            group_id = (school_ids.get(item["student_id"]), class_id) if ssn_exam_id else class_id
+            grouped.setdefault(group_id, []).append(item)
 
     hard = adjacent = near = same_row = pairs = 0
     for placements in grouped.values():
@@ -595,8 +860,12 @@ def active_assignments_elsewhere(student_ids, target_version_id, exam_id, exam_s
     )
 
 
-def create_layout_snapshot(version_id, assignments, config, selected_students, last_meta, academic_year_id, exam_id):
-    metrics = seat_mixer_metrics(assignments, academic_year_id=academic_year_id)
+def create_layout_snapshot(version_id, assignments, config, selected_students, last_meta, academic_year_id, exam_id, ssn_exam_id=None):
+    metrics = seat_mixer_metrics(
+        assignments,
+        academic_year_id=academic_year_id,
+        ssn_exam_id=ssn_exam_id,
+    )
     snapshot = SeatMixerSaveSnapshot(
         version_id=version_id,
         snapshot_json=json.dumps({
@@ -684,10 +953,7 @@ def seat_mixer_attendance_plan(version):
     selected_students = layout["selected_students"]
     student_ids = []
     for class_key, class_student_ids in selected_students.items():
-        try:
-            class_id = int(class_key)
-        except (TypeError, ValueError):
-            raise ValueError("Qorshaha kuraastu wuxuu leeyahay fasal aan sax ahayn.")
+        class_id = selected_class_id(class_key)
         for student_id in class_student_ids:
             if student_id not in student_ids:
                 student_ids.append(student_id)
@@ -707,7 +973,7 @@ def seat_mixer_attendance_plan(version):
         for item in level["classes"]
     }
     for class_key, class_student_ids in selected_students.items():
-        class_id = int(class_key)
+        class_id = selected_class_id(class_key)
         if class_id not in valid_class_ids:
             raise ValueError("Fasal qorshaha ku jira kama diiwaangashana sannad-dugsiyeedkan.")
         for student_id in class_student_ids:
@@ -856,7 +1122,7 @@ def seat_mixer_attendance_sync_preview(plan):
     }
 
 
-def serialize_saved_assignments(hall, assignments, academic_year_id=None):
+def serialize_saved_assignments(hall, assignments, academic_year_id=None, ssn_exam_id=None):
     """Hydrate compact snapshot rows from the canonical Student records."""
     if academic_year_id is None:
         academic_year_id = seat_mixer_hall_year_id(hall)
@@ -869,6 +1135,7 @@ def serialize_saved_assignments(hall, assignments, academic_year_id=None):
     ) if student_ids else []
     student_map = {student.id: student for student in students}
     assignment_counts = hall_frequency_counts(student_ids, hall.id)
+    ssn_meta_by_student = ssn_candidate_meta_for_students(ssn_exam_id, student_ids)
     saved_data = []
     for assignment in assignments:
         student = student_map.get(assignment["student_id"])
@@ -880,6 +1147,7 @@ def serialize_saved_assignments(hall, assignments, academic_year_id=None):
                 student,
                 assignment_counts.get(student.id, 0),
                 academic_year_id=academic_year_id,
+                ssn_meta=ssn_meta_by_student.get(student.id),
             ),
             "row": assignment["row"],
             "table": assignment["table"],
@@ -935,6 +1203,19 @@ def index():
         abort(404)
 
     requested_exam_scope = request.args.get("exam_id")
+    requested_ssn_exam_id = request.args.get("ssn_exam_id", type=int)
+    ssn_scope = None
+    if requested_ssn_exam_id:
+        ssn_exam = db.session.get(SsnJointExam, requested_ssn_exam_id)
+        integration = SsnCoreIntegration.query.filter_by(ssn_exam_id=requested_ssn_exam_id).first() if ssn_exam else None
+        if not integration:
+            abort(409, description="SSN exam-kan wali lama xirin core Exam rasmi ah.")
+        if requested_exam_scope and str(integration.core_exam_id) != str(requested_exam_scope):
+            abort(409, description="SSN exam-ka iyo core Exam-ka la doortay isma waafaqaan.")
+        requested_exam_scope = str(integration.core_exam_id)
+        ssn_scope, scope_error = resolve_ssn_scope(requested_ssn_exam_id, integration.core_exam_id, selected_year.id if selected_year else None)
+        if scope_error:
+            abort(409, description=scope_error)
     exams = seat_mixer_exams_for_year(selected_year.id if selected_year else None)
     unassigned_exam_scope = requested_exam_scope == "unassigned"
     if unassigned_exam_scope:
@@ -999,7 +1280,8 @@ def index():
         for academic_year in academic_years
     }
     levels = levels_by_year.get(str(selected_year.id), []) if selected_year else []
-
+    if ssn_scope and selected_year:
+        levels = seat_mixer_levels_for_ssn_scope(selected_year.id, ssn_scope)
     # Serialize hall data
     hall_data = []
     for h in halls:
@@ -1038,6 +1320,8 @@ def index():
         levels_by_year=levels_by_year,
         class_palette=CLASS_PALETTE,
         school_name=get_school_name(),
+        ssn_scope=ssn_scope,
+        ssn_exam_id=requested_ssn_exam_id,
     )
 
 
@@ -1051,6 +1335,7 @@ def api_create_hall():
     requested_year_id = data.get("academic_year_id")
     requested_exam_id = data.get("exam_id")
     requested_session_id = data.get("exam_session_id")
+    requested_ssn_exam_id = data.get("ssn_exam_id")
     try:
         requested_year_id = int(requested_year_id) if requested_year_id else None
     except (TypeError, ValueError):
@@ -1063,6 +1348,10 @@ def api_create_hall():
         requested_session_id = int(requested_session_id) if requested_session_id else None
     except (TypeError, ValueError):
         requested_session_id = None
+    try:
+        requested_ssn_exam_id = int(requested_ssn_exam_id) if requested_ssn_exam_id else None
+    except (TypeError, ValueError):
+        requested_ssn_exam_id = None
     academic_year = db.session.get(AcademicYear, requested_year_id) if requested_year_id else get_current_academic_year()
     exam = db.session.get(Exam, requested_exam_id) if requested_exam_id else None
     session = db.session.get(ExamSession, requested_session_id) if requested_session_id else None
@@ -1073,6 +1362,9 @@ def api_create_hall():
         return jsonify({"error": "Select a valid academic year before creating an exam hall."}), 400
     if not exam or exam.academic_year_id != academic_year.id or not exam.is_active:
         return jsonify({"error": "Select a valid exam type for the selected academic year."}), 400
+    _, ssn_scope_error = resolve_ssn_scope(requested_ssn_exam_id, exam.id, academic_year.id)
+    if ssn_scope_error:
+        return jsonify({"error": ssn_scope_error}), 409
     if requested_session_id and (
         not session
         or session.academic_year_id != academic_year.id
@@ -1461,7 +1753,9 @@ def api_students():
     class_ids = request.args.getlist("class_ids", type=int)
     hall_id = request.args.get("hall_id", type=int)
     exam_id = request.args.get("exam_id", type=int)
+    requested_school_id = request.args.get("school_id", type=int)
     requested_session_id = request.args.get("exam_session_id", type=int)
+    requested_ssn_exam_id = request.args.get("ssn_exam_id", type=int)
 
     if not class_ids or not exam_id:
         return jsonify({"students": []})
@@ -1474,6 +1768,9 @@ def api_students():
     selected_exam = db.session.get(Exam, exam_id)
     if not selected_exam or selected_exam.academic_year_id != current_year.id or not selected_exam.is_active:
         return jsonify({"error": "Select an active exam type from the selected academic year."}), 400
+    ssn_scope, ssn_scope_error = resolve_ssn_scope(requested_ssn_exam_id, selected_exam.id, current_year.id)
+    if ssn_scope_error:
+        return jsonify({"error": ssn_scope_error}), 409
     selected_hall = db.session.get(ExamHall, hall_id) if hall_id else None
     if hall_id:
         scope_error = seat_mixer_scope_error(
@@ -1508,12 +1805,22 @@ def api_students():
 
     # Single query with eager loading — no N+1
     students = students_for_current_classes(current_year, class_ids)
+    if ssn_scope is not None:
+        if requested_school_id:
+            school_student_ids = set(
+                ssn_scope.get("school_student_ids", {}).get(str(requested_school_id), [])
+            )
+            students = [student for student in students if student.id in school_student_ids]
+        else:
+            students = [student for student in students if student.id in ssn_scope["student_ids"]]
 
     # The live roster remains the source of truth. Hall frequency is queried
     # separately against exam-scoped history for the currently selected hall.
     student_ids = [s.id for s in students]
     if not student_ids:
         return jsonify({"students": []})
+
+    ssn_meta = ssn_candidate_meta_for_students(requested_ssn_exam_id, student_ids)
 
     counts = hall_frequency_counts(student_ids, hall_id)
     existing = (
@@ -1549,11 +1856,17 @@ def api_students():
         }
 
     student_data = [
-        serialize_student(s, counts.get(s.id, 0), assignment_map.get(s.id), current_year.id)
+        serialize_student(
+            s,
+            counts.get(s.id, 0),
+            assignment_map.get(s.id),
+            current_year.id,
+            ssn_meta.get(s.id),
+        )
         for s in students
     ]
 
-    return jsonify({"students": student_data})
+    return jsonify({"students": student_data, "ssn_scope": ssn_scope and {key: value for key, value in ssn_scope.items() if key != "student_ids"}})
 
 
 @seat_mixer_bp.route("/api/version/<int:version_id>/data")
@@ -1572,6 +1885,7 @@ def api_version_data(version_id):
     )
     academic_year_id = default_academic_year_id
     requested_snapshot_id = request.args.get("snapshot_id", type=int)
+    requested_ssn_exam_id = request.args.get("ssn_exam_id", type=int)
     current_id = current_snapshot_id(version_id)
     snapshot = None
     if requested_snapshot_id:
@@ -1627,6 +1941,13 @@ def api_version_data(version_id):
         } for assignment in assignments]
 
     try:
+        ssn_scope, ssn_scope_error = resolve_ssn_scope(requested_ssn_exam_id, hall.exam_id, academic_year_id)
+        if ssn_scope_error:
+            return jsonify({"error": ssn_scope_error}), 409
+        scoped_ids = ssn_scope["student_ids"] if ssn_scope is not None else None
+        saved_ids = {item["student_id"] for item in assignment_rows} | {student_id for student_ids in selected_students.values() for student_id in student_ids}
+        if scoped_ids is not None and not saved_ids.issubset(scoped_ids):
+            return jsonify({"error": "Qorshahan hore looma samayn SSN roster-kan."}), 409
         validate_seat_mixer_students(
             [item["student_id"] for item in assignment_rows]
             + [student_id for student_ids in selected_students.values() for student_id in student_ids],
@@ -1648,7 +1969,12 @@ def api_version_data(version_id):
         "version_label": version.label,
         "is_expired": is_expired(hall),
         "config": config,
-        "saved_data": serialize_saved_assignments(hall, assignment_rows, academic_year_id),
+        "saved_data": serialize_saved_assignments(
+            hall,
+            assignment_rows,
+            academic_year_id,
+            requested_ssn_exam_id,
+        ),
         "selected_students": selected_students,
         "academic_year_id": academic_year_id,
         "snapshot_id": snapshot.id if snapshot else None,
@@ -1665,12 +1991,14 @@ def api_version_class_colors(version_id):
         return jsonify({"error": "Cannot change an expired hall layout"}), 400
 
     payload = request.get_json(silent=True) or {}
-    class_id = payload.get("class_id")
+    class_key = str(payload.get("selection_key") or payload.get("class_id") or "").strip()
     color = payload.get("color")
     try:
-        class_id = int(class_id)
+        class_id = selected_class_id(class_key)
     except (TypeError, ValueError):
         return jsonify({"error": "A valid class is required"}), 400
+    if not SELECTION_KEY_RE.fullmatch(class_key):
+        return jsonify({"error": "A valid class selection is required"}), 400
     if not db.session.get(AcademicClass, class_id):
         return jsonify({"error": "The selected class no longer exists"}), 404
     if not isinstance(color, str) or not HEX_COLOR_RE.fullmatch(color):
@@ -1680,17 +2008,17 @@ def api_version_class_colors(version_id):
     selected_ids = payload.get("selected_class_ids", [])
     if not isinstance(selected_ids, list):
         selected_ids = []
-    selected_ids = {str(item) for item in selected_ids if str(item).isdigit()}
-    selected_ids.add(str(class_id))
+    selected_ids = {str(item) for item in selected_ids if SELECTION_KEY_RE.fullmatch(str(item))}
+    selected_ids.add(class_key)
     colors = version_class_colors(version_id)
     for other_id in selected_ids:
-        if other_id == str(class_id):
+        if other_id == class_key:
             continue
-        other_color = colors.get(other_id, get_class_color(int(other_id)))
+        other_color = colors.get(other_id, get_class_color(selected_class_id(other_id)))
         if other_color.upper() == color:
             return jsonify({"error": "That color is already assigned to another selected class"}), 409
 
-    colors[str(class_id)] = color
+    colors[class_key] = color
     try:
         save_version_class_colors(version_id, colors)
         db.session.commit()
@@ -1778,6 +2106,23 @@ def api_save():
     )
     if scope_error:
         return jsonify({"error": scope_error}), 400
+    requested_ssn_exam_id = data.get("ssn_exam_id")
+    try:
+        requested_ssn_exam_id = int(requested_ssn_exam_id) if requested_ssn_exam_id else None
+    except (TypeError, ValueError):
+        requested_ssn_exam_id = None
+    ssn_scope, ssn_scope_error = resolve_ssn_scope(requested_ssn_exam_id, requested_exam_id, academic_year_id) if requested_ssn_exam_id else (None, None)
+    if ssn_scope_error:
+        return jsonify({"error": ssn_scope_error}), 409
+    if ssn_scope is not None and ssn_scope.get("unmapped_count"):
+        return jsonify({
+            "error": (
+                f"{ssn_scope['unmapped_count']} SSN imtixaan-gale wali core identity ma leh. "
+                "Marka hore dhammee mapping-ka; seat plan aan dhammeystirnayn lama kaydin karo."
+            )
+        }), 409
+    if ssn_scope is not None and not incoming_student_ids.issubset(ssn_scope["student_ids"]):
+        return jsonify({"error": "SSN scope-ka wuxuu diiday arday aan ku jirin roster-ka SSN."}), 409
     try:
         validate_seat_mixer_students(
             [item["student_id"] for item in normalized_rows]
@@ -1867,6 +2212,7 @@ def api_save():
                 f"Updated after transfer to {hall.name} / {version.label}"[:160],
                 academic_year_id,
                 requested_exam_id,
+                requested_ssn_exam_id,
             )
 
         replace_active_assignments(version_id, normalized_rows, normalized_config)
@@ -1878,6 +2224,7 @@ def api_save():
             last_meta=last_meta,
             academic_year_id=academic_year_id,
             exam_id=requested_exam_id,
+            ssn_exam_id=requested_ssn_exam_id,
         )
         db.session.commit()
         audit(
@@ -1902,10 +2249,30 @@ def api_save():
 def api_attendance_sync(version_id):
     """Preview or explicitly sync a saved seating roster into hall attendance."""
     version = db.session.get(ExamHallVersion, version_id) or abort(404)
+    requested_ssn_exam_id = request.args.get("ssn_exam_id", type=int)
     try:
         plan = seat_mixer_attendance_plan(version)
     except (ValueError, EnrollmentValidationError) as exc:
         return jsonify({"success": False, "error": str(exc)}), 409
+
+    if requested_ssn_exam_id:
+        ssn_scope, ssn_scope_error = resolve_ssn_scope(
+            requested_ssn_exam_id,
+            version.hall.exam_id,
+            plan["year_id"],
+        )
+        if ssn_scope_error:
+            return jsonify({"success": False, "error": ssn_scope_error}), 409
+        if ssn_scope.get("unmapped_count"):
+            return jsonify({
+                "success": False,
+                "error": (
+                    f"{ssn_scope['unmapped_count']} SSN imtixaan-gale wali core identity ma leh. "
+                    "Dhammee mapping-ka ka hor intaadan xaadirinta hall-ka u gudbin."
+                ),
+            }), 409
+        if not set(plan["student_ids"]).issubset(ssn_scope["student_ids"]):
+            return jsonify({"success": False, "error": "Qorshaha kuraastu wuxuu leeyahay arday aan ku jirin SSN roster-ka."}), 409
 
     preview = seat_mixer_attendance_sync_preview(plan)
     if request.method == "GET":
@@ -2021,6 +2388,7 @@ def api_attendance_sync(version_id):
                 exam_id=hall.exam_id,
                 exam_hall_id=hall.id,
                 exam_session_id=hall.exam_session_id,
+                ssn_exam_id=requested_ssn_exam_id,
             ),
         })
     except Exception as exc:
@@ -2075,7 +2443,12 @@ def api_history_snapshot(version_id, snapshot_id):
         "version_label": version.label,
         "is_expired": is_expired(version.hall),
         "config": config,
-        "saved_data": serialize_saved_assignments(version.hall, layout["assignments"]),
+        "saved_data": serialize_saved_assignments(
+            version.hall,
+            layout["assignments"],
+            seat_mixer_hall_year_id(version.hall),
+            request.args.get("ssn_exam_id", type=int),
+        ),
         "selected_students": layout["selected_students"],
         "snapshot_id": snapshot.id,
         "is_preview": snapshot.id != current_snapshot_id(version_id),
@@ -2209,6 +2582,8 @@ def api_class_students():
     version_id = request.args.get("version_id", type=int)
     hall_id = request.args.get("hall_id", type=int)
     current_student_id = request.args.get("current_student_id", type=int)
+    requested_school_id = request.args.get("school_id", type=int)
+    requested_ssn_exam_id = request.args.get("ssn_exam_id", type=int)
 
     if not class_id:
         return jsonify({"error": "Missing class_id"}), 400
@@ -2227,7 +2602,18 @@ def api_class_students():
         return jsonify({"error": scope_error}), 409
 
     # Single query for students in this class
+    ssn_scope, ssn_scope_error = resolve_ssn_scope(requested_ssn_exam_id, hall.exam_id if hall and hall.exam_id else 0, current_year.id)
+    if ssn_scope_error:
+        return jsonify({"error": ssn_scope_error}), 409
     students = students_for_current_classes(current_year, [class_id])
+    if ssn_scope is not None:
+        if requested_school_id:
+            school_student_ids = set(
+                ssn_scope.get("school_student_ids", {}).get(str(requested_school_id), [])
+            )
+            students = [student for student in students if student.id in school_student_ids]
+        else:
+            students = [student for student in students if student.id in ssn_scope["student_ids"]]
 
     # Single query for existing seat positions in this version
     seat_positions = {}
@@ -2246,6 +2632,7 @@ def api_class_students():
 
     student_ids = [s.id for s in students]
     assignment_counts = hall_frequency_counts(student_ids, hall_id)
+    ssn_meta = ssn_candidate_meta_for_students(requested_ssn_exam_id, student_ids)
 
     student_data = []
     for s in students:
@@ -2261,7 +2648,12 @@ def api_class_students():
             position = {"row": None, "table": None, "seat": None, "label": "Not Assigned"}
 
         student_data.append({
-            **serialize_student(s, assignment_counts.get(s.id, 0), academic_year_id=current_year.id),
+            **serialize_student(
+                s,
+                assignment_counts.get(s.id, 0),
+                academic_year_id=current_year.id,
+                ssn_meta=ssn_meta.get(s.id),
+            ),
             "position": position,
             "is_current": s.id == current_student_id,
         })
@@ -2274,8 +2666,37 @@ def print_arrangement():
     """Dedicated plain print/export view for one version."""
     version_id = request.args.get("version_id", type=int)
     orientation = request.args.get("orientation", "portrait").lower()
+    requested_ssn_exam_id = request.args.get("ssn_exam_id", type=int)
+    document_type = request.args.get("document", "seating").strip().lower()
+    print_subject = request.args.get("subject", "").strip()
+    attendance_date = request.args.get("attendance_date", "").strip()
+    attendance_date_label = attendance_date
+    if attendance_date:
+        try:
+            parsed_attendance_date = datetime.strptime(attendance_date, "%Y-%m-%d")
+            weekday_names = {
+                "Monday": "Isniin",
+                "Tuesday": "Talaado",
+                "Wednesday": "Arbaco",
+                "Thursday": "Khamiis",
+                "Friday": "Jimco",
+                "Saturday": "Sabti",
+                "Sunday": "Axad",
+            }
+            attendance_date_label = (
+                f"{weekday_names.get(parsed_attendance_date.strftime('%A'), parsed_attendance_date.strftime('%A'))}, "
+                f"{parsed_attendance_date.strftime('%B')} {parsed_attendance_date.day}, {parsed_attendance_date.year}."
+            )
+        except ValueError:
+            attendance_date_label = attendance_date
     if orientation not in {"portrait", "landscape"}:
         orientation = "landscape"
+    if document_type not in {"seating", "student_list", "attendance", "stickers"}:
+        document_type = "seating"
+    if document_type in {"student_list", "attendance", "stickers"} and not requested_ssn_exam_id:
+        return jsonify({"error": "Liiska imtixaan-galayaasha wuxuu u baahan yahay SSN exam scope."}), 409
+    if document_type == "stickers":
+        orientation = "portrait"
 
     if not version_id:
         flash("Missing version ID.", "danger")
@@ -2344,6 +2765,18 @@ def print_arrangement():
         hall,
         get_current_academic_year().id if get_current_academic_year() else None,
     )
+    ssn_exam = None
+    ssn_organization = None
+    if requested_ssn_exam_id:
+        _, ssn_scope_error = resolve_ssn_scope(
+            requested_ssn_exam_id,
+            hall.exam_id,
+            academic_year_id,
+        )
+        if ssn_scope_error:
+            return jsonify({"error": ssn_scope_error}), 409
+        ssn_exam = db.session.get(SsnJointExam, requested_ssn_exam_id)
+        ssn_organization = ssn_exam.organization if ssn_exam else None
     print_placements = {}
     print_classes = {}
     class_counts = {}
@@ -2365,16 +2798,17 @@ def print_arrangement():
     from .routes_id_cards import get_or_create_issue, resolve_id_card_year_id
     student_qr = {}
     issues_created = False
-    for assignment in assignments:
-        student = assignment.student
-        if not student or student.id in student_qr:
-            continue
-        issue_year_id = resolve_id_card_year_id(student, academic_year_id)
-        # The shared helper repairs missing dates, expires stale Active rows,
-        # and creates a fresh issue when the previous card has expired.
-        issue = get_or_create_issue(student, academic_year_id=issue_year_id, exam_id=hall.exam_id)
-        issues_created = True
-        student_qr[str(student.id)] = id_card_qr_payload(issue, exam_id=hall.exam_id)
+    if document_type != "stickers":
+        for assignment in assignments:
+            student = assignment.student
+            if not student or student.id in student_qr:
+                continue
+            issue_year_id = resolve_id_card_year_id(student, academic_year_id)
+            # The shared helper repairs missing dates, expires stale Active rows,
+            # and creates a fresh issue when the previous card has expired.
+            issue = get_or_create_issue(student, academic_year_id=issue_year_id, exam_id=hall.exam_id)
+            issues_created = True
+            student_qr[str(student.id)] = id_card_qr_payload(issue, exam_id=hall.exam_id)
     if issues_created:
         db.session.commit()
 
@@ -2382,6 +2816,195 @@ def print_arrangement():
     academic_year_name = academic_year.name if academic_year else ""
     exam_name = hall_exam.name if hall_exam else hall_exam_type.name if hall_exam_type else ""
     logo_setting = db.session.get(Setting, "logo_path")
+    if ssn_organization:
+        print_name = (ssn_organization.name or "SSN").upper()
+        print_logo_path = ssn_organization.logo_path or (ssn_exam.logo_path if ssn_exam else None)
+        print_logo = stored_photo_url(print_logo_path) if print_logo_path else None
+    else:
+        print_name = get_school_name().upper()
+        print_logo = stored_photo_url(logo_setting.value) if logo_setting and logo_setting.value else None
+    ssn_print_groups = []
+    ssn_meta_by_student = {}
+    if requested_ssn_exam_id:
+        assigned_students = [item.student for item in assignments if item.student]
+        ssn_meta_by_student = ssn_candidate_meta_for_students(
+            requested_ssn_exam_id,
+            [student.id for student in assigned_students],
+        )
+        grouped_by_school = {}
+        for student in assigned_students:
+            meta = ssn_meta_by_student.get(student.id, {})
+            school_name = meta.get("ssn_school_name") or "Dugsi aan la cayimin"
+            placement = print_placements.get(student.id, {})
+            class_name = (
+                meta.get("ssn_class")
+                or placement.get("class_name")
+                or (student.academic_class.name if student.academic_class else "Fasal aan la cayimin")
+            )
+            school_group = grouped_by_school.setdefault(school_name, {})
+            school_group[class_name] = school_group.get(class_name, 0) + 1
+        for school_name, classes in sorted(grouped_by_school.items(), key=lambda item: item[0].lower()):
+            ssn_print_groups.append({
+                "school_name": school_name,
+                "classes": [
+                    {"name": class_name, "count": count}
+                    for class_name, count in sorted(classes.items(), key=lambda item: item[0].lower())
+                ],
+            })
+    if document_type == "stickers":
+        student_ids = [assignment.student.id for assignment in assignments if assignment.student]
+        mapped_rows = (
+            db.session.query(
+                SsnCandidateCoreMap.core_student_id,
+                SsnExamCandidate,
+                SsnSchool,
+            )
+            .join(SsnExamCandidate, SsnExamCandidate.id == SsnCandidateCoreMap.candidate_id)
+            .join(SsnSchool, SsnSchool.id == SsnExamCandidate.school_id)
+            .filter(
+                SsnCandidateCoreMap.ssn_exam_id == requested_ssn_exam_id,
+                SsnCandidateCoreMap.core_student_id.in_(student_ids or [-1]),
+                SsnExamCandidate.status != "withdrawn",
+            )
+            .all()
+        )
+        candidate_by_student = {
+            row.core_student_id: (row[1], row[2])
+            for row in mapped_rows
+        }
+        missing_students = [student_id for student_id in student_ids if student_id not in candidate_by_student]
+        if missing_students:
+            return jsonify({
+                "error": "Qaar ka mid ah ardayda Seat Mixer-ka kuma laha SSN candidate mapping; sticker lama daabici karo.",
+            }), 409
+
+        sticker_rows = []
+        for assignment in assignments:
+            student = assignment.student
+            if not student:
+                continue
+            candidate, school = candidate_by_student[student.id]
+            scan_url = url_for(
+                "ssn_submission.scan_ssn_candidate",
+                token=candidate.qr_token,
+                _external=True,
+            )
+            placement = print_placements.get(student.id, {})
+            sticker_rows.append({
+                # The school ID is shown as supporting data; the SSN reference
+                # code is the official sticker/result-entry identity.
+                "candidate_id": candidate.id,
+                "student_id": candidate.school_student_id or candidate.candidate_code,
+                "candidate_code": candidate.candidate_code,
+                "reference_update_url": url_for(
+                    "ssn_exam.update_candidate_reference_code",
+                    exam_id=ssn_exam.id,
+                    candidate_id=candidate.id,
+                ),
+                "full_name": candidate.full_name_snapshot,
+                "school_name": school.name,
+                "school_logo": stored_photo_url(school.logo_path),
+                "level": candidate.level_label,
+                "class_name": candidate.class_label or placement.get("class_name") or "-",
+                "gender": candidate.gender_snapshot or "-",
+                "photo": stored_photo_url(candidate.photo_path_snapshot) or stored_photo_url(student.photo_path),
+                "qr": _ssn_sticker_qr_data(scan_url),
+                "scan_url": scan_url,
+            })
+        sticker_pages = [sticker_rows[index:index + 30] for index in range(0, len(sticker_rows), 30)]
+        sticker_front_pages = []
+        sticker_back_pages = []
+        for page in sticker_pages:
+            padded_page = list(page) + [None] * (30 - len(page))
+            sticker_front_pages.append(padded_page)
+            back_page = []
+            for row_start in range(0, 30, 3):
+                back_page.extend(reversed(padded_page[row_start:row_start + 3]))
+            sticker_back_pages.append(back_page)
+        return render_template(
+            "admin/seat_mixer_stickers_print.html",
+            organization_name=(ssn_organization.name if ssn_organization else "SSN · Midowga Imtixaanka Dhexe"),
+            organization_logo=(stored_photo_url(ssn_organization.logo_path) if ssn_organization and ssn_organization.logo_path else None),
+            exam=ssn_exam,
+            hall=hall,
+            version=version,
+            sticker_front_pages=sticker_front_pages,
+            sticker_back_pages=sticker_back_pages,
+            total_stickers=len(sticker_rows),
+        )
+    if document_type in {"student_list", "attendance"}:
+        list_rows = []
+        for number, assignment in enumerate(assignments, start=1):
+            student = assignment.student
+            if not student:
+                continue
+            meta = ssn_meta_by_student.get(student.id, {})
+            placement = print_placements.get(student.id, {})
+            gender = meta.get("ssn_gender") or student.gender or ""
+            gender_label = {
+                "Male": "Wiil",
+                "Female": "Gabar",
+            }.get(gender, gender or "-")
+            list_rows.append({
+                "number": number,
+                "serial": meta.get("ssn_school_student_id") or meta.get("ssn_id") or student.student_code or "-",
+                "name": meta.get("ssn_full_name") or student.full_name or "-",
+                "gender": gender_label,
+                "mother_name": meta.get("ssn_mother_name") or student.mother_name or "-",
+                "school_name": meta.get("ssn_school_name") or "-",
+                "school_logo": meta.get("ssn_school_logo"),
+                "class_name": (
+                    meta.get("ssn_class")
+                    or placement.get("class_name")
+                    or (student.academic_class.name if student.academic_class else "-")
+                ),
+                "phone": meta.get("ssn_phone") or student.phone or "-",
+            })
+        list_template = (
+            "admin/seat_mixer_attendance_print.html"
+            if document_type == "attendance"
+            else "admin/seat_mixer_list_print.html"
+        )
+        school_class_counts = defaultdict(lambda: defaultdict(int))
+        school_logos = {}
+        for row in list_rows:
+            school_class_counts[row["school_name"]][row["class_name"]] += 1
+            if row.get("school_logo"):
+                school_logos.setdefault(row["school_name"], row["school_logo"])
+        school_summary = [
+            {
+                "name": school_name,
+                "logo": school_logos.get(school_name),
+                "class_text": " · ".join(
+                    f"{class_name} ({count})"
+                    for class_name, count in sorted(classes.items(), key=lambda item: item[0].lower())
+                ),
+            }
+            for school_name, classes in sorted(school_class_counts.items(), key=lambda item: item[0].lower())
+        ]
+        # Keep the attendance footer meaningful when the browser print engine
+        # does not expose CSS page counters. A4 portrait comfortably fits
+        # The print layout is compacted and tested for 35 attendance rows per
+        # A4 portrait page, including the final signature block.
+        page_count = max(1, (len(list_rows) + 34) // 35)
+        return render_template(
+            list_template,
+            organization_name=print_name,
+            organization_logo=print_logo,
+            exam_name=exam_name,
+            academic_year_name=academic_year_name,
+            hall=hall,
+            version=version,
+            list_rows=list_rows,
+            # The SSN candidate list is deliberately fixed to A4 portrait so
+            # all eight requested columns remain readable on one page width.
+            orientation="portrait",
+            subject=print_subject,
+            attendance_date=attendance_date,
+            attendance_date_label=attendance_date_label,
+            school_summary=school_summary,
+            page_count=page_count,
+        )
     return render_template(
         "admin/seat_mixer_print.html",
         hall=hall,
@@ -2395,8 +3018,10 @@ def print_arrangement():
         photo_url=stored_photo_url,
         qr_payload=lambda student_id: student_qr.get(str(student_id)),
         placement_for_student=lambda student_id: print_placements.get(student_id, {}),
-        school_name=get_school_name().upper(),
-        school_logo=stored_photo_url(logo_setting.value) if logo_setting and logo_setting.value else None,
+        ssn_meta_for_student=lambda student_id: ssn_meta_by_student.get(student_id, {}),
+        ssn_print_groups=ssn_print_groups,
+        school_name=print_name,
+        school_logo=print_logo,
         academic_year_name=academic_year_name,
         exam_name=exam_name,
         exam_session=hall.exam_session,

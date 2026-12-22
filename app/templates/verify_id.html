@@ -31,21 +31,31 @@
 {% endblock %}
 {% block content %}
 {% from 'partials/verified_name_badge.html' import verified_name_badge %}
+{% set verify_organization = ssn_context.organization if ssn_context and ssn_context.organization else none %}
+{% set verify_logo = verify_organization.logo_path if verify_organization and verify_organization.logo_path else settings.logo_path %}
+{% set verify_issuer = verify_organization.name if verify_organization and verify_organization.name else (settings.school_name or 'Taysiir International Schools') %}
+{% set verify_brand = verify_issuer %}
+{% set verify_candidate = ssn_context.candidate if ssn_context and ssn_context.candidate else none %}
+{% set verify_school = ssn_context.school.name if ssn_context and ssn_context.school else settings.school_name %}
+{% set verify_name = verify_candidate.full_name_snapshot if verify_candidate else (issue.student.full_name if verified else '') %}
+{% set verify_id = (verify_candidate.school_student_id or verify_candidate.candidate_code) if verify_candidate else (issue.student.student_code if verified else '') %}
+{% set verify_mother = verify_candidate.mother_name_snapshot if verify_candidate else (issue.student.mother_name if verified else '') %}
+{% set verify_class = verify_candidate.class_label if verify_candidate else (placement.get('class_name') if verified else '') %}
 {% macro long_date(value) -%}
   {% set months = ['Janaayo', 'Febraayo', 'Maarso', 'Abriil', 'May', 'Juun', 'Luulyo', 'Agoosto', 'Sebtembar', 'Oktoobar', 'Nofeember', 'Diseembar'] %}
   {{ months[value.month - 1] }} {{ value.day }}, {{ value.year }}
 {%- endmacro %}
 <main class="verification-id-page">
   <div class="verification-watermark" aria-hidden="true">
-    {% if settings.logo_path %}<img src="{{ asset_url(settings.logo_path) }}" alt="">{% else %}<i class="fa-solid fa-school"></i>{% endif %}
+    {% if verify_logo %}<img src="{{ asset_url(verify_logo) }}" alt="">{% else %}<i class="fa-solid fa-school"></i>{% endif %}
   </div>
 
   <div class="verification-container">
     <header class="verification-header">
       <div class="school-logo-shell">
-        {% if settings.logo_path %}<img class="school-logo" src="{{ asset_url(settings.logo_path) }}" alt="{{ settings.school_name }} logo">{% else %}<i class="fa-solid fa-school"></i>{% endif %}
+        {% if verify_logo %}<img class="school-logo" src="{{ asset_url(verify_logo) }}" alt="{{ verify_brand }} logo">{% else %}<i class="fa-solid fa-school"></i>{% endif %}
       </div>
-      <div class="school-heading"><h1>{{ settings.school_name }}</h1><p class="header-subtitle">Xaqiijinta Aqoonsiga Rasmiga ah ee Ardeyga</p></div>
+      <div class="school-heading"><h1>{{ verify_brand }}</h1><p class="header-subtitle">Xaqiijinta Aqoonsiga Rasmiga ah ee Ardeyga</p></div>
     </header>
 
     {% if verified %}
@@ -61,16 +71,17 @@
         </div></div>
         {% endif %}
         <div class="student-details-section">
-          {% if settings.verify_id_show_student_name != 'off' %}<h2 class="student-name"><span class="student-name-text">{{ issue.student.full_name }}</span>{{ verified_name_badge() }}</h2>{% endif %}
+          {% if settings.verify_id_show_student_name != 'off' %}<h2 class="student-name"><span class="student-name-text">{{ verify_name }}</span>{{ verified_name_badge() }}</h2>{% endif %}
           {% set student_level = placement.get('level_name') or 'Ardeyga' %}
           {% set normalized_level = student_level|lower %}
-          <p class="student-identity-line"><span class="student-id-code">{{ issue.student.student_code }}</span><b></b><span class="student-level-tag {% if 'secondary' in normalized_level or 'sare' in normalized_level %}level-secondary{% elif 'upper' in normalized_level or 'middle' in normalized_level or 'dhexe' in normalized_level %}level-upper{% elif 'lower' in normalized_level or 'hoose' in normalized_level %}level-lower{% elif 'kg' in normalized_level or 'kindergarten' in normalized_level %}level-kg{% else %}level-default{% endif %}">{{ student_level }}</span></p>
+          <p class="student-identity-line"><span class="student-id-code">{{ verify_id }}</span><b></b><span class="student-level-tag {% if 'secondary' in normalized_level or 'sare' in normalized_level %}level-secondary{% elif 'upper' in normalized_level or 'middle' in normalized_level or 'dhexe' in normalized_level %}level-upper{% elif 'lower' in normalized_level or 'hoose' in normalized_level %}level-lower{% elif 'kg' in normalized_level or 'kindergarten' in normalized_level %}level-kg{% else %}level-default{% endif %}">{{ student_level }}</span></p>
         </div>
       </section>
 
       <section class="info-grid" aria-label="Faahfaahinta aqoonsiga Ardeyga">
-        {% if settings.verify_id_show_mother_name != 'off' and issue.student.mother_name %}<div class="info-item wide c-purple"><span class="field-icon"><i class="fa-solid fa-user"></i></span><span class="info-label">MAGACA HOOYADA</span><span class="info-value">{{ issue.student.mother_name }}</span></div>{% endif %}
-        {% if settings.verify_id_show_class != 'off' %}<div class="info-item c-green"><span class="field-icon"><i class="fa-solid fa-graduation-cap"></i></span><span class="info-label">FASALKA</span><span class="info-value">{{ placement.get('class_name') or 'Lama hayo' }}</span></div>{% endif %}
+        {% if verify_candidate %}<div class="info-item wide c-blue"><span class="field-icon"><i class="fa-solid fa-school"></i></span><span class="info-label">DUGSIGA ARDAYGA</span><span class="info-value">{{ verify_school }}</span></div>{% endif %}
+        {% if settings.verify_id_show_mother_name != 'off' and verify_mother %}<div class="info-item wide c-purple"><span class="field-icon"><i class="fa-solid fa-user"></i></span><span class="info-label">MAGACA HOOYADA</span><span class="info-value">{{ verify_mother }}</span></div>{% endif %}
+        {% if settings.verify_id_show_class != 'off' %}<div class="info-item c-green"><span class="field-icon"><i class="fa-solid fa-graduation-cap"></i></span><span class="info-label">FASALKA</span><span class="info-value">{{ verify_class or 'Lama hayo' }}</span></div>{% endif %}
         {% if settings.verify_id_show_section != 'off' %}<div class="info-item c-amber"><span class="field-icon"><i class="fa-solid fa-layer-group"></i></span><span class="info-label">QEYBTA</span><span class="info-value">{{ placement.get('section_name') or 'N/A' }}</span></div>{% endif %}
         {% if settings.verify_id_show_academic_year != 'off' %}<div class="info-item c-blue"><span class="field-icon"><i class="fa-solid fa-calendar-days"></i></span><span class="info-label">SANAD DUGSIYEEDKA</span><span class="info-value">{{ issue.academic_year.name }}</span></div>{% endif %}
         {% if settings.verify_id_show_exam_type != 'off' %}<div class="info-item c-sky"><span class="field-icon"><i class="fa-solid fa-file-circle-check"></i></span><span class="info-label">NUUCA IMTIXAANKA</span><span class="info-value">{{ exam.name if exam else 'Lama helin imtixaan firfircoon' }}</span></div>{% endif %}
@@ -94,7 +105,7 @@
         </div>
       </section>
 
-      <footer class="verification-footer"><p>Aqoonsiga ardeygan waxaa si rasmi ah u ictiraafsan {{ settings.school_name }}.</p></footer>
+      <footer class="verification-footer"><p>Aqoonsiga ardeygan waxaa si rasmi ah u ictiraafsan {{ verify_issuer }}.</p></footer>
     {% else %}
       <section class="invalid-state glass-card"><div class="invalid-icon"><i class="fa-solid fa-triangle-exclamation"></i></div><h2>Kaarka Aqoonsiga oo aan sax ahayn</h2><p>Linkigan xaqiijintu waa khaldan yahay ama nidaamku mar dambe ma aqoonsana.</p><a class="btn premium" href="{{ url_for('public.portal') }}"><i class="fa-solid fa-arrow-left"></i> Ku noqo bogga hore</a></section>
     {% endif %}

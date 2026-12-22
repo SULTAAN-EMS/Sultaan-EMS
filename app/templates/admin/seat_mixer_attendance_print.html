@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="so">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ organization_name }} · Xaadirka Fasal Imtixaan</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/all.min.css', v='6.5.2') }}">
+  <style>
+    :root { --navy:#0b2f63; --ink:#172b4d; --muted:#60718a; --line:#d8e2ee; }
+    * { box-sizing:border-box; }
+    html, body { margin:0; padding:0; }
+    body { background:#edf3f9; color:var(--ink); font:11px/1.35 Arial,sans-serif; }
+    .sheet { width:min(1240px,calc(100% - 28px)); margin:16px auto; padding:20px; background:#fff; box-shadow:0 14px 40px rgba(13,43,83,.14); }
+    .doc-head { display:flex; align-items:center; justify-content:space-between; gap:18px; padding-bottom:13px; border-bottom:3px solid var(--navy); }
+    .brand { display:flex; align-items:center; gap:11px; min-width:0; }
+    .logo { display:grid; place-items:center; overflow:hidden; flex:0 0 50px; width:50px; height:50px; border:1px solid #b8cde7; border-radius:50%; background:#f3f7fc; color:var(--navy); font-weight:900; font-size:19px; }
+    .logo img { width:100%; height:100%; object-fit:contain; }
+    .org-name { color:var(--navy); font-size:17px; font-weight:900; letter-spacing:.02em; }
+    .sub { margin-top:3px; color:var(--muted); font-size:9px; font-weight:700; }
+    .title { color:var(--navy); font-size:14px; font-weight:900; text-align:right; text-transform:uppercase; }
+    .meta { margin:11px 0 12px; padding:7px 9px; border:1px solid var(--line); border-radius:9px; background:#f7faff; color:var(--muted); font-size:9px; font-weight:800; }
+    .meta strong { color:var(--navy); }
+    .attendance-details { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; margin:0 0 12px; }
+    .attendance-detail { display:flex; align-items:center; gap:9px; min-height:40px; padding:7px 10px; border:1px solid #cbd9e8; border-radius:9px; background:#f8fbff; }
+    .attendance-detail i { width:25px; height:25px; display:grid; place-items:center; border-radius:8px; background:#e6f3ff; color:#1769aa; font-size:11px; }
+    .attendance-detail span { display:block; color:var(--muted); font-size:8px; font-weight:800; text-transform:uppercase; letter-spacing:.03em; }
+    .attendance-detail strong { display:block; margin-top:2px; color:var(--navy); font-size:10px; }
+    .school-summary { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:0 0 12px; padding:7px 9px; border:1px solid #cbd9e8; border-radius:9px; background:#f8fbff; }
+    .school-summary-label { color:var(--navy); font-size:8px; font-weight:900; text-transform:uppercase; }
+    .school-chip { display:inline-flex; align-items:center; gap:5px; padding:4px 7px; border:1px solid #c9dced; border-radius:999px; background:#fff; color:#285e92; font-size:8px; font-weight:800; }
+    .school-chip img { width:15px; height:15px; object-fit:contain; border-radius:50%; background:#fff; border:1px solid #d7e5ef; }
+    .school-chip i { color:#0f8b6f; font-size:9px; }
+    .school-chip b { padding-left:4px; color:#0b2f63; border-left:1px solid #d8e2ee; }
+    .attendance-signatures { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; margin-top:16px; padding-top:9px; border-top:1px solid var(--line); break-inside:avoid; page-break-inside:avoid; }
+    .signature-box { min-width:0; padding:0; color:var(--navy); background:transparent; }
+    .signature-box span { display:block; color:var(--navy); font-size:9px; font-weight:900; letter-spacing:.01em; white-space:nowrap; }
+    .signature-box i { margin-right:5px; color:#0f8b6f; }
+    .signature-underscores { letter-spacing:.08em; color:#172b4d; }
+    .table-wrap { overflow:hidden; border:1px solid #111827; border-radius:9px; }
+    table { width:100%; border-collapse:collapse; border-spacing:0; table-layout:fixed; }
+    .attendance-table-wrap { border-color:#a7cfc9; }
+    .attendance-table { border:1px solid #a7cfc9; }
+    .attendance-table th { background:linear-gradient(135deg,#075e59,#0f8b6f); border-color:#70aa9f; }
+    .attendance-table td { border-color:#a7cfc9; }
+    .attendance-table tbody tr:nth-child(even) { background:#f0fdfa; }
+    .attendance-table tbody tr:nth-child(odd) { background:#ffffff; }
+    .attendance-th { display:flex; align-items:center; gap:4px; min-width:0; }
+    .attendance-th i { color:#b8f3e5; font-size:8px; flex:0 0 auto; }
+    .attendance-th span { min-width:0; }
+    .attendance-table td.signature { background:#ecfdf5; border-left-color:#73b8a9; border-right-color:#73b8a9; }
+    th { padding:8px 7px; background:var(--navy); color:#fff; border:1px solid #111827; font-size:8.5px; letter-spacing:.03em; text-align:left; text-transform:uppercase; }
+    td { height:31px; padding:7px; border:1px solid #111827; color:var(--ink); font-size:8.5px; vertical-align:middle; overflow-wrap:anywhere; }
+    tbody tr:nth-child(even) { background:#f8fbff; }
+    th:nth-child(1), td:nth-child(1) { width:4%; text-align:center; }
+    th:nth-child(2), td:nth-child(2) { width:10%; }
+    th:nth-child(3), td:nth-child(3) { width:23%; }
+    th:nth-child(4), td:nth-child(4) { width:7%; }
+    th:nth-child(5), td:nth-child(5) { width:18%; }
+    th:nth-child(6), td:nth-child(6) { width:17%; }
+    th:nth-child(7), td:nth-child(7) { width:8%; }
+    th:nth-child(8), td:nth-child(8) { width:13%; }
+    .serial { color:#075985; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:9.2px; font-weight:900; }
+    .student-name, .mother-name { font-size:9.2px; line-height:1.3; }
+    .gender { display:inline-flex; padding:2px 6px; border-radius:999px; background:#eaf2fb; color:#285e92; font-size:8px; font-weight:900; }
+    .signature { background:linear-gradient(180deg,transparent 78%,#d7e2ee 79%,transparent 81%); }
+    .empty { padding:28px; color:var(--muted); text-align:center; }
+    .foot { display:flex; justify-content:space-between; gap:10px; margin-top:9px; padding-top:7px; border-top:1px solid var(--line); color:var(--muted); font-size:8px; break-inside:avoid; page-break-inside:avoid; }
+    .print-page-number { text-align:right; font-weight:800; }
+    .actions { position:fixed; right:16px; bottom:16px; display:flex; gap:7px; }
+    .actions button { padding:9px 12px; border:0; border-radius:7px; background:var(--navy); color:#fff; font-size:11px; font-weight:800; cursor:pointer; }
+    .actions button:last-child { background:#65748a; }
+    @page { size:210mm 297mm; margin:5mm; }
+    @media screen and (max-width:800px) { body { font-size:10px; }.sheet { width:calc(100% - 16px); margin:8px auto; padding:12px; }.doc-head { align-items:flex-start; flex-direction:column; }.title { text-align:left; }.table-wrap { overflow:auto; } table { min-width:980px; }.actions { position:static; justify-content:center; margin:10px 0; } }
+    @media print {
+      html, body { width:100%; min-width:0; background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+      .sheet { width:100%; min-width:0; margin:0; padding:0; box-shadow:none; }
+      .doc-head { gap:10px; padding-bottom:7px; border-bottom-width:2px; }
+      .logo { flex-basis:38px; width:38px; height:38px; font-size:15px; }
+      .org-name { font-size:13px; }
+      .sub { margin-top:1px; font-size:7px; }
+      .title { font-size:11px; }
+      .attendance-details { gap:5px; margin-bottom:7px; }
+      .attendance-detail { min-height:30px; padding:4px 6px; gap:5px; }
+      .attendance-detail i { width:19px; height:19px; font-size:9px; }
+      .attendance-detail span { font-size:6.5px; }
+      .attendance-detail strong { margin-top:1px; font-size:8px; }
+      .school-summary { gap:4px; margin-bottom:7px; padding:4px 6px; }
+      .school-summary-label, .school-chip { font-size:6.5px; }
+      .school-chip { padding:2px 5px; }
+      .table-wrap { overflow:visible; }
+      table { width:100%; min-width:0; table-layout:fixed; border-collapse:collapse; border-spacing:0; }
+      thead { display:table-header-group; }
+      tr { break-inside:avoid; page-break-inside:avoid; }
+      th, td { height:22px; padding:2px 3px; font-size:8px; line-height:1.08; overflow-wrap:anywhere; word-break:break-word; border:1px solid #a7cfc9; }
+      .attendance-th { gap:2px; }
+      .attendance-th i { font-size:7px; }
+      .attendance-table th { border-color:#70aa9f; }
+      .attendance-table td { border-color:#a7cfc9; }
+      .serial, .student-name, .mother-name { font-size:8.8px; line-height:1.08; }
+      .gender { padding:1px 4px; font-size:7.2px; }
+      .attendance-signatures { gap:12px; margin-top:8px; padding-top:5px; }
+      .signature-box span { font-size:7.5px; }
+      .signature-underscores { letter-spacing:.04em; }
+      .foot { margin-top:5px; padding-top:4px; font-size:6.5px; }
+      .actions { display:none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="sheet">
+    <header class="doc-head">
+      <div class="brand">
+        <div class="logo">{% if organization_logo %}<img src="{{ organization_logo }}" alt="{{ organization_name }} logo">{% else %}S{% endif %}</div>
+        <div><div class="org-name">{{ organization_name }}</div><div class="sub">SSN · Midowga Imtixaanka Dhexe</div></div>
+      </div>
+      <div><div class="title">Xaadirka Fasal Imtixaan</div><div class="sub" style="text-align:right">{{ exam_name or 'SSN Exam' }} · {{ academic_year_name or '' }}</div></div>
+    </header>
+
+    <div class="attendance-details">
+      <div class="attendance-detail"><i class="fa-solid fa-school"></i><div><span>Fasal-imtixaan</span><strong>{{ hall.name }}</strong></div></div>
+      <div class="attendance-detail"><i class="fa-solid fa-book-open"></i><div><span>Maadada</span><strong>{{ subject or '________________' }}</strong></div></div>
+      <div class="attendance-detail"><i class="fa-solid fa-calendar-days"></i><div><span>Taariikhda</span><strong>{{ attendance_date_label or attendance_date or '________________' }}</strong></div></div>
+    </div>
+    <div class="school-summary"><span class="school-summary-label"><i class="fa-solid fa-school"></i> Dugsiyada:</span>{% for school in school_summary %}<span class="school-chip">{% if school.logo %}<img src="{{ school.logo }}" alt="">{% else %}<i class="fa-solid fa-building"></i>{% endif %} {{ school.name }} <b>{{ school.class_text }}</b></span>{% else %}<span class="school-chip">-</span>{% endfor %}</div>
+
+    <div class="table-wrap attendance-table-wrap">
+      <table class="attendance-table">
+        <thead><tr>
+          <th><span class="attendance-th"><i class="fa-solid fa-hashtag"></i><span>#</span></span></th>
+          <th><span class="attendance-th"><i class="fa-solid fa-id-card"></i><span>Tira-taxane</span></span></th>
+          <th><span class="attendance-th"><i class="fa-solid fa-user"></i><span>Magaca Ardayga</span></span></th>
+          <th><span class="attendance-th"><i class="fa-solid fa-venus-mars"></i><span>Jinsiga</span></span></th>
+          <th><span class="attendance-th"><i class="fa-solid fa-person"></i><span>Magaca Hooyada</span></span></th>
+          <th><span class="attendance-th"><i class="fa-solid fa-school"></i><span>Dugsiga Ardayga</span></span></th>
+          <th><span class="attendance-th"><i class="fa-solid fa-graduation-cap"></i><span>Fasalka</span></span></th>
+          <th><span class="attendance-th"><i class="fa-solid fa-pen-nib"></i><span>Saxeexa Ardayga</span></span></th>
+        </tr></thead>
+        <tbody>
+          {% for row in list_rows %}
+          <tr><td>{{ row.number }}</td><td class="serial">{{ row.serial }}</td><td class="student-name"><strong>{{ row.name }}</strong></td><td><span class="gender">{{ row.gender }}</span></td><td class="mother-name">{{ row.mother_name }}</td><td>{{ row.school_name }}</td><td>{{ row.class_name }}</td><td class="signature"></td></tr>
+          {% else %}<tr><td colspan="8" class="empty">Liiska imtixaan-galayaasha lama helin.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="attendance-signatures">
+      <div class="signature-box"><span><i class="fa-solid fa-pen-nib"></i>Saxeexa Ilaaliyaha: <b class="signature-underscores">____________________________________</b></span></div>
+      <div class="signature-box"><span><i class="fa-solid fa-pen-nib"></i>Saxeexa Kormeeraha: <b class="signature-underscores">____________________________________</b></span></div>
+    </div>
+
+    <footer class="foot"><span>SSN · Xaadirka fasal-imtixaanka</span><span class="print-page-number">Bogga 1 ee {{ page_count }}</span></footer>
+  </main>
+  <div class="actions"><button type="button" onclick="window.print()">Daabac / Kaydi PDF</button><button type="button" onclick="window.close()">Xir</button></div>
+</body>
+</html>

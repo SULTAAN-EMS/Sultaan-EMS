@@ -42,6 +42,7 @@ PERMISSIONS = [
 
 ENDPOINT_PERMISSIONS = {
     "admin.dashboard": "dashboard",
+    "admin.switch_workspace": "dashboard",
     "admin.students": "students",
     "admin.student_form": "students",
     "admin.delete_student": "students",
@@ -102,6 +103,10 @@ ENDPOINT_PERMISSIONS = {
     "admin_attendance.export_pdf": ("attendance", "export"),
     "admin_attendance.print_sheet": ("attendance", "print"),
     "admin_id_cards.dashboard": "id_cards",
+    "admin_staff_id_cards.dashboard": "id_cards",
+    "admin_staff_id_cards.save_card": "id_cards",
+    "admin_staff_id_cards.report_card": "id_cards",
+    "admin_staff_id_cards.print_card": ("id_cards", "print"),
     "admin_id_cards.generate": "id_cards",
     "admin_id_cards.bulk_generate": "id_cards",
     "admin_id_cards.print_cards": ("id_cards", "print"),

@@ -36,6 +36,8 @@ from .enrollment_service import (
     student_enrollment_legacy_scope_query,
     student_enrollment_scope_query,
 )
+from .ssn_exam_models import SsnCandidateCoreMap, SsnCoreIntegration, SsnJointExam
+from .workspace_context import WORKSPACE_SSN, current_workspace
 
 attendance_bp = Blueprint("admin_attendance", __name__)
 
@@ -143,6 +145,72 @@ def attendance_student_scope_query(academic_year_id, *, exam=None, level_id=None
         legacy_class_id=class_id or getattr(exam, "academic_class_id", None),
         academic_section_id=section_id or getattr(exam, "academic_section_id", None),
     )
+
+
+def resolve_ssn_attendance_scope(ssn_exam_id, core_exam_id, academic_year_id):
+    """Resolve the SSN candidate snapshot to the existing EMS Student ids.
+
+    Attendance must use the same explicit mapping as Seat Mixer.  It must
+    never widen an SSN exam to every student enrolled in the linked core exam.
+    """
+    if not ssn_exam_id:
+        return None, None
+    if current_workspace() != WORKSPACE_SSN:
+        return None, "SSN scope-ku wuxuu shaqeeyaa oo keliya marka SSN workspace la doorto."
+    ssn_exam = db.session.get(SsnJointExam, ssn_exam_id)
+    integration = (
+        SsnCoreIntegration.query.filter_by(ssn_exam_id=ssn_exam_id).first()
+        if ssn_exam else None
+    )
+    if not ssn_exam or not integration:
+        return None, "SSN exam-kan wali lama xirin core Exam rasmi ah."
+    core_exam = db.session.get(Exam, integration.core_exam_id)
+    if not core_exam or not core_exam.is_active:
+        return None, "Core Exam-ka SSN lama heli karo ama ma aha mid firfircoon."
+    if core_exam_id and int(core_exam_id) != int(core_exam.id):
+        return None, "SSN scope-ku kuma waafaqsana Exam-ka la doortay."
+    if academic_year_id and int(core_exam.academic_year_id) != int(academic_year_id):
+        return None, "SSN exam-ka iyo sanad-dugsiyeedka la doortay isma waafaqaan."
+    student_ids = {
+        student_id for (student_id,) in db.session.query(SsnCandidateCoreMap.core_student_id)
+        .filter(SsnCandidateCoreMap.ssn_exam_id == ssn_exam_id)
+        .all()
+    }
+    if not student_ids:
+        return None, "SSN roster-ku wali ma laha core mapping. Marka hore diyaari core roster."
+    return {
+        "ssn_exam_id": ssn_exam.id,
+        "core_exam_id": core_exam.id,
+        "academic_year_id": core_exam.academic_year_id,
+        "student_ids": student_ids,
+        "exam_name": ssn_exam.title,
+    }, None
+
+
+def ssn_hall_is_allowed(hall, scope):
+    """Only expose halls whose complete active roster belongs to SSN scope."""
+    if not scope or not hall or not hall.is_active:
+        return False
+    if hall.exam_id != scope["core_exam_id"]:
+        return False
+    student_ids = {
+        student_id for (student_id,) in db.session.query(ExamHallEnrollment.student_id)
+        .filter(ExamHallEnrollment.exam_hall_id == hall.id)
+        .all()
+    }
+    # An empty hall is still safe to expose: Hall Roster can populate it with
+    # mapped SSN candidates. A mixed hall is rejected so core-school students
+    # can never leak into the SSN attendance view.
+    return student_ids.issubset(scope["student_ids"])
+
+
+def ssn_allowed_hall_or_error(hall, ssn_exam_id, core_exam_id, academic_year_id):
+    scope, error = resolve_ssn_attendance_scope(ssn_exam_id, core_exam_id, academic_year_id)
+    if error:
+        return None, error
+    if scope and not ssn_hall_is_allowed(hall, scope):
+        return None, "Hall-kan kuma jiro roster-ka SSN ama wuxuu leeyahay arday ka baxsan SSN scope-ka."
+    return scope, None
 
 
 def hall_context(academic_year_id, exam_id, exam_type_id, exam_hall_id):
@@ -1291,7 +1359,16 @@ def dashboard():
     """Redesigned Attendance Marking Page."""
     years = AcademicYear.query.order_by(AcademicYear.name.desc()).all()
     current_year = AcademicYear.query.filter_by(is_current=True).first() or (years[0] if years else None)
-    
+    ssn_exam_id = request.args.get("ssn_exam_id", type=int)
+    if ssn_exam_id:
+        _, ssn_error = resolve_ssn_attendance_scope(
+            ssn_exam_id,
+            request.args.get("exam_id", type=int),
+            request.args.get("academic_year_id", type=int) or (current_year.id if current_year else None),
+        )
+        if ssn_error:
+            abort(409, description=ssn_error)
+
     exam_types = get_exam_types(current_year.id if current_year else None)
     
     return render_template(
@@ -1303,6 +1380,7 @@ def dashboard():
         statuses=ATTENDANCE_STATUSES,
         attendance_class_colors=ATTENDANCE_CLASS_COLORS,
         settings=get_settings(),
+        ssn_exam_id=ssn_exam_id,
     )
 
 
@@ -1480,9 +1558,19 @@ def history():
 def hall_roster():
     """Hall Exam Roster Page."""
     years = AcademicYear.query.order_by(AcademicYear.name.desc()).all()
+    ssn_exam_id = request.args.get("ssn_exam_id", type=int)
+    if ssn_exam_id:
+        _, ssn_error = resolve_ssn_attendance_scope(
+            ssn_exam_id,
+            request.args.get("exam_id", type=int),
+            request.args.get("academic_year_id", type=int),
+        )
+        if ssn_error:
+            abort(409, description=ssn_error)
     return render_template(
         "admin/hall_roster.html",
         years=years,
+        ssn_exam_id=ssn_exam_id,
     )
 
 
@@ -2150,6 +2238,7 @@ def api_sessions():
     exam_id = request.args.get("exam_id", type=int)
     exam_type_id = request.args.get("exam_type_id", type=int)
     hall_id = request.args.get("exam_hall_id", type=int)
+    ssn_exam_id = request.args.get("ssn_exam_id", type=int)
     try:
         exam, legacy_exam_type = exam_scope_context(year_id, exam_id, exam_type_id)
     except ValueError as exc:
@@ -2165,6 +2254,9 @@ def api_sessions():
             hall_context(year_id, exam_id, exam_type_id, hall_id)
         except ValueError as exc:
             return jsonify({"success": False, "error": str(exc), "sessions": []}), 400
+        _, ssn_error = ssn_allowed_hall_or_error(hall, ssn_exam_id, exam.id if exam else None, year_id)
+        if ssn_error:
+            return jsonify({"success": False, "error": ssn_error, "sessions": []}), 409
         sessions = sessions_for_attendance_hall(year_id, exam, legacy_exam_type, hall)
     else:
         sessions = sessions_in_scope(year_id, exam, legacy_exam_type)
@@ -2403,6 +2495,7 @@ def api_halls():
     year_id = request.args.get("academic_year_id", type=int)
     exam_id = request.args.get("exam_id", type=int)
     legacy_exam_type_id = request.args.get("exam_type_id", type=int)
+    ssn_exam_id = request.args.get("ssn_exam_id", type=int)
 
     if not year_id or not (exam_id or legacy_exam_type_id):
         return jsonify({"success": True, "halls": []})
@@ -2418,6 +2511,11 @@ def api_halls():
     ):
         return jsonify({"success": True, "halls": []})
     halls = attendance_halls_in_scope(year_id, exam, legacy_exam_type)
+    if ssn_exam_id:
+        scope, ssn_error = resolve_ssn_attendance_scope(ssn_exam_id, exam.id if exam else None, year_id)
+        if ssn_error:
+            return jsonify({"success": False, "error": ssn_error, "halls": []}), 409
+        halls = [hall for hall in halls if ssn_hall_is_allowed(hall, scope)]
     return jsonify({
         "success": True,
         "halls": [attendance_hall_payload(hall, exam.id if exam else None) for hall in halls]
@@ -2431,6 +2529,7 @@ def api_attendance_context():
     requested_exam_type_id = request.args.get("exam_type_id", type=int)
     requested_hall_id = request.args.get("exam_hall_id", type=int)
     requested_session_id = request.args.get("exam_session_id", type=int)
+    ssn_exam_id = request.args.get("ssn_exam_id", type=int)
     if not year_id or not db.session.get(AcademicYear, year_id):
         return jsonify({"success": False, "error": "Sanad-dugsiyeedka lama heli karo."}), 400
 
@@ -2459,6 +2558,12 @@ def api_attendance_context():
     ), None)
 
     halls = attendance_halls_in_scope(year_id, exam, legacy_exam_type)
+    ssn_scope = None
+    if ssn_exam_id:
+        ssn_scope, ssn_error = resolve_ssn_attendance_scope(ssn_exam_id, exam.id if exam else None, year_id)
+        if ssn_error:
+            return jsonify({"success": False, "error": ssn_error}), 409
+        halls = [hall for hall in halls if ssn_hall_is_allowed(hall, ssn_scope)]
     selected_hall = next((hall for hall in halls if hall.id == requested_hall_id), None)
     if selected_hall is None and halls:
         selected_hall = halls[0]
@@ -2611,6 +2716,7 @@ def api_levels_and_classes():
 @attendance_bp.route("/api/hall-roster-data")
 def api_hall_roster_data():
     exam_hall_id = request.args.get("exam_hall_id", type=int)
+    ssn_exam_id = request.args.get("ssn_exam_id", type=int)
     level_id = request.args.get("academic_level_id", type=int)
     class_id = request.args.get("academic_class_id", type=int)
     q = (request.args.get("q") or "").strip().lower()
@@ -2626,6 +2732,13 @@ def api_hall_roster_data():
     exam_context = hall_exam_context(hall) if hall else None
     if not hall or not hall.is_active or not exam_context:
         return jsonify({"success": False, "error": "Hall-ka la doortay lama heli karo."}), 404
+    ssn_scope = None
+    if ssn_exam_id:
+        ssn_scope, ssn_error = ssn_allowed_hall_or_error(
+            hall, ssn_exam_id, hall.exam_id, exam_context.academic_year_id
+        )
+        if ssn_error:
+            return jsonify({"success": False, "error": ssn_error}), 409
     if class_id:
         selected_class = db.session.get(AcademicClass, class_id)
         selected_level_id = level_id or getattr(exam_context, "academic_level_id", None)
@@ -2655,6 +2768,8 @@ def api_hall_roster_data():
         enrollments = assigned_enrollment_query.order_by(
             ExamHallEnrollment.created_at, ExamHallEnrollment.id
         ).all()
+        if ssn_scope:
+            enrollments = [row for row in enrollments if row.student_id in ssn_scope["student_ids"]]
         assigned_student_ids = [enrollment.student_id for enrollment in enrollments]
     else:
         enrollments = []
@@ -2694,6 +2809,8 @@ def api_hall_roster_data():
     
     # Available pool: system students matching level/class filters NOT YET assigned
     pool_query = pool_scope_query.filter(Student.is_active.is_(True))
+    if ssn_scope:
+        pool_query = pool_query.filter(Student.id.in_(ssn_scope["student_ids"]))
 
     pool_query = pool_query.filter(
         ~Student.id.in_(db.session.query(ExamHallEnrollment.student_id).filter_by(exam_hall_id=exam_hall_id))
@@ -2796,6 +2913,7 @@ def api_assign_student():
     data = request.get_json(silent=True) or request.form
     exam_hall_id = parse_int(data.get("exam_hall_id"))
     student_id = parse_int(data.get("student_id"))
+    ssn_exam_id = parse_int(data.get("ssn_exam_id"))
 
     if not exam_hall_id or not student_id:
         return jsonify({"success": False, "error": "Invalid parameters"}), 400
@@ -2805,6 +2923,13 @@ def api_assign_student():
     exam_context = hall_exam_context(hall) if hall else None
     if not hall or not exam_context or not student or not student.is_active:
         return jsonify({"success": False, "error": "Hall-ka ama ardayga lama heli karo."}), 404
+    ssn_scope, ssn_error = ssn_allowed_hall_or_error(
+        hall, ssn_exam_id, hall.exam_id, exam_context.academic_year_id
+    ) if ssn_exam_id else (None, None)
+    if ssn_error:
+        return jsonify({"success": False, "error": ssn_error}), 409
+    if ssn_scope and student.id not in ssn_scope["student_ids"]:
+        return jsonify({"success": False, "error": "Ardaygani kuma jiro SSN roster-ka la diyaariyey."}), 400
     try:
         in_scope = student_enrollment_scope_query(exam_context.academic_year_id).filter(Student.id == student.id).first()
     except EnrollmentValidationError:
@@ -2842,6 +2967,7 @@ def api_transfer_student():
     data = request.get_json(silent=True) or request.form
     target_hall_id = parse_int(data.get("to_exam_hall_id") or data.get("exam_hall_id"))
     student_id = parse_int(data.get("student_id"))
+    ssn_exam_id = parse_int(data.get("ssn_exam_id"))
 
     if not target_hall_id or not student_id:
         return jsonify({"success": False, "error": "Invalid parameters"}), 400
@@ -2851,6 +2977,13 @@ def api_transfer_student():
     exam_context = hall_exam_context(target_hall) if target_hall else None
     if not target_hall or not target_hall.is_active or not exam_context or not student or not student.is_active:
         return jsonify({"success": False, "error": "Hall-ka ama ardayga lama heli karo."}), 404
+    ssn_scope, ssn_error = ssn_allowed_hall_or_error(
+        target_hall, ssn_exam_id, target_hall.exam_id, exam_context.academic_year_id
+    ) if ssn_exam_id else (None, None)
+    if ssn_error:
+        return jsonify({"success": False, "error": ssn_error}), 409
+    if ssn_scope and student.id not in ssn_scope["student_ids"]:
+        return jsonify({"success": False, "error": "Ardaygani kuma jiro SSN roster-ka la diyaariyey."}), 400
     try:
         in_scope = student_enrollment_scope_query(exam_context.academic_year_id).filter(Student.id == student.id).first()
     except EnrollmentValidationError:
@@ -3028,9 +3161,23 @@ def api_remove_student():
     data = request.get_json(silent=True) or request.form
     exam_hall_id = parse_int(data.get("exam_hall_id"))
     student_id = parse_int(data.get("student_id"))
+    ssn_exam_id = parse_int(data.get("ssn_exam_id"))
 
     if not exam_hall_id or not student_id:
         return jsonify({"success": False, "error": "Invalid parameters"}), 400
+
+    if ssn_exam_id:
+        hall = db.session.get(ExamHall, exam_hall_id)
+        exam_context = hall_exam_context(hall) if hall else None
+        if not hall or not exam_context:
+            return jsonify({"success": False, "error": "Hall-ka la doortay lama heli karo."}), 404
+        ssn_scope, ssn_error = ssn_allowed_hall_or_error(
+            hall, ssn_exam_id, hall.exam_id, exam_context.academic_year_id
+        )
+        if ssn_error:
+            return jsonify({"success": False, "error": ssn_error}), 409
+        if student_id not in ssn_scope["student_ids"]:
+            return jsonify({"success": False, "error": "Ardaygani kuma jiro SSN roster-ka la diyaariyey."}), 400
 
     existing = ExamHallEnrollment.query.filter_by(exam_hall_id=exam_hall_id, student_id=student_id).first()
     if existing:
@@ -3047,6 +3194,7 @@ def api_remove_class_from_hall():
     data = request.get_json(silent=True) or request.form
     exam_hall_id = parse_int(data.get("exam_hall_id"))
     academic_class_id = parse_int(data.get("academic_class_id"))
+    ssn_exam_id = parse_int(data.get("ssn_exam_id"))
     class_name = (data.get("class_name") or "").strip()
     if not exam_hall_id or (not academic_class_id and not class_name):
         return jsonify({"success": False, "error": "Fasalka la nadiifinayo lama helin."}), 400
@@ -3059,6 +3207,13 @@ def api_remove_class_from_hall():
     student_ids = [enrollment.student_id for enrollment in enrollments]
     students = Student.query.filter(Student.id.in_(student_ids)).all() if student_ids else []
     hall_context_obj = hall_exam_context(hall)
+    if ssn_exam_id:
+        ssn_scope, ssn_error = ssn_allowed_hall_or_error(
+            hall, ssn_exam_id, hall.exam_id,
+            hall_context_obj.academic_year_id if hall_context_obj else hall.academic_year_id,
+        )
+        if ssn_error:
+            return jsonify({"success": False, "error": ssn_error}), 409
     year_id = hall_context_obj.academic_year_id if hall_context_obj else getattr(hall, "academic_year_id", None)
     if not year_id:
         current_year = AcademicYear.query.filter_by(is_current=True).first()
@@ -3099,6 +3254,7 @@ def api_attendance_data():
     exam_hall_id = request.args.get("exam_hall_id", type=int)
     subject_id = request.args.get("subject_id", type=int)
     exam_session_id = request.args.get("exam_session_id", type=int)
+    ssn_exam_id = request.args.get("ssn_exam_id", type=int)
 
     if not exam_hall_id:
         return jsonify({"success": True, "students": [], "subjects": [], "tallies": {}})
@@ -3112,6 +3268,11 @@ def api_attendance_data():
                 exam_hall_id,
                 exam_session_id,
             )
+            ssn_scope, ssn_error = ssn_allowed_hall_or_error(
+                hall, ssn_exam_id, hall.exam_id, year_id
+            ) if ssn_exam_id else (None, None)
+            if ssn_error:
+                return jsonify({"success": False, "error": ssn_error}), 409
             _, allowed_pairs = timetable_level_scope(year_id, exam=exam)
             groups, tallies = session_attendance_payload(
                 hall,
@@ -3127,6 +3288,11 @@ def api_attendance_data():
                 "exam_id": exam.id if exam else None,
             })
         hall, exam, legacy_exam_type = hall_context(year_id, exam_id, exam_type_id, exam_hall_id)
+        ssn_scope, ssn_error = ssn_allowed_hall_or_error(
+            hall, ssn_exam_id, hall.exam_id, year_id
+        ) if ssn_exam_id else (None, None)
+        if ssn_error:
+            return jsonify({"success": False, "error": ssn_error}), 409
     except ValueError as exc:
         return jsonify({"success": False, "error": str(exc)}), 400
 
@@ -3246,6 +3412,7 @@ def api_mark_status():
     exam_id = parse_int(data.get("exam_id"))
     exam_type_id = parse_int(data.get("exam_type_id"))
     exam_session_id = parse_int(data.get("exam_session_id"))
+    ssn_exam_id = parse_int(data.get("ssn_exam_id"))
     status_val = (data.get("status") or "present").lower().strip()
     note_was_submitted = "note" in data
     note_value = str(data.get("note") or "").strip()
@@ -3288,6 +3455,14 @@ def api_mark_status():
             exam_session = None
     except ValueError as exc:
         return jsonify({"success": False, "error": str(exc)}), 400
+
+    ssn_scope, ssn_error = ssn_allowed_hall_or_error(
+        hall, ssn_exam_id, hall.exam_id, year_id
+    ) if ssn_exam_id else (None, None)
+    if ssn_error:
+        return jsonify({"success": False, "error": ssn_error}), 409
+    if ssn_scope and student_id not in ssn_scope["student_ids"]:
+        return jsonify({"success": False, "error": "Ardaygani kuma jiro SSN roster-ka la diyaariyey."}), 400
 
     if not lock_attendance_hall(hall.id):
         return jsonify({"success": False, "error": "Hall-ka imtixaanku hadda ma shaqaynayo."}), 409
@@ -3576,6 +3751,7 @@ def api_mark_bulk():
     exam_id = parse_int(data.get("exam_id"))
     exam_type_id = parse_int(data.get("exam_type_id"))
     exam_session_id = parse_int(data.get("exam_session_id"))
+    ssn_exam_id = parse_int(data.get("ssn_exam_id"))
     status_val = (data.get("status") or "present").lower().strip()
 
     if not exam_hall_id or (not subject_id and not exam_session_id):
@@ -3605,6 +3781,11 @@ def api_mark_bulk():
             )
             if not lock_attendance_hall(hall.id):
                 return jsonify({"success": False, "error": "Hall-ka imtixaanku hadda ma shaqaynayo."}), 409
+            _, ssn_error = ssn_allowed_hall_or_error(
+                hall, ssn_exam_id, hall.exam_id, year_id
+            ) if ssn_exam_id else (None, None)
+            if ssn_error:
+                return jsonify({"success": False, "error": ssn_error}), 409
             result = mark_session_bulk_attendance(
                 hall=hall,
                 exam=exam,
@@ -3620,6 +3801,12 @@ def api_mark_bulk():
         hall, exam, legacy_exam_type = hall_context(year_id, exam_id, exam_type_id, exam_hall_id)
     except ValueError as exc:
         return jsonify({"success": False, "error": str(exc)}), 400
+
+    _, ssn_error = ssn_allowed_hall_or_error(
+        hall, ssn_exam_id, hall.exam_id, year_id
+    ) if ssn_exam_id else (None, None)
+    if ssn_error:
+        return jsonify({"success": False, "error": ssn_error}), 409
 
     if not lock_attendance_hall(hall.id):
         return jsonify({"success": False, "error": "Hall-ka imtixaanku hadda ma shaqaynayo."}), 409
@@ -3748,6 +3935,7 @@ def export_excel():
     exam_hall_id = request.args.get("exam_hall_id", type=int)
     subject_id = request.args.get("subject_id", type=int)
     exam_session_id = request.args.get("exam_session_id", type=int)
+    ssn_exam_id = request.args.get("ssn_exam_id", type=int)
 
     query = AttendanceRecord.query
     if exam_hall_id:
@@ -3756,6 +3944,18 @@ def export_excel():
         query = query.filter_by(subject_id=subject_id)
     if exam_session_id:
         query = query.filter_by(exam_session_id=exam_session_id)
+    if ssn_exam_id:
+        hall = db.session.get(ExamHall, exam_hall_id) if exam_hall_id else None
+        hall_context_obj = hall_exam_context(hall) if hall else None
+        scope, ssn_error = ssn_allowed_hall_or_error(
+            hall,
+            ssn_exam_id,
+            hall.exam_id if hall else None,
+            hall_context_obj.academic_year_id if hall_context_obj else None,
+        ) if hall else (None, "Hall-ka SSN lama dooran.")
+        if ssn_error:
+            abort(409, description=ssn_error)
+        query = query.filter(AttendanceRecord.student_id.in_(scope["student_ids"]))
 
     records = (
         query
@@ -3821,6 +4021,7 @@ def _attendance_report_context():
     exam_type_id = request.args.get("exam_type_id", type=int)
     hall_id = request.args.get("exam_hall_id", type=int)
     session_id = request.args.get("exam_session_id", type=int)
+    ssn_exam_id = request.args.get("ssn_exam_id", type=int)
     scoped_hall = db.session.get(ExamHall, hall_id) if hall_id else None
     hall_exam = hall_exam_context(scoped_hall) if scoped_hall else None
     if hall_exam:
@@ -3844,6 +4045,11 @@ def _attendance_report_context():
         )
     except ValueError as exc:
         abort(400, description=str(exc))
+
+    if ssn_exam_id:
+        _, ssn_error = ssn_allowed_hall_or_error(hall, ssn_exam_id, hall.exam_id, year_id)
+        if ssn_error:
+            abort(409, description=ssn_error)
 
     _, allowed_pairs = timetable_level_scope(year_id, exam=exam)
     groups, tallies = session_attendance_payload(

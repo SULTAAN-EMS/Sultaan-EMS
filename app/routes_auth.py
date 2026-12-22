@@ -7,6 +7,7 @@ from .models import Setting, User
 from .audit import audit
 from . import db
 from .services import get_settings, validate_admin_password
+from .workspace_context import WORKSPACE_SESSION_KEY, WORKSPACE_TAYSIIR
 
 auth_bp = Blueprint("auth", __name__)
 
@@ -34,6 +35,9 @@ def login():
                 flash("Teachers must use the dedicated Teacher Portal login.", "warning")
                 return redirect(url_for("teacher_portal.login"))
             login_user(user, remember=remember)
+            # A fresh admin login starts in the legacy workspace. SSN must be
+            # selected explicitly from the workspace switcher.
+            session[WORKSPACE_SESSION_KEY] = WORKSPACE_TAYSIIR
             session_timeout = get_settings().get("admin_session_timeout_minutes", "15")
             try:
                 session_timeout = max(5, min(1440, int(session_timeout)))
@@ -61,6 +65,7 @@ def logout():
     audit("Logout", f"User {current_user.username} logged out")
     db.session.commit()
     logout_user()
+    session.pop(WORKSPACE_SESSION_KEY, None)
     flash("You have been logged out.", "success")
     if was_teacher:
         return redirect(url_for("teacher_portal.login"))

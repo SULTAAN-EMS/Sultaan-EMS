@@ -1,0 +1,80 @@
+{% extends "teacher/base.html" %}
+{% block teacher_title %}SSN · QR Scanner{% endblock %}
+{% block teacher_filters %}{% endblock %}
+{% block teacher_content %}
+<style>
+  .ssn-scan-page{max-width:820px;margin:0 auto;padding:24px 22px 70px;color:#153b60}
+  .ssn-scan-hero{padding:24px 26px;border-radius:22px;background:linear-gradient(115deg,#092e5d,#087e7c);color:#fff;box-shadow:0 18px 42px rgba(10,57,92,.18)}
+  .ssn-scan-kicker{display:flex;align-items:center;gap:8px;color:#a5ffe1;font-size:12px;font-weight:850;letter-spacing:.08em;text-transform:uppercase}.ssn-scan-hero h1{margin:8px 0 5px;font-size:30px;line-height:1.15}.ssn-scan-hero p{margin:0;color:#d8f5f1;font-size:13px}
+  .ssn-scan-panel{margin-top:18px;padding:18px;border:1px solid #d8e8f2;border-radius:20px;background:#fff;box-shadow:0 12px 30px rgba(19,64,95,.08)}
+  .ssn-camera-frame{position:relative;overflow:hidden;min-height:360px;border-radius:16px;background:#092e5d}.ssn-camera-frame video{display:block;width:100%;height:360px;object-fit:cover}.ssn-camera-frame:after{content:"";position:absolute;inset:18% 12%;border:2px solid #a5ffe1;border-radius:18px;box-shadow:0 0 0 999px #092e5d44;pointer-events:none}.ssn-scan-line{position:absolute;z-index:2;left:15%;right:15%;top:50%;height:2px;background:#70ffe0;box-shadow:0 0 16px #70ffe0;animation:ssn-scan-line 2s ease-in-out infinite}@keyframes ssn-scan-line{0%,100%{transform:translateY(-115px)}50%{transform:translateY(115px)}}
+  .ssn-scan-status{display:flex;align-items:center;gap:8px;margin-top:12px;padding:11px 13px;border-radius:11px;background:#f3f8fc;color:#5e7c94;font-size:12px}.ssn-scan-status.ok{background:#ecfdf5;color:#047857}.ssn-scan-status.error{background:#fff1f2;color:#a1263c}.ssn-scan-actions{display:flex;gap:9px;margin-top:12px}.ssn-scan-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:0 15px;border:0;border-radius:11px;background:#0b9187;color:#fff;font-weight:850;text-decoration:none;cursor:pointer}.ssn-scan-btn.secondary{background:#edf4fa;color:#2c5778}
+  @media(max-width:620px){.ssn-scan-page{padding:14px 10px 60px}.ssn-scan-hero{padding:20px}.ssn-scan-hero h1{font-size:24px}.ssn-camera-frame,.ssn-camera-frame video{min-height:300px;height:300px}.ssn-scan-actions{flex-direction:column}}
+</style>
+<main class="ssn-scan-page">
+  <section class="ssn-scan-hero"><div class="ssn-scan-kicker"><i class="fa-solid fa-shield-halved"></i> SSN · Waaxda Natiijooyinka</div><h1>QR Scanner-ka SSN</h1><p>Scan garee sticker-ka ardayga; xogta ardayga iyo maaddada gelintu waxay ka furmayaan teacher result entry.</p></section>
+  <section class="ssn-scan-panel">
+    {% if assignment %}
+      <div class="ssn-camera-frame"><video id="ssnQrVideo" playsinline muted></video><span class="ssn-scan-line" aria-hidden="true"></span></div>
+      <div id="ssnScanStatus" class="ssn-scan-status"><i class="fa-solid fa-camera"></i><span>Camera-da waa la diyaarinayaa...</span></div>
+      <div class="ssn-scan-actions"><button id="ssnScanRetry" class="ssn-scan-btn secondary" type="button" hidden><i class="fa-solid fa-rotate-right"></i> Dib u fur camera-da</button><a class="ssn-scan-btn secondary" href="{{ url_for('teacher_portal.ssn_result_entry', assignment_id=assignment.id) }}"><i class="fa-solid fa-keyboard"></i> Geli Reference Code</a></div>
+    {% else %}
+      <div class="ssn-scan-status error"><i class="fa-solid fa-circle-exclamation"></i><span>Macallinkan SSN exam looma xilsaarin.</span></div>
+    {% endif %}
+  </section>
+</main>
+{% if assignment %}
+<script src="{{ url_for('static', filename='vendor/qr-scanner.umd.min.js', v=qr_scanner_version) }}"></script>
+<script>
+(function () {
+  const video = document.getElementById('ssnQrVideo');
+  const status = document.getElementById('ssnScanStatus');
+  const retry = document.getElementById('ssnScanRetry');
+  const entryUrl = {{ url_for('teacher_portal.ssn_result_entry', assignment_id=assignment.id)|tojson }};
+  let scanner;
+  let navigating = false;
+  function setStatus(message, type) {
+    status.className = 'ssn-scan-status' + (type ? ' ' + type : '');
+    status.innerHTML = '<i class="fa-solid ' + (type === 'error' ? 'fa-triangle-exclamation' : type === 'ok' ? 'fa-circle-check' : 'fa-camera') + '"></i><span>' + message + '</span>';
+  }
+  function tokenFromValue(value) {
+    const text = String(value || '').trim();
+    try {
+      const url = new URL(text, window.location.origin);
+      const match = url.pathname.match(/\/ssn\/results\/scan\/candidate\/([^/]+)/);
+      if (match) return decodeURIComponent(match[1]);
+    } catch (error) {}
+    return /^[A-Za-z0-9_-]{16,180}$/.test(text) ? text : '';
+  }
+  async function startScanner() {
+    retry.hidden = true;
+    setStatus('Camera-da waa la furayaa...', '');
+    try {
+      if (scanner) await scanner.stop();
+      scanner = new QrScanner(video, result => {
+        if (navigating) return;
+        const token = tokenFromValue(result && result.data ? result.data : result);
+        if (!token) {
+          setStatus('QR-ga la scan gareeyey ma aha SSN sticker sax ah.', 'error');
+          return;
+        }
+        navigating = true;
+        scanner.stop();
+        setStatus('QR-ga waa la aqoonsaday; xogta ardayga waa la furayaa...', 'ok');
+        window.location.href = entryUrl + '&qr_token=' + encodeURIComponent(token);
+      }, { preferredCamera: 'environment', highlightScanRegion: false, highlightCodeOutline: false });
+      await scanner.start();
+      setStatus('Camera-da waa diyaar. Ku hagaaji QR-ga sticker-ka sanduuqa.', 'ok');
+    } catch (error) {
+      console.error(error);
+      setStatus('Camera lama furi karin. Hubi HTTPS iyo camera permission-ka browser-ka.', 'error');
+      retry.hidden = false;
+    }
+  }
+  retry.addEventListener('click', startScanner);
+  startScanner();
+  window.addEventListener('pagehide', () => { if (scanner) scanner.stop(); });
+})();
+</script>
+{% endif %}
+{% endblock %}

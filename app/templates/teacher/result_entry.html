@@ -3,6 +3,13 @@
 {% block teacher_filters %}{% endblock %}
 {% block teacher_content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-result-entry.css', v='teacher-mobile-scroll-fix-20261206-3') }}">
+{% if ssn_teacher_assignments %}
+<style>
+  .ssn-teacher-bridge{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:18px auto 0;max-width:1180px;padding:16px 18px;border:1px solid #b8e4dc;border-radius:18px;background:linear-gradient(110deg,#effcf9,#f7fbff);box-shadow:0 12px 30px rgba(22,77,112,.08)}
+  .ssn-teacher-bridge-copy{display:flex;align-items:center;gap:12px;min-width:0}.ssn-teacher-bridge-mark{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:#0c8b83;color:#fff;font-size:18px;flex:none}.ssn-teacher-bridge-copy strong{display:block;color:#103b63;font-size:15px}.ssn-teacher-bridge-copy small{display:block;color:#68839b;margin-top:3px}.ssn-teacher-bridge-links{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}.ssn-teacher-bridge-link{display:inline-flex;align-items:center;gap:8px;padding:10px 13px;border-radius:11px;background:#e5f4f6;color:#075d70;text-decoration:none;font-weight:800;font-size:12px;transition:transform .18s ease,background .18s ease}.ssn-teacher-bridge-link:hover{background:#d4eff0;transform:translateY(-1px)}
+  @media (max-width:760px){.ssn-teacher-bridge{align-items:flex-start;flex-direction:column}.ssn-teacher-bridge-links{justify-content:flex-start;width:100%}}
+</style>
+{% endif %}
 <section class="result-entry-page" id="resultEntryPage"
   data-max-score="{{ max_score if max_score is not none else '' }}"
   data-assignment-id="{{ assignment.id if assignment else '' }}"
@@ -33,6 +40,14 @@
   </header>
 
   <div class="re-main">
+    {% if ssn_teacher_assignments %}
+      <section class="ssn-teacher-bridge" aria-label="Xilsaarista SSN">
+        <div class="ssn-teacher-bridge-copy"><span class="ssn-teacher-bridge-mark"><i class="fa-solid fa-globe" aria-hidden="true"></i></span><div><strong>Waxaad leedahay xilsaaris SSN</strong><small>Gelinta SSN waxay ku jirtaa bog gaar ah; xogta Taysiir halkaan lama beddelayo.</small></div></div>
+        <div class="ssn-teacher-bridge-links">
+          {% for ssn_assignment in ssn_teacher_assignments %}<a class="ssn-teacher-bridge-link" href="{{ url_for('teacher_portal.ssn_result_entry', assignment_id=ssn_assignment.id) }}"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i><span>{{ ssn_assignment.exam.title }} · {{ ssn_assignment.ssn_subject.name }}</span></a>{% endfor %}
+        </div>
+      </section>
+    {% endif %}
     {% if assignments %}
       {% if assignment %}
         {% set submission_status = submission.status if submission else 'draft' %}

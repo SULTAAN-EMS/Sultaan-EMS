@@ -36,6 +36,7 @@
           <input type="hidden" name="level_id" value="{{ result_context.level_id if result_context else (scope_info.level.id if scope_info and scope_info.level else '') }}">
           <input type="hidden" name="class_id" value="{{ result_context.class_id if result_context else (scope_info.class.id if scope_info and scope_info.class else '') }}">
           <input type="hidden" name="section_id" value="{{ result_context.section_id if result_context else (scope_info.section.id if scope_info and scope_info.section else '') }}">
+          <input type="hidden" name="ssn_exam_id" value="{{ result_context.ssn_exam_id if result_context else (ssn_exam_id or '') }}">
           <label class="rh-btn primary" style="cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; font-weight: 600; border-radius: 10px; background: #0f172a; color: white;">
             <i class="fa-solid fa-file-import"></i> Import Results
             <input type="file" name="file" accept=".xlsx" required style="display: none;" onchange="handleResultImport(this)">
@@ -217,7 +218,16 @@
         </span>
       </div>
 
+      <input type="hidden" name="ssn_exam_id" value="{{ result_context.ssn_exam_id if result_context else (ssn_exam_id or '') }}">
+
     </form>
+
+    {% if ssn_scope %}
+      <div class="alert alert-info d-flex align-items-center gap-2" role="status" style="border-radius:12px; border:1px solid #bfdbfe; background:#eff6ff; color:#1e3a8a; margin: 14px 0 0;">
+        <i class="fa-solid fa-shield-halved"></i>
+        <span><strong>SSN scope:</strong> waxaa la tusayaa oo keliya {{ ssn_scope.candidate_count }} candidate oo ku jira {{ ssn_scope.ssn_exam_id }}. Taysiir roster-ka intiisa kale lama taabanayo.</span>
+      </div>
+    {% endif %}
 
     <input type="hidden" id="csrfToken" value="{{ csrf_token() }}">
     <input type="hidden" id="yearId" value="{{ result_context.year_id if result_context else (selected_year.id if selected_year else '') }}">
@@ -225,6 +235,7 @@
     <input type="hidden" id="levelId" value="{{ result_context.level_id if result_context else (scope_info.level.id if scope_info and scope_info.level else '') }}">
     <input type="hidden" id="classId" value="{{ result_context.class_id if result_context else (scope_info.class.id if scope_info and scope_info.class else '') }}">
     <input type="hidden" id="sectionId" value="{{ result_context.section_id if result_context else (scope_info.section.id if scope_info and scope_info.section else '') }}">
+    <input type="hidden" id="ssnExamId" value="{{ result_context.ssn_exam_id if result_context else (ssn_exam_id or '') }}">
 
     {% if not selected_exam %}
       <div class="rh-entry-empty">
@@ -530,6 +541,7 @@ async function autosaveScore(input) {
   formData.append('level_id', document.getElementById('levelId').value);
   formData.append('class_id', document.getElementById('classId').value);
   formData.append('section_id', document.getElementById('sectionId').value);
+  formData.append('ssn_exam_id', document.getElementById('ssnExamId').value);
   formData.append('student_id', input.dataset.studentId);
   formData.append('subject_id', input.dataset.subjectId);
   formData.append('score', input.value);
@@ -642,6 +654,8 @@ function downloadClassTemplate() {
   if (levelId) params.append('level_id', levelId);
   if (classId) params.append('class_id', classId);
   if (sectionId) params.append('section_id', sectionId);
+  const ssnExamId = document.getElementById('ssnExamId')?.value || '';
+  if (ssnExamId) params.append('ssn_exam_id', ssnExamId);
 
   const downloadUrl = "{{ url_for('admin_advanced_results.result_import_template') }}?" + params.toString();
   window.location.href = downloadUrl;

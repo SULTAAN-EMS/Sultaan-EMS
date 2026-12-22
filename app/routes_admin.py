@@ -61,6 +61,7 @@ from .promotion_service import (
     verify_promotion_rule_persistence,
 )
 from .student_results_portal import result_portal_shift_states
+from .workspace_context import WORKSPACE_SSN, current_workspace, set_current_workspace
 
 admin_bp = Blueprint("admin", __name__)
 
@@ -186,7 +187,20 @@ def generate_invigilator_password():
 @admin_bp.before_request
 @login_required
 def require_login():
+    # Legacy admin pages must never be opened under the SSN workspace. The
+    # explicit switch route is the only exception; SSN has its own blueprint.
+    if current_workspace() == WORKSPACE_SSN and request.endpoint != "admin.switch_workspace":
+        return redirect(url_for("ssn_exam.index"))
     enforce_endpoint_permission()
+
+
+@admin_bp.post("/workspace/switch")
+def switch_workspace():
+    """Switch the explicit admin workspace without changing school data."""
+    if current_user.role not in {"admin", "super_admin"}:
+        abort(403)
+    workspace = set_current_workspace(request.form.get("workspace"))
+    return redirect(url_for("ssn_exam.index" if workspace == "ssn" else "admin.dashboard"))
 
 
 @admin_bp.route("/")

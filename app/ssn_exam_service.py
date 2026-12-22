@@ -1,0 +1,388 @@
+"""Small, auditable services for copying students into an SSN exam snapshot."""
+
+import secrets
+import re
+import string
+import unicodedata
+
+from sqlalchemy import func
+
+from . import db
+from .enrollment_service import create_enrollment
+from .models import AcademicYearClass, AcademicYearLevel, Student
+from .ssn_exam_models import (
+    SsnAdmissionCard,
+    SsnCandidateCoreMap,
+    SsnCandidateReferenceCode,
+    SsnExamCandidate,
+    SsnJointExam,
+    SsnOrganization,
+    SsnSchool,
+)
+
+
+REFERENCE_CODE_ALPHABETS = {
+    "letters": string.ascii_uppercase,
+    "numbers": string.digits,
+    "alphanumeric": string.ascii_uppercase + string.digits,
+}
+
+
+def _reference_code_config(organization=None):
+    """Return the SSN-wide sticker code rules with safe legacy defaults."""
+    constant = (getattr(organization, "reference_code_constant", None) or "SSN").strip().upper()
+    if not re.fullmatch(r"[A-Z0-9]{1,20}", constant):
+        constant = "SSN"
+    separator = getattr(organization, "reference_code_separator", "-")
+    if separator not in {"", "-", "/"}:
+        separator = "-"
+    mode = getattr(organization, "reference_code_mode", "alphanumeric") or "alphanumeric"
+    if mode not in REFERENCE_CODE_ALPHABETS:
+        mode = "alphanumeric"
+    try:
+        length = int(getattr(organization, "reference_code_length", 4) or 4)
+    except (TypeError, ValueError):
+        length = 4
+    length = min(max(length, 4), 20)
+    return {
+        "constant": constant,
+        "separator": separator,
+        "mode": mode,
+        "length": length,
+        "alphabet": REFERENCE_CODE_ALPHABETS[mode],
+    }
+
+
+def _reference_code_matches_config(value, organization=None):
+    """Validate a newly entered code against the SSN-wide generator rules."""
+    config = _reference_code_config(organization)
+    prefix = f"{config['constant']}{config['separator']}"
+    if not value.startswith(prefix):
+        return False
+    body = value[len(prefix):]
+    return len(body) == config["length"] and all(character in config["alphabet"] for character in body)
+
+
+def _new_candidate_code(exam_id):
+    exam = db.session.get(SsnJointExam, exam_id)
+    config = _reference_code_config(exam.organization if exam else None)
+    prefix = f"{config['constant']}{config['separator']}"
+    while True:
+        body = "".join(secrets.choice(config["alphabet"]) for _ in range(config["length"]))
+        code = f"{prefix}{body}"
+        if (
+            not SsnExamCandidate.query.filter_by(candidate_code=code).first()
+            and not SsnCandidateReferenceCode.query.filter_by(reference_code=code).first()
+        ):
+            return code
+
+
+def _reserve_candidate_reference_code(candidate):
+    """Keep the current code in the permanent no-reuse ledger."""
+    db.session.add(SsnCandidateReferenceCode(
+        reference_code=(candidate.candidate_code or "").strip().upper(),
+        candidate_id=candidate.id,
+        exam_id=candidate.exam_id,
+    ))
+
+
+def _new_qr_token():
+    return secrets.token_urlsafe(30)
+
+
+def _new_school_student_identity(exam_school):
+    """Allocate the next immutable SSN serial across every SSN school."""
+    school = (
+        db.session.query(SsnSchool)
+        .filter_by(id=exam_school.school_id)
+        .with_for_update()
+        .one()
+    )
+    organization = (
+        db.session.query(SsnOrganization)
+        .filter_by(id=school.organization_id)
+        .with_for_update()
+        .one()
+    )
+    serial = max(int(organization.next_candidate_serial or 1), 1)
+    organization.next_candidate_serial = serial + 1
+    return serial, _format_global_student_id(organization, school, serial)
+
+
+def _format_global_student_id(organization, school, serial):
+    constant = re.sub(
+        r"[^A-Z0-9]", "", (organization.candidate_id_constant or organization.code or "SSN").upper()
+    ) or "SSN"
+    school_prefix = re.sub(
+        r"[^A-Z0-9]", "", (school.student_id_prefix or school.code or "SCH").upper()
+    ) or "SCH"
+    separator = organization.candidate_id_separator if organization.candidate_id_separator in {"", "-", "/"} else "-"
+    try:
+        padding = min(max(int(organization.candidate_id_padding or 4), 1), 8)
+    except (TypeError, ValueError):
+        padding = 4
+    return f"{constant}{separator}{school_prefix}{separator}{int(serial):0{padding}d}"
+
+
+def preview_next_school_student_id(exam_school):
+    """Preview the next ID for the school portal without reserving it."""
+    school = exam_school.school
+    organization = school.organization
+    serial = max(int(organization.next_candidate_serial or 1), 1)
+    return _format_global_student_id(organization, school, serial)
+
+
+def migrate_legacy_school_student_ids(*, organization):
+    """Convert old school-scoped IDs once, without touching Taysiir data.
+
+    Existing global IDs are left unchanged. Legacy candidates receive the next
+    unused organization serial in registration order, and issued admission
+    card numbers are kept in sync with the new candidate ID.
+    """
+    locked_organization = (
+        db.session.query(SsnOrganization)
+        .filter_by(id=organization.id)
+        .with_for_update()
+        .one()
+    )
+    candidates = (
+        db.session.query(SsnExamCandidate)
+        .join(SsnExamCandidate.exam)
+        .filter(
+            SsnJointExam.organization_id == locked_organization.id,
+            SsnExamCandidate.global_student_serial.is_(None),
+        )
+        .order_by(SsnExamCandidate.created_at.asc(), SsnExamCandidate.id.asc())
+        .all()
+    )
+    used_serials = {
+        int(serial)
+        for (serial,) in db.session.query(SsnExamCandidate.global_student_serial)
+        .join(SsnExamCandidate.exam)
+        .filter(
+            SsnJointExam.organization_id == locked_organization.id,
+            SsnExamCandidate.global_student_serial.isnot(None),
+        )
+        .with_for_update()
+        .all()
+    }
+    serial = max(int(locked_organization.next_candidate_serial or 1), 1)
+    changed = 0
+    for candidate in candidates:
+        while serial in used_serials:
+            serial += 1
+        candidate.global_student_serial = serial
+        candidate.school_student_serial = serial
+        candidate.school_student_id = _format_global_student_id(
+            locked_organization,
+            candidate.exam_school.school,
+            serial,
+        )
+        if candidate.admission_card:
+            candidate.admission_card.card_number = f"{candidate.exam.exam_code}-{candidate.school_student_id}"
+        used_serials.add(serial)
+        serial += 1
+        changed += 1
+    locked_organization.next_candidate_serial = serial
+    return changed
+
+
+def copy_student_snapshot(*, exam, exam_school, student, level_label, class_label, section_label=None, user_id=None):
+    """Copy an existing school's student without mutating the source record."""
+    existing = SsnExamCandidate.query.filter_by(
+        exam_id=exam.id,
+        source_student_id=student.id,
+    ).first()
+    if existing:
+        raise ValueError("Ardaygan hore ayaa loogu daray imtixaanka SSN.")
+
+    school_student_serial, school_student_id = _new_school_student_identity(exam_school)
+    candidate = SsnExamCandidate(
+        exam_id=exam.id,
+        exam_school_id=exam_school.id,
+        school_id=exam_school.school_id,
+        source_student_id=student.id,
+        source_type="copied",
+        source_student_code=student.student_code,
+        external_reference=student.student_code,
+        candidate_code=_new_candidate_code(exam.id),
+        school_student_id=school_student_id,
+        school_student_serial=school_student_serial,
+        global_student_serial=school_student_serial,
+        qr_token=_new_qr_token(),
+        full_name_snapshot=student.full_name,
+        mother_name_snapshot=student.mother_name,
+        phone_snapshot=student.phone,
+        gender_snapshot=student.gender,
+        level_label=level_label,
+        class_label=class_label,
+        section_label=section_label,
+        photo_path_snapshot=student.photo_path,
+    )
+    db.session.add(candidate)
+    _reserve_candidate_reference_code(candidate)
+    return candidate
+
+
+def create_external_snapshot(*, exam, exam_school, full_name, external_reference, level_label, class_label, section_label=None, gender=None, mother_name=None, phone=None, photo_path=None):
+    """Create a candidate for a partner school that has no Taysiir Student row."""
+    reference = (external_reference or "").strip() or None
+    if reference and SsnExamCandidate.query.filter_by(exam_id=exam.id, external_reference=reference).first():
+        raise ValueError("External reference-kan hore ayuu imtixaankan ugu jiraa.")
+    school_student_serial, school_student_id = _new_school_student_identity(exam_school)
+    candidate = SsnExamCandidate(
+        exam_id=exam.id,
+        exam_school_id=exam_school.id,
+        school_id=exam_school.school_id,
+        source_type="external",
+        source_student_code=reference,
+        external_reference=reference,
+        candidate_code=_new_candidate_code(exam.id),
+        school_student_id=school_student_id,
+        school_student_serial=school_student_serial,
+        global_student_serial=school_student_serial,
+        qr_token=_new_qr_token(),
+        full_name_snapshot=full_name.strip(),
+        mother_name_snapshot=(mother_name or "").strip() or None,
+        phone_snapshot=(phone or "").strip() or None,
+        gender_snapshot=(gender or "").strip() or None,
+        photo_path_snapshot=(photo_path or "").strip() or None,
+        level_label=level_label.strip(),
+        class_label=class_label.strip(),
+        section_label=(section_label or "").strip() or None,
+    )
+    db.session.add(candidate)
+    _reserve_candidate_reference_code(candidate)
+    return candidate
+
+
+def issue_admission_card(*, exam, candidate):
+    """Issue one stable admission card without changing the candidate snapshot."""
+    existing = SsnAdmissionCard.query.filter_by(candidate_id=candidate.id).first()
+    desired_card_number = f"{exam.exam_code}-{candidate.school_student_id or candidate.candidate_code.removeprefix('SSN-')}"
+    if existing:
+        if existing.card_number != desired_card_number:
+            existing.card_number = desired_card_number
+        if existing.status == "revoked":
+            existing.status = "issued"
+            existing.revoked_at = None
+        return existing
+    card = SsnAdmissionCard(
+        exam_id=exam.id,
+        candidate_id=candidate.id,
+        school_id=candidate.school_id,
+        card_number=desired_card_number,
+        status="issued",
+    )
+    db.session.add(card)
+    return card
+
+
+def sync_copied_candidate_maps(*, exam):
+    """Map only candidates copied from existing EMS students; never create core students."""
+    mapped = 0
+    for candidate in SsnExamCandidate.query.filter_by(exam_id=exam.id, source_type="copied").all():
+        if not candidate.source_student_id:
+            continue
+        existing = SsnCandidateCoreMap.query.filter_by(candidate_id=candidate.id).first()
+        if existing:
+            continue
+        db.session.add(SsnCandidateCoreMap(
+            ssn_exam_id=exam.id,
+            candidate_id=candidate.id,
+            core_student_id=candidate.source_student_id,
+            mapping_source="copied_source",
+        ))
+        mapped += 1
+    return mapped
+
+
+def _scope_key(value):
+    value = unicodedata.normalize("NFKD", str(value or "")).encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^a-z0-9]+", "", value.lower())
+
+
+def _find_year_level(year_id, label):
+    levels = AcademicYearLevel.query.filter_by(academic_year_id=year_id, is_active=True).order_by(AcademicYearLevel.sort_order.asc(), AcademicYearLevel.id.asc()).all()
+    wanted = _scope_key(label)
+    exact = [item for item in levels if _scope_key(item.name) == wanted]
+    if len(exact) == 1:
+        return exact[0]
+    partial = [item for item in levels if wanted and (wanted in _scope_key(item.name) or _scope_key(item.name) in wanted)]
+    if len(partial) == 1:
+        return partial[0]
+    aliases = []
+    if any(token in wanted for token in ("form4", "grade8", "8aad")):
+        aliases = [item for item in levels if ("sare" in _scope_key(item.name) if "form4" in wanted else "dhexe" in _scope_key(item.name))]
+    if len(aliases) == 1:
+        return aliases[0]
+    raise ValueError(f"Heerka '{label}' si cad looguma waafajin karo Sannadka core exam-ka.")
+
+
+def _find_year_class(level, label):
+    classes = AcademicYearClass.query.filter_by(academic_year_level_id=level.id, is_active=True).order_by(AcademicYearClass.sort_order.asc(), AcademicYearClass.id.asc()).all()
+    wanted = _scope_key(label)
+    exact = [item for item in classes if _scope_key(item.name) == wanted]
+    if len(exact) == 1:
+        return exact[0]
+    partial = [item for item in classes if wanted and (wanted in _scope_key(item.name) or _scope_key(item.name) in wanted)]
+    if len(partial) == 1:
+        return partial[0]
+    raise ValueError(f"Fasalka '{label}' si cad looguma waafajin karo heerka '{level.name}'.")
+
+
+def prepare_core_roster(*, exam, integration):
+    """Project SSN snapshots into the existing EMS student/enrollment contract.
+
+    This is deliberately explicit and reversible through the SSN mapping table.
+    Source students are reused; external candidates receive an SSN-prefixed core
+    identity only after their level/class can be matched unambiguously.
+    """
+    core_exam = integration.core_exam
+    if not core_exam or not core_exam.academic_year_id:
+        raise ValueError("Core exam-ku waa inuu leeyahay sannad-dugsiyeed rasmi ah.")
+
+    sync_copied_candidate_maps(exam=exam)
+    created = 0
+    for candidate in SsnExamCandidate.query.filter_by(exam_id=exam.id).order_by(SsnExamCandidate.id.asc()).all():
+        if SsnCandidateCoreMap.query.filter_by(candidate_id=candidate.id).first():
+            continue
+        level = _find_year_level(core_exam.academic_year_id, candidate.level_label)
+        year_class = _find_year_class(level, candidate.class_label)
+        existing_student = Student.query.filter_by(student_code=candidate.candidate_code).first()
+        if existing_student:
+            student = existing_student
+        else:
+            student = Student(
+                student_code=candidate.candidate_code,
+                full_name=candidate.full_name_snapshot,
+                mother_name=candidate.mother_name_snapshot,
+                phone=candidate.phone_snapshot,
+                gender=candidate.gender_snapshot,
+                level=level.name,
+                section=candidate.section_label,
+                photo_path=candidate.photo_path_snapshot,
+                academic_year_id=core_exam.academic_year_id,
+                academic_level_id=level.legacy_level_id,
+                academic_class_id=year_class.legacy_class_id,
+                is_active=True,
+                note=f"SSN projection · {exam.exam_code} · source candidate {candidate.candidate_code}",
+            )
+            db.session.add(student)
+            db.session.flush()
+            created += 1
+        enrollment = create_enrollment(
+            student.id,
+            core_exam.academic_year_id,
+            level.id,
+            year_class.id,
+            enrollment_source="import",
+            notes=f"SSN projection · {exam.exam_code}; source candidate snapshot retained separately",
+        )
+        db.session.add(SsnCandidateCoreMap(
+            ssn_exam_id=exam.id,
+            candidate_id=candidate.id,
+            core_student_id=student.id,
+            mapping_source="ssn_projection",
+        ))
+    return created

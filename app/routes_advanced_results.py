@@ -59,6 +59,8 @@ from .student_portal_access import (
     shift_label,
     valid_access_code,
 )
+from .ssn_exam_models import SsnCandidateCoreMap, SsnCoreIntegration, SsnJointExam
+from .workspace_context import WORKSPACE_SSN, current_workspace
 
 advanced_results_bp = Blueprint("admin_advanced_results", __name__)
 
@@ -700,6 +702,48 @@ def _validate_result_entry_scope(academic_year, exam, level_id, class_id, sectio
         "year_level": year_level,
         "year_class": year_class,
     }
+
+
+def _resolve_ssn_result_scope(ssn_exam_id, selected_exam, selected_year):
+    """Resolve the explicit SSN candidate projection for Result Entry.
+
+    Result Entry normally works with the school's complete enrollment scope.
+    When an SSN exam is supplied, the mapped core Student ids are the only
+    permitted population.  Keeping this guard here makes the adapter fail
+    closed without changing the legacy Taysiir path when no SSN id is passed.
+    """
+    if not ssn_exam_id:
+        return None, None
+    if current_workspace() != WORKSPACE_SSN:
+        return None, "SSN scope-ku wuxuu shaqeeyaa oo keliya marka SSN workspace la doorto."
+
+    ssn_exam = db.session.get(SsnJointExam, ssn_exam_id)
+    integration = (
+        SsnCoreIntegration.query.filter_by(ssn_exam_id=ssn_exam_id).first()
+        if ssn_exam else None
+    )
+    if not ssn_exam or not integration:
+        return None, "SSN exam-kan wali lama xirin core Exam rasmi ah."
+    if not selected_exam or integration.core_exam_id != selected_exam.id:
+        return None, "SSN scope-ku kuma waafaqsana Exam-ka la doortay."
+    if not selected_year or selected_exam.academic_year_id != selected_year.id:
+        return None, "SSN exam-ka iyo sannadka la doortay isma waafaqsana."
+
+    student_ids = {
+        student_id
+        for (student_id,) in db.session.query(SsnCandidateCoreMap.core_student_id)
+        .filter(SsnCandidateCoreMap.ssn_exam_id == ssn_exam_id)
+        .all()
+    }
+    if not student_ids:
+        return None, "SSN roster-ku wali ma laha core mapping. Marka hore diyaari core roster."
+
+    return {
+        "ssn_exam_id": ssn_exam.id,
+        "core_exam_id": integration.core_exam_id,
+        "student_ids": student_ids,
+        "candidate_count": len(student_ids),
+    }, None
 
 
 def students_for_scope_query(academic_year_id, level_id=None, class_id=None, section_id=None, exam=None):
@@ -2999,6 +3043,7 @@ def result_entry():
     level_id = int_or_none(request.args.get("level_id"))
     class_id = int_or_none(request.args.get("class_id"))
     section_id = int_or_none(request.args.get("section_id"))
+    ssn_exam_id = int_or_none(request.args.get("ssn_exam_id"))
     
     selected_year = get_default_academic_year(year_id)
     selected_exam = db.session.get(Exam, exam_id) if exam_id else get_latest_exam_for_year(selected_year)
@@ -3020,6 +3065,14 @@ def result_entry():
     if not selected_year:
         flash("Please select an academic year.", "warning")
         return redirect(url_for("admin_advanced_results.new_dashboard"))
+
+    ssn_scope, ssn_scope_error = _resolve_ssn_result_scope(
+        ssn_exam_id,
+        selected_exam,
+        selected_year,
+    )
+    if ssn_exam_id and ssn_scope_error:
+        abort(409, description=ssn_scope_error)
 
     years = AcademicYear.query.order_by(AcademicYear.name.desc()).all()
     exams = Exam.query.filter_by(academic_year_id=selected_year.id).order_by(Exam.id.desc()).all() if selected_year else []
@@ -3043,6 +3096,7 @@ def result_entry():
                 "level_id": "",
                 "class_id": "",
                 "section_id": "",
+                "ssn_exam_id": ssn_exam_id or "",
             },
             subjects=[],
             entry_grid=[],
@@ -3052,6 +3106,8 @@ def result_entry():
             classes=[],
             sections=[],
             settings=get_settings(),
+            ssn_exam_id=ssn_exam_id,
+            ssn_scope=ssn_scope,
         )
 
     requested_level_id = level_id
@@ -3096,20 +3152,22 @@ def result_entry():
         "level_id": level_id or "",
         "class_id": class_id or "",
         "section_id": section_id or "",
+        "ssn_exam_id": ssn_exam_id or "",
     }
     
     students = []
     if level_id and class_id:
-        students = (
-            students_for_scope_query(
-                selected_year.id,
-                level_id=level_id,
-                class_id=class_id,
-                section_id=section_id,
-            )
-            .order_by(Student.full_name)
-            .all()
+        student_query = students_for_scope_query(
+            selected_year.id,
+            level_id=level_id,
+            class_id=class_id,
+            section_id=section_id,
         )
+        if ssn_scope:
+            student_query = student_query.filter(
+                Student.id.in_(ssn_scope["student_ids"])
+            )
+        students = student_query.order_by(Student.full_name).all()
     subjects = subjects_for_scope(
         selected_exam,
         level_id=level_id,
@@ -3160,6 +3218,8 @@ def result_entry():
         sections=sections,
         subject_maxima=subject_maxima,
         settings=get_settings(),
+        ssn_exam_id=ssn_exam_id,
+        ssn_scope=ssn_scope,
     )
 
 
@@ -3171,6 +3231,7 @@ def autosave_result_entry():
     level_id = int_or_none(request.form.get("level_id"))
     class_id = int_or_none(request.form.get("class_id"))
     section_id = int_or_none(request.form.get("section_id"))
+    ssn_exam_id = int_or_none(request.form.get("ssn_exam_id"))
     student_id = int_or_none(request.form.get("student_id"))
     subject_id = int_or_none(request.form.get("subject_id"))
     raw_score = request.form.get("score", "").strip()
@@ -3182,6 +3243,16 @@ def autosave_result_entry():
 
     if not selected_year or not selected_exam or not student or not subject:
         return jsonify({"ok": False, "message": "Invalid result context."}), 400
+
+    ssn_scope, ssn_scope_error = _resolve_ssn_result_scope(
+        ssn_exam_id,
+        selected_exam,
+        selected_year,
+    )
+    if ssn_exam_id and ssn_scope_error:
+        return jsonify({"ok": False, "message": ssn_scope_error}), 409
+    if ssn_scope and student.id not in ssn_scope["student_ids"]:
+        return jsonify({"ok": False, "message": "Ardaygani kuma jiro SSN exam-kan."}), 403
 
     scope = _validate_result_entry_scope(
         selected_year, selected_exam, level_id, class_id, section_id
@@ -3275,6 +3346,7 @@ def save_result_entry():
     level_id = int_or_none(request.form.get("level_id"))
     class_id = int_or_none(request.form.get("class_id"))
     section_id = int_or_none(request.form.get("section_id"))
+    ssn_exam_id = int_or_none(request.form.get("ssn_exam_id"))
     
     selected_year = db.session.get(AcademicYear, year_id)
     selected_exam = db.session.get(Exam, exam_id)
@@ -3283,6 +3355,23 @@ def save_result_entry():
         flash("Invalid selection.", "danger")
         return redirect(url_for("admin_advanced_results.new_dashboard"))
 
+    ssn_scope, ssn_scope_error = _resolve_ssn_result_scope(
+        ssn_exam_id,
+        selected_exam,
+        selected_year,
+    )
+    if ssn_exam_id and ssn_scope_error:
+        flash(ssn_scope_error, "danger")
+        return redirect(url_for(
+            "admin_advanced_results.result_entry",
+            year_id=year_id,
+            exam_id=exam_id,
+            level_id=level_id,
+            class_id=class_id,
+            section_id=section_id,
+            ssn_exam_id=ssn_exam_id,
+        ))
+
     scope = _validate_result_entry_scope(
         selected_year, selected_exam, level_id, class_id, section_id
     )
@@ -3290,12 +3379,17 @@ def save_result_entry():
         flash("Sannadka, imtixaanka, fasalka ama qaybta la doortay isma waafaqaan.", "danger")
         return redirect(url_for("admin_advanced_results.result_entry"))
     
-    students = students_for_scope_query(
+    student_query = students_for_scope_query(
         selected_year.id,
         level_id=scope["level_id"],
         class_id=class_id,
         section_id=section_id,
-    ).all()
+    )
+    if ssn_scope:
+        student_query = student_query.filter(
+            Student.id.in_(ssn_scope["student_ids"])
+        )
+    students = student_query.all()
     student_ids = [s.id for s in students]
     students_by_id = {student.id: student for student in students}
     subjects = subjects_for_scope(
@@ -3365,7 +3459,7 @@ def save_result_entry():
         return redirect(url_for(
             "admin_advanced_results.result_entry", year_id=year_id,
             exam_id=exam_id, level_id=level_id, class_id=class_id,
-            section_id=section_id,
+            section_id=section_id, ssn_exam_id=ssn_exam_id,
         ))
 
     for student_id, result, subject, score, grade_override in planned_changes:
@@ -3416,7 +3510,15 @@ def save_result_entry():
     db.session.commit()
     
     # Redirect back to entry grid with same scope
-    return redirect(url_for("admin_advanced_results.result_entry", year_id=year_id, exam_id=exam_id, level_id=level_id, class_id=class_id, section_id=section_id))
+    return redirect(url_for(
+        "admin_advanced_results.result_entry",
+        year_id=year_id,
+        exam_id=exam_id,
+        level_id=level_id,
+        class_id=class_id,
+        section_id=section_id,
+        ssn_exam_id=ssn_exam_id,
+    ))
 
 
 @advanced_results_bp.route("/analytics")
@@ -7318,9 +7420,18 @@ def import_results():
     level_id = request.form.get("level_id") or request.args.get("level_id") or ""
     class_id = request.form.get("class_id") or request.args.get("class_id") or ""
     section_id = request.form.get("section_id") or request.args.get("section_id") or ""
+    ssn_exam_id = request.form.get("ssn_exam_id") or request.args.get("ssn_exam_id") or ""
     selected_year = db.session.get(AcademicYear, int_or_none(year_id))
     selected_exam = db.session.get(Exam, int_or_none(exam_id))
     selected_class = db.session.get(AcademicClass, int_or_none(class_id))
+
+    ssn_scope, ssn_scope_error = _resolve_ssn_result_scope(
+        int_or_none(ssn_exam_id),
+        selected_exam,
+        selected_year,
+    )
+    if ssn_exam_id and ssn_scope_error:
+        return jsonify({"success": False, "error": ssn_scope_error}), 409
 
     redirect_url = url_for(
         "admin_advanced_results.result_entry",
@@ -7328,7 +7439,8 @@ def import_results():
         exam_id=exam_id,
         level_id=level_id,
         class_id=class_id,
-        section_id=section_id
+        section_id=section_id,
+        ssn_exam_id=ssn_exam_id,
     )
 
     if not file or not allowed_file(file.filename, ALLOWED_SHEETS):
@@ -7342,6 +7454,7 @@ def import_results():
             level_id=int_or_none(level_id),
             class_id=int_or_none(class_id),
             section_id=int_or_none(section_id),
+            allowed_student_ids=ssn_scope["student_ids"] if ssn_scope else None,
         )
         session["import_summary"] = summary
         audit("Import Operations", f"Result import: {summary['success_count']} rows saved, {summary['failed_count']} failed")
@@ -7374,18 +7487,29 @@ def result_import_template():
     level_id = int_or_none(request.args.get("level_id"))
     class_id = int_or_none(request.args.get("class_id"))
     section_id = int_or_none(request.args.get("section_id"))
+    ssn_exam_id = int_or_none(request.args.get("ssn_exam_id"))
+    selected_year = db.session.get(AcademicYear, year_id)
+    selected_exam = db.session.get(Exam, exam_id)
+    ssn_scope, ssn_scope_error = _resolve_ssn_result_scope(
+        ssn_exam_id,
+        selected_exam,
+        selected_year,
+    )
+    if ssn_exam_id and ssn_scope_error:
+        abort(409, description=ssn_scope_error)
     wb = result_entry_import_template(
         year_id=year_id,
         exam_id=exam_id,
         level_id=level_id,
         class_id=class_id,
         section_id=section_id,
+        allowed_student_ids=ssn_scope["student_ids"] if ssn_scope else None,
     )
     return workbook_response(
         wb,
         result_workbook_filename(
-            db.session.get(AcademicYear, year_id),
-            db.session.get(Exam, exam_id),
+            selected_year,
+            selected_exam,
             db.session.get(AcademicClass, class_id),
         ),
     )

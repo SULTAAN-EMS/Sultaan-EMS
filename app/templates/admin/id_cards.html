@@ -1,5 +1,5 @@
 {% extends "admin/base.html" %}
-{% block page_title %}Student ID Cards{% endblock %}
+{% block page_title %}{% if ssn_scope and ssn_scope.get('valid') %}SSN ID Cards{% else %}Student ID Cards{% endif %}{% endblock %}
 {% block body_class %}{{ super() }} admin-page-hero-layout{% endblock %}
 {% block extra_head %}
 {{ super() }}
@@ -13,19 +13,33 @@
   {% set ascending = field ~ '_asc' %}
   {% set descending = field ~ '_desc' %}
   {% set next_sort = descending if sort_order == ascending else ascending %}
-  <a class="idc-sort-link{{ ' is-active' if sort_order in [ascending, descending] else '' }}" href="{{ url_for('admin_id_cards.dashboard', q=filters.q, year_id=filters.year_id or '', exam_id=selected_exam.id if selected_exam else '', level=filters.level, academic_year_class_id=filters.academic_year_class_id or '', section=filters.section, sort=next_sort) }}" aria-label="Kala hormari {{ label }} {{ 'hoos' if sort_order == ascending else 'kor' }}">
+  <a class="idc-sort-link{{ ' is-active' if sort_order in [ascending, descending] else '' }}" href="{{ url_for('admin_id_cards.dashboard', q=filters.q, year_id=filters.year_id or '', exam_id=selected_exam.id if selected_exam else '', ssn_exam_id=filters.ssn_exam_id or '', level=filters.level, academic_year_class_id=filters.academic_year_class_id or '', section=filters.section, sort=next_sort) }}" aria-label="Kala hormari {{ label }} {{ 'hoos' if sort_order == ascending else 'kor' }}">
     <span>{{ label }}</span>
     <i class="fa-solid {{ 'fa-sort-up' if sort_order == ascending else 'fa-sort-down' if sort_order == descending else 'fa-sort' }}" aria-hidden="true"></i>
   </a>
 {%- endmacro %}
 <div class="idc-page">
   {{ admin_page_hero('id') }}
+  <div style="display:flex;justify-content:flex-end;margin:12px 0 0;">
+    <a class="idc-button idc-button-secondary" href="{{ url_for('admin_staff_id_cards.dashboard') }}"><i class="fa-solid fa-id-badge"></i> Kaadhadhka Hawl-wadeennada</a>
+  </div>
+  {% if ssn_scope and ssn_scope.get('valid') %}
+    <div class="idc-scope-notice" role="status" style="display:flex;align-items:center;gap:10px;margin:14px 0 0;padding:12px 15px;border:1px solid #b8e3d8;border-radius:14px;background:linear-gradient(135deg,#effdf9,#f8fffd);color:#075e54;">
+      <i class="fa-solid fa-id-card-clip" aria-hidden="true" style="color:#0f766e"></i>
+      <span><strong>SSN · {{ ssn_scope.ssn_exam.title }}</strong><small style="display:block;margin-top:3px;color:#52756c">{{ ssn_scope.mapped_count }} arday · Xogta SSN oo keliya</small></span>
+      <a class="idc-button idc-button-quiet" style="margin-left:auto" href="{{ url_for('ssn_exam.detail', exam_id=ssn_scope.ssn_exam.id) }}"><i class="fa-solid fa-arrow-left"></i> SSN exam</a>
+    </div>
+  {% elif ssn_scope and not ssn_scope.get('valid') %}
+    <div class="idc-scope-notice" role="alert" style="display:flex;align-items:flex-start;gap:10px;margin:14px 0 0;padding:13px 15px;border:1px solid #f6c77b;border-radius:14px;background:#fffaf0;color:#92400e;">
+      <i class="fa-solid fa-triangle-exclamation" aria-hidden="true" style="margin-top:2px"></i><span>{{ ssn_scope.error }}</span>
+    </div>
+  {% endif %}
 
   <section class="idc-panel idc-students" aria-labelledby="idc-students-title">
     <header class="idc-section-head">
       <span class="idc-head-icon"><i class="fa-solid fa-users-viewfinder"></i></span>
       <div class="idc-head-copy">
-        <h2 id="idc-students-title">Raadi ardayda</h2>
+        <h2 id="idc-students-title">{% if ssn_scope and ssn_scope.get('valid') %}SSN ID Cards{% else %}Raadi ardayda{% endif %}</h2>
       </div>
       <div class="idc-exam-badge {% if selected_exam %}is-ready{% endif %}">
         <i class="fa-solid {{ 'fa-circle-check' if selected_exam else 'fa-file-circle-question' }}"></i>
@@ -34,6 +48,7 @@
     </header>
 
     <form method="get" class="idc-filters" id="idcFilters">
+      <input type="hidden" name="ssn_exam_id" value="{{ filters.ssn_exam_id or '' }}">
       <label class="idc-field idc-search-field">
         <span><i class="fa-solid fa-magnifying-glass"></i> Raadi</span>
         <input name="q" value="{{ filters.q }}" placeholder="Lambarka ardayga, magaca ama magaca hooyada" autocomplete="off">
@@ -55,11 +70,11 @@
             </option>
           {% endfor %}
         </select>
-        <small id="idcExamHelp">Nuuca imtixaanka la doortay ayaa loo adeegsanayaa arday kasta.</small>
+        <small id="idcExamHelp">{% if ssn_scope and ssn_scope.get('valid') %}SSN exam-ka ayaa la isticmaalayaa.{% else %}Exam-ka la doortay ayaa la isticmaalayaa.{% endif %}</small>
       </label>
       <label class="idc-field">
         <span><i class="fa-solid fa-layer-group"></i> Heerka</span>
-        <select name="level" id="idcLevel"><option value="">Dhammaan heerarka</option>{% for level in levels %}<option value="{{ level }}" {% if filters.level==level %}selected{% endif %}>{{ level }}</option>{% endfor %}</select>
+        <select name="level" id="idcLevel"><option value="">Dhammaan heerarka</option>{% for level in levels %}{% set level_name = level.name if level.name is defined else level %}<option value="{{ level_name }}" {% if filters.level==level_name %}selected{% endif %}>{{ level_name }}</option>{% endfor %}</select>
       </label>
       <label class="idc-field">
         <span><i class="fa-solid fa-people-roof"></i> Fasalka</span>
@@ -78,7 +93,7 @@
     <div class="idc-results-head">
       <div>
         <h3>{% if selected_exam %}Ardayda La Helay{% else %}Dooro nuuca imtixaanka{% endif %}</h3>
-        <p>{% if selected_exam %}{{ selected_exam.academic_year.name }} · {{ students|length }} arday oo la soo bandhigay{% else %}Marka hore dooro sannad-dugsiyeedka iyo nuuca imtixaanka si liiska ardayda loo soo saaro.{% endif %}</p>
+        <p>{% if selected_exam %}{{ students|length }} arday{% else %}Dooro exam{% endif %}</p>
       </div>
       {% if selected_exam %}<span class="idc-results-context"><i class="fa-solid fa-shield-halved"></i>{{ selected_exam.name }} · {{ selected_exam.academic_year.name }}</span>{% endif %}
     </div>
@@ -98,6 +113,7 @@
       <input type="hidden" name="exam_id" value="{{ selected_exam.id if selected_exam else '' }}">
       <input type="hidden" name="return_year_id" value="{{ filters.year_id if filters.year_id is not none else '' }}">
       <input type="hidden" name="return_exam_id" value="{{ selected_exam.id if selected_exam else '' }}">
+      <input type="hidden" name="ssn_exam_id" value="{{ filters.ssn_exam_id or '' }}">
       <input type="hidden" name="q" value="{{ filters.q }}">
       <input type="hidden" name="level" value="{{ filters.level }}">
       <input type="hidden" name="academic_year_class_id" value="{{ filters.academic_year_class_id or '' }}">
@@ -121,22 +137,26 @@
               <th scope="col" aria-sort="{{ 'ascending' if sort_order == 'level_asc' else 'descending' if sort_order == 'level_desc' else 'none' }}">{{ roster_sort_link('level', 'Heerka') }}</th>
               <th scope="col" aria-sort="{{ 'ascending' if sort_order == 'class_asc' else 'descending' if sort_order == 'class_desc' else 'none' }}">{{ roster_sort_link('class', 'Fasalka') }}</th>
               <th scope="col" aria-sort="{{ 'ascending' if sort_order == 'section_asc' else 'descending' if sort_order == 'section_desc' else 'none' }}">{{ roster_sort_link('section', 'Qeybta') }}</th>
+              {% if ssn_scope and ssn_scope.get('valid') %}<th scope="col">Dugsi</th>{% endif %}
               <th class="idc-action-col">Kaadhka</th>
             </tr></thead>
             <tbody>
               {% for s in students %}
                 {% set placement = student_placements.get(s.id, {}) %}
+                {% set ssn_candidate = ssn_candidate_by_student.get(s.id, {}).get('candidate') if ssn_scope and ssn_scope.get('valid') else None %}
+                {% set display_student_id = (ssn_candidate.school_student_id or ssn_candidate.candidate_code) if ssn_candidate else s.student_code %}
                 <tr>
                   <td class="idc-check-col" data-label="Select"><input type="checkbox" name="student_ids" value="{{ s.id }}" aria-label="Select {{ s.full_name }}"></td>
                   <td data-label="Ardeyga">
                     <div class="idc-student-cell">
                       {% if s.photo_path %}<img class="idc-avatar" src="{{ asset_url(s.photo_path) }}" alt="" loading="lazy" decoding="async">{% else %}<span class="idc-avatar idc-avatar-fallback"><i class="fa-solid fa-user-graduate"></i></span>{% endif %}
-                      <span class="idc-student-copy"><strong>{{ s.full_name }}</strong><small>{{ s.student_code }}{% if s.mother_name %} · {{ s.mother_name }}{% endif %}</small></span>
+                      <span class="idc-student-copy"><strong>{{ ssn_candidate.full_name_snapshot if ssn_candidate else s.full_name }}</strong><small>{{ display_student_id }}{% if (ssn_candidate.mother_name_snapshot if ssn_candidate else s.mother_name) %} · {{ ssn_candidate.mother_name_snapshot if ssn_candidate else s.mother_name }}{% endif %}</small></span>
                     </div>
                   </td>
                   <td data-label="Heerka"><span class="idc-data-pill">{{ placement.get('level_name') or '-' }}</span></td>
                   <td data-label="Fasalka">{{ placement.get('class_name') or '-' }}</td>
                   <td data-label="Qeybta">{{ placement.get('section_name') or '-' }}</td>
+                  {% if ssn_scope and ssn_scope.get('valid') %}{% set ssn_meta = ssn_candidate_by_student.get(s.id, {}) %}<td data-label="Dugsi"><strong>{{ ssn_meta.get('school').name if ssn_meta.get('school') else '-' }}</strong></td>{% endif %}
                   <td class="idc-action-col" data-label="Kaadhka"><button class="idc-row-generate" type="submit" name="single_student_id" value="{{ s.id }}" {% if not selected_exam %}disabled{% endif %} title="Generate card for {{ s.full_name }}"><i class="fa-solid fa-id-card-clip"></i><span>Hawl-geli</span></button>{% if selected_exam %}<a class="idc-row-pledge" href="{{ url_for('admin_id_cards.appointment_letter', student_id=s.id, year_id=selected_exam.academic_year_id, exam_id=selected_exam.id) }}" target="_blank" rel="noopener" title="Warqad ballan-qabasho" aria-label="Warqad ballan-qabasho {{ s.full_name }}"><i class="fa-solid fa-file-signature"></i><span>Ballan</span></a><a class="idc-row-temporary" href="{{ url_for('admin_id_cards.temporary_card', student_id=s.id, year_id=selected_exam.academic_year_id, exam_id=selected_exam.id) }}" target="_blank" rel="noopener" title="Kaadh ku-meel-gaadh ah" aria-label="Kaadh ku-meel-gaadh ah {{ s.full_name }}"><i class="fa-solid fa-id-card"></i><span>Ku-meel-gaadh</span></a>{% endif %}</td>
                 </tr>
               {% endfor %}
@@ -164,6 +184,7 @@
           {% for key, preset in templates.items() %}
             <form method="post" class="idc-template-card template-card-{{ key }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="ssn_exam_id" value="{{ filters.ssn_exam_id or '' }}">
               <input type="hidden" name="action" value="apply_template">
               <input type="hidden" name="template_name" value="{{ key }}">
               <span class="idc-template-swatch" style="--tpl-primary: {{ preset.primary }}; --tpl-accent: {{ preset.accent }}"><i class="fa-regular fa-id-card"></i></span>
@@ -185,6 +206,7 @@
       <div class="idc-disclosure-body">
         <form method="post" class="idc-validity-card" id="idcValidityForm">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="ssn_exam_id" value="{{ filters.ssn_exam_id or '' }}">
           <input type="hidden" name="action" value="save_validity">
           {% set validity_mode = settings.id_card_validity_mode or 'months' %}
           <div class="idc-validity-heading">
@@ -222,6 +244,7 @@
         </form>
         <form method="post" class="idc-designer-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="ssn_exam_id" value="{{ filters.ssn_exam_id or '' }}">
           <label><span><i class="fa-solid fa-layer-group"></i> Active Template</span><select name="id_card_template">{% for key in templates %}<option value="{{ key }}" {% if settings.id_card_template==key %}selected{% endif %}>{{ key|title }}</option>{% endfor %}</select></label>
           <label><span><i class="fa-solid fa-ruler-combined"></i> Card Size</span><select name="id_card_size"><option value="large-a4-quarter" {% if settings.id_card_size=='large-a4-quarter' %}selected{% endif %}>Large A4 Quarter</option><option value="cr80" {% if settings.id_card_size=='cr80' %}selected{% endif %}>CR80 Standard</option><option value="custom" {% if settings.id_card_size=='custom' %}selected{% endif %}>Custom</option></select></label>
           <label><span><i class="fa-solid fa-mobile-screen"></i> Orientation</span><select name="id_card_orientation"><option value="landscape" {% if settings.id_card_orientation=='landscape' %}selected{% endif %}>Landscape</option><option value="portrait" {% if settings.id_card_orientation=='portrait' %}selected{% endif %}>Portrait</option></select></label>
@@ -261,8 +284,8 @@
     </summary>
     <div class="idc-disclosure-body">
       <div class="idc-issue-actions">
-        <a class="idc-button idc-button-quiet" href="{{ url_for('admin_id_cards.print_cards') }}" target="_blank"><i class="fa-solid fa-print"></i> Bulk Print</a>
-        <a class="idc-button idc-button-quiet" href="{{ url_for('admin_id_cards.export_pdf') }}"><i class="fa-solid fa-file-pdf"></i> Export PDF</a>
+        <a class="idc-button idc-button-quiet" href="{{ url_for('admin_id_cards.print_cards', ssn_exam_id=filters.ssn_exam_id or '') }}" target="_blank"><i class="fa-solid fa-print"></i> Bulk Print</a>
+        <a class="idc-button idc-button-quiet" href="{{ url_for('admin_id_cards.export_pdf', ssn_exam_id=filters.ssn_exam_id or '') }}"><i class="fa-solid fa-file-pdf"></i> Export PDF</a>
       </div>
       <div class="idc-table-wrap">
       <table class="idc-table idc-issue-table">
@@ -275,14 +298,15 @@
                 {% if issue.student.photo_path %}<img class="idc-issue-avatar" src="{{ asset_url(issue.student.photo_path) }}" alt="Sawirka {{ issue.student.full_name }}" loading="lazy" decoding="async" fetchpriority="low">
                 {% else %}<span class="idc-issue-avatar idc-issue-avatar-fallback" aria-label="Sawir lama hayo"><i class="fa-solid fa-user-graduate"></i></span>{% endif %}
               </td>
-              <td data-label="Ardeyga"><strong>{{ issue.student.student_code }}</strong><small class="idc-issue-student">{{ issue.student.full_name }}</small></td>
+              {% set issue_ssn_candidate = ssn_candidate_by_student.get(issue.student_id, {}).get('candidate') if ssn_scope and ssn_scope.get('valid') else None %}
+              <td data-label="Ardeyga"><strong>{{ (issue_ssn_candidate.school_student_id or issue_ssn_candidate.candidate_code) if issue_ssn_candidate else issue.student.student_code }}</strong><small class="idc-issue-student">{{ issue_ssn_candidate.full_name_snapshot if issue_ssn_candidate else issue.student.full_name }}</small></td>
               <td data-label="Nuuca Imtixaanka">{{ issue.exam.name if issue.exam else 'Legacy — exam lama lama ku xirna' }}</td>
               <td data-label="Heerka">{{ placement.get('level_name') or '-' }}</td>
               <td data-label="Fasalka">{{ placement.get('class_name') or '-' }}</td>
               <td data-label="Tr. Bixidda">{{ issue_validity_labels[issue.id].start }}</td>
               <td data-label="Tr. Dhicidda">{{ issue_validity_labels[issue.id].end }}</td>
               <td data-label="Xaalad"><span class="idc-status-pill {{ 'is-expired' if issue_statuses.get(issue.id, issue.status) == 'Expired' else 'is-scheduled' if issue_statuses.get(issue.id, issue.status) == 'Scheduled' else '' }}">{{ issue_statuses.get(issue.id, issue.status) }}</span></td>
-              <td data-label="Ficillo"><div class="idc-row-actions"><a href="{{ url_for('admin_id_cards.print_cards', issue_ids=issue.id) }}" target="_blank" title="Print card" aria-label="Print card"><i class="fa-solid fa-print"></i></a><a href="{{ url_for('public.verify_id_card', token=issue.token, action='verify') }}" target="_blank" title="Verify card" aria-label="Verify card"><i class="fa-solid fa-qrcode"></i></a><a href="{{ url_for('admin_id_cards.export_pdf', issue_ids=issue.id) }}" title="Export PDF" aria-label="Export PDF"><i class="fa-solid fa-file-pdf"></i></a><a href="{{ url_for('admin_id_cards.appointment_letter', student_id=issue.student_id, year_id=issue.academic_year_id, exam_id=issue.exam_id) }}" target="_blank" rel="noopener" title="Warqad ballan-qabasho" aria-label="Warqad ballan-qabasho"><i class="fa-solid fa-file-signature"></i></a><a href="{{ url_for('admin_id_cards.temporary_card', student_id=issue.student_id, year_id=issue.academic_year_id, exam_id=issue.exam_id) }}" target="_blank" rel="noopener" title="Kaadh ku-meel-gaadh ah" aria-label="Kaadh ku-meel-gaadh ah"><i class="fa-solid fa-id-card"></i></a></div></td>
+              <td data-label="Ficillo"><div class="idc-row-actions"><a href="{{ url_for('admin_id_cards.print_cards', issue_ids=issue.id, ssn_exam_id=filters.ssn_exam_id or '') }}" target="_blank" title="Print card" aria-label="Print card"><i class="fa-solid fa-print"></i></a><a href="{{ url_for('public.verify_id_card', token=issue.token, action='verify') }}" target="_blank" title="Verify card" aria-label="Verify card"><i class="fa-solid fa-qrcode"></i></a><a href="{{ url_for('admin_id_cards.export_pdf', issue_ids=issue.id, ssn_exam_id=filters.ssn_exam_id or '') }}" title="Export PDF" aria-label="Export PDF"><i class="fa-solid fa-file-pdf"></i></a><a href="{{ url_for('admin_id_cards.appointment_letter', student_id=issue.student_id, year_id=issue.academic_year_id, exam_id=issue.exam_id) }}" target="_blank" rel="noopener" title="Warqad ballan-qabasho" aria-label="Warqad ballan-qabasho"><i class="fa-solid fa-file-signature"></i></a><a href="{{ url_for('admin_id_cards.temporary_card', student_id=issue.student_id, year_id=issue.academic_year_id, exam_id=issue.exam_id) }}" target="_blank" rel="noopener" title="Kaadh ku-meel-gaadh ah" aria-label="Kaadh ku-meel-gaadh ah"><i class="fa-solid fa-id-card"></i></a></div></td>
             </tr>
           {% else %}
             <tr><td colspan="9"><div class="idc-empty-inline"><i class="fa-regular fa-folder-open"></i><span>No ID cards generated yet.</span></div></td></tr>

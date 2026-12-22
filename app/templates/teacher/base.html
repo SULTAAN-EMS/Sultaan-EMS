@@ -1,6 +1,10 @@
 {% extends "base.html" %}
-{% block body_class %}teacher-body {{ 'teacher-results-body' if active_endpoint == 'teacher_portal.result_entry' else '' }} {{ 'theme-dark' if active_endpoint != 'teacher_portal.result_entry' and teacher_theme == 'dark' else 'theme-light' }}{% endblock %}
-{% block title %}{% block teacher_title %}{{ page_title }}{% endblock %} | SULTAAN EMS{% endblock %}
+{% set ssn_teacher_entry = active_endpoint in ['teacher_portal.ssn_result_entry', 'teacher_portal.ssn_qr_scanner'] %}
+{% set teacher_brand_name = ssn_organization.name if ssn_teacher_entry and ssn_organization else ('SSN · Midowga Imtixaanka Dhexe' if ssn_teacher_entry else (ui_settings.school_name or 'Taysiir International Schools')) %}
+{% set teacher_brand_name_so = 'SSN · Waaxda Natiijooyinka' if ssn_teacher_entry else (ui_settings.school_name_so or 'Dugsiyada Caalamiga ah ee Taysiir') %}
+{% set teacher_brand_logo = ssn_organization.logo_path if ssn_teacher_entry and ssn_organization else (ui_settings.admin_logo_path or ui_settings.logo_path) %}
+{% block body_class %}teacher-body {{ 'teacher-ssn-body' if ssn_teacher_entry else '' }} {{ 'teacher-results-body' if active_endpoint == 'teacher_portal.result_entry' else '' }} {{ 'theme-dark' if active_endpoint != 'teacher_portal.result_entry' and teacher_theme == 'dark' else 'theme-light' }}{% endblock %}
+{% block title %}{% block teacher_title %}{{ page_title }}{% endblock %} | {{ teacher_brand_name }}{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-dashboard.css', v='teacher-arabic-header-20261204-3') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -8,17 +12,21 @@
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-announcement.css', v='teacher-announcement-emerald-20261203-4') }}">
 <header class="teacher-portal-bar{% if active_endpoint == 'teacher_portal.result_entry' %} teacher-portal-bar--result-entry{% endif %}">
-  <a class="teacher-brand" href="{{ url_for('teacher_portal.result_entry') }}" aria-label="{{ ui_settings.school_name or 'Taysiir International Schools' }} - Portalka Macallinka">
+  <a class="teacher-brand{% if ssn_teacher_entry %} teacher-brand--ssn{% endif %}" href="{{ url_for('teacher_portal.ssn_result_entry') if ssn_teacher_entry else url_for('teacher_portal.result_entry') }}" aria-label="{{ teacher_brand_name }} - Portalka Macallinka">
     <span class="brand-logo" aria-hidden="true">
-      {% if ui_settings.admin_logo_path or ui_settings.logo_path %}
-        <img src="{{ asset_url(ui_settings.admin_logo_path or ui_settings.logo_path) }}" alt="" data-fallback-src="{{ asset_url(ui_settings.logo_path) if ui_settings.logo_path else '' }}" onerror="if(this.dataset.fallbackSrc&&!this.dataset.fallbackTried){this.dataset.fallbackTried='1';this.src=this.dataset.fallbackSrc;}else{this.hidden=true;this.nextElementSibling.hidden=false;}">
+      {% if teacher_brand_logo %}
+        <img src="{{ asset_url(teacher_brand_logo) }}" alt="" data-fallback-src="{{ asset_url(ui_settings.admin_logo_path) if not ssn_teacher_entry and ui_settings.admin_logo_path and ui_settings.admin_logo_path != teacher_brand_logo else '' }}" onerror="if(this.dataset.fallbackSrc&&!this.dataset.fallbackTried){this.dataset.fallbackTried='1';this.src=this.dataset.fallbackSrc;}else{this.hidden=true;this.nextElementSibling.hidden=false;}">
       {% endif %}
-      <i class="fa-solid fa-school" {% if ui_settings.admin_logo_path or ui_settings.logo_path %}hidden{% endif %}></i>
+      <i class="fa-solid {{ 'fa-shield-halved' if ssn_teacher_entry else 'fa-school' }}" {% if teacher_brand_logo %}hidden{% endif %}></i>
     </span>
     <span class="teacher-brand-copy">
-      <strong lang="so">{{ ui_settings.school_name_so or 'Dugsiyada Caalamiga ah ee Taysiir' }}</strong>
-      <small class="teacher-brand-ar" lang="ar" dir="rtl">{{ (ui_settings.school_name_ar or 'مدارس تيسير العالمية')|arabic_tatweel }}</small>
-      <small class="teacher-brand-en" lang="en">{{ ui_settings.school_name or 'Taysiir International Schools' }}</small>
+      <strong lang="so">{{ teacher_brand_name_so }}</strong>
+      {% if ssn_teacher_entry %}
+        <small class="teacher-brand-en" lang="en">{{ teacher_brand_name }}</small>
+      {% else %}
+        <small class="teacher-brand-ar" lang="ar" dir="rtl">{{ (ui_settings.school_name_ar or 'مدارس تيسير العالمية')|arabic_tatweel }}</small>
+        <small class="teacher-brand-en" lang="en">{{ teacher_brand_name }}</small>
+      {% endif %}
     </span>
   </a>
   {% if active_endpoint != 'teacher_portal.result_entry' %}<div class="teacher-profile" title="{{ teacher.full_name }}">
@@ -83,7 +91,7 @@
   </div>
 </div>
 <main class="teacher-main{% if active_endpoint == 'teacher_portal.result_entry' %} teacher-main-results{% endif %}">
-  {% if active_endpoint != 'teacher_portal.result_entry' %}<header class="teacher-top glass-card">
+  {% if active_endpoint != 'teacher_portal.result_entry' and not ssn_teacher_entry %}<header class="teacher-top glass-card">
     <div class="teacher-top-main">
       {% if active_endpoint == 'teacher_portal.result_entry' %}
         <span class="teacher-top-mark" aria-hidden="true"><i class="fa-solid fa-pen-to-square"></i></span>

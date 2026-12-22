@@ -73,6 +73,29 @@
     return element;
   }
 
+  // Background requests use a thin progress rail so the page remains stable.
+  // A full-screen loader is reserved for real page navigation only.
+  function asyncProgress() {
+    var element = document.getElementById('admin-async-progress');
+    if (!element) {
+      element = document.createElement('div');
+      element.id = 'admin-async-progress';
+      element.className = 'admin-async-progress';
+      element.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(element);
+    }
+    return element;
+  }
+
+  function showAsyncProgress() {
+    asyncProgress().classList.add('active');
+  }
+
+  function hideAsyncProgress() {
+    var element = document.getElementById('admin-async-progress');
+    if (element) element.classList.remove('active');
+  }
+
   function updateProgress(value) {
     currentPct = Math.max(0, Math.min(100, Number(value) || 0));
     var text = document.getElementById('loaderPctText');
@@ -109,6 +132,7 @@
 
   function forceClear() {
     clearTimers();
+    hideAsyncProgress();
     if (activeOverlay) {
       activeOverlay.classList.remove('active', 'fade-out');
       activeOverlay.innerHTML = '';
@@ -142,13 +166,12 @@
 
   function showForNavigation() {
     sessionStorage.setItem('admin_loader_active', 'true');
-    sessionStorage.setItem('admin_loader_design', String(currentDesign()));
-    // Fast navigations should paint normally. Only show the loader when the
-    // browser is still waiting after a short grace period.
+    // Navigation must not cover the current page or change its geometry.
+    // Keep only a lightweight progress rail while the browser changes pages.
     if (navigationTimer) clearTimeout(navigationTimer);
     navigationTimer = setTimeout(function () {
       navigationTimer = null;
-      showLoader();
+      showAsyncProgress();
     }, 240);
   }
 
@@ -163,7 +186,7 @@
       asyncLoaderTimer = null;
       if (pendingAsyncRequests > 0 && !activeOverlay) {
         asyncLoaderVisible = true;
-        showLoader();
+        showAsyncProgress();
       }
     }, ASYNC_LOADER_DELAY);
   }
@@ -175,7 +198,10 @@
       clearTimeout(asyncLoaderTimer);
       asyncLoaderTimer = null;
     }
-    if (asyncLoaderVisible) hideLoader();
+    if (asyncLoaderVisible) {
+      asyncLoaderVisible = false;
+      hideAsyncProgress();
+    }
   }
 
   function finishNavigationWhenReady() {
@@ -184,7 +210,7 @@
     // server-rendered shell and blocking styles are ready for interaction.
     var finish = function () {
       window.requestAnimationFrame(function () {
-        window.setTimeout(hideLoader, 0);
+        window.setTimeout(hideAsyncProgress, 0);
       });
     };
     if (document.readyState === 'loading') {
@@ -227,15 +253,12 @@
     if (event.persisted) {
       forceClear();
       sessionStorage.removeItem('admin_loader_active');
-      sessionStorage.removeItem('admin_loader_design');
       return;
     }
     var navigationLoaderActive = sessionStorage.getItem('admin_loader_active') === 'true';
-    var navigationDesign = sessionStorage.getItem('admin_loader_design');
     sessionStorage.removeItem('admin_loader_active');
-    sessionStorage.removeItem('admin_loader_design');
     if (navigationLoaderActive && !pageLoaderDisabled()) {
-      showLoader(navigationDesign, 84);
+      showAsyncProgress();
       finishNavigationWhenReady();
     } else if (pageLoaderDisabled()) {
       forceClear();

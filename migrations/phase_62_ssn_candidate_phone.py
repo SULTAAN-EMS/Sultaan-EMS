@@ -1,0 +1,49 @@
+"""Add the student's phone to the isolated SSN candidate snapshot."""
+
+import os
+import sys
+
+from sqlalchemy import inspect, text
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
+from app import create_app, db
+
+
+VERSION = "phase_62_ssn_candidate_phone_v1"
+
+
+def upgrade():
+    app = create_app()
+    with app.app_context():
+        with db.engine.begin() as connection:
+            connection.execute(text(
+                "CREATE TABLE IF NOT EXISTS schema_migrations "
+                "(version VARCHAR(120) PRIMARY KEY, applied_at TIMESTAMP NOT NULL)"
+            ))
+            if connection.execute(
+                text("SELECT 1 FROM schema_migrations WHERE version = :version"),
+                {"version": VERSION},
+            ).first():
+                return {"status": "already_applied", "version": VERSION}
+
+            columns = {column["name"] for column in inspect(connection).get_columns("ssn_exam_candidates")}
+            if "phone_snapshot" not in columns:
+                connection.execute(text(
+                    "ALTER TABLE ssn_exam_candidates ADD COLUMN phone_snapshot VARCHAR(50)"
+                ))
+
+            dialect = connection.dialect.name
+            statement = (
+                "INSERT INTO schema_migrations (version, applied_at) VALUES (:version, CURRENT_TIMESTAMP) ON CONFLICT (version) DO NOTHING"
+                if dialect == "postgresql" else
+                "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (:version, CURRENT_TIMESTAMP)"
+                if dialect == "sqlite" else
+                "INSERT IGNORE INTO schema_migrations (version, applied_at) VALUES (:version, CURRENT_TIMESTAMP)"
+            )
+            connection.execute(text(statement), {"version": VERSION})
+    return {"status": "applied", "version": VERSION}
+
+
+if __name__ == "__main__":
+    print(upgrade())

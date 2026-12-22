@@ -86,6 +86,9 @@ def create_app(config_class=Config):
             db.session.remove()
 
     from .models import User, Setting
+    # Register the isolated SSN joint-exam models before local db.create_all().
+    # They intentionally live outside the school's existing result workflow.
+    from .ssn_exam_models import SsnCandidateCoreMap, SsnCoreIntegration, SsnOrganization
     from .permissions import can
     from .services import format_academic_number, get_settings, seed_grade_scales, seed_missing_settings
     from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -323,6 +326,7 @@ def create_app(config_class=Config):
     def inject_ui_settings():
         from .i18n import active_translations, current_language, translate
         from .services import get_settings
+        from .workspace_context import available_workspaces, current_workspace, current_workspace_meta
 
         settings = get_settings()
         lang = current_language(settings.get("default_language", "en"))
@@ -354,6 +358,9 @@ def create_app(config_class=Config):
             "text_direction": "rtl" if lang == "ar" else "ltr",
             "can": can,
             "asset_url": asset_url,
+            "active_workspace": current_workspace(),
+            "active_workspace_meta": current_workspace_meta(),
+            "available_workspaces": available_workspaces(),
         }
 
     from .routes_admin import admin_bp
@@ -362,7 +369,9 @@ def create_app(config_class=Config):
     from .routes_auth import auth_bp
     from .routes_behavior import behavior_bp
     from .routes_id_cards import id_cards_bp
+    from .routes_staff_id_cards import staff_id_cards_bp
     from .routes_student_audit import student_audit_bp
+    from .routes_ssn_exam import ssn_exam_bp, ssn_submission_bp
     from .routes_public import public_bp
     from .routes_teacher_portal import teacher_portal_bp
     from .routes_teachers import teachers_bp
@@ -378,8 +387,11 @@ def create_app(config_class=Config):
     app.register_blueprint(admin_bp, url_prefix="/admin")
     app.register_blueprint(attendance_bp, url_prefix="/admin/attendance")
     app.register_blueprint(behavior_bp, url_prefix="/admin/behavior")
-    app.register_blueprint(student_audit_bp, url_prefix="/admin/students/audit")
     app.register_blueprint(id_cards_bp, url_prefix="/admin/id-cards")
+    app.register_blueprint(staff_id_cards_bp, url_prefix="/admin/id-cards/staff")
+    app.register_blueprint(student_audit_bp, url_prefix="/admin/students/audit")
+    app.register_blueprint(ssn_exam_bp, url_prefix="/admin/ssn-exams")
+    app.register_blueprint(ssn_submission_bp, url_prefix="/ssn")
     app.register_blueprint(advanced_results_bp, url_prefix="/admin/advanced-results")
     app.register_blueprint(teachers_bp, url_prefix="/admin/teachers")
     app.register_blueprint(teacher_portal_bp, url_prefix="/teacher")
@@ -441,6 +453,15 @@ def create_app(config_class=Config):
                 ensure_student_audit_schema()
         except Exception:
             app.logger.exception("Student audit schema check failed during production startup.")
+        try:
+            # Scoped result visibility rules must exist before the first
+            # public portal request reaches the visibility engine.
+            from .student_results_visibility import ensure_student_results_visibility_schema
+
+            with app.app_context():
+                ensure_student_results_visibility_schema()
+        except Exception:
+            app.logger.exception("Student results visibility schema check failed during production startup.")
         return app
 
     # =========================

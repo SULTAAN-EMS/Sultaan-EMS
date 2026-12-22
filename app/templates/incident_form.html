@@ -9,11 +9,27 @@
 {% endblock %}
 {% block content %}
 {% from 'partials/verified_name_badge.html' import verified_name_badge %}
+{% set incident_organization = ssn_context.organization if ssn_context and ssn_context.organization else none %}
+{% set incident_logo = incident_organization.logo_path if incident_organization and incident_organization.logo_path else settings.logo_path %}
+{% set incident_brand = incident_organization.name if incident_organization and incident_organization.name else (settings.school_name or 'Taysiir International Schools') %}
+{% set incident_school = ssn_context.school.name if ssn_context and ssn_context.school else none %}
+{% set incident_candidate = ssn_context.candidate if ssn_context and ssn_context.candidate else none %}
+{% set incident_name = incident_candidate.full_name_snapshot if incident_candidate else student.full_name %}
+{% set incident_id = (incident_candidate.school_student_id or incident_candidate.candidate_code) if incident_candidate else student.student_code %}
+{% set incident_phone = incident_candidate.phone_snapshot if incident_candidate and incident_candidate.phone_snapshot else (student.phone or '') %}
+{% set incident_level_key = incident_candidate.level_label|lower if incident_candidate else '' %}
+{% set incident_level = 'Dugsi Sare' if incident_candidate and ('form 4' in incident_level_key or 'form four' in incident_level_key or '4aad' in incident_level_key) else 'Dugsi Dhexe' if incident_candidate and ('grade 8' in incident_level_key or '8aad' in incident_level_key or 'class 8' in incident_level_key) else (placement.get('level_name') or student.level or 'Lama hayo') %}
+{% set incident_class = incident_candidate.class_label if incident_candidate else (placement.get('class_name') or (student.school_class.name if student.school_class else 'Lama hayo')) %}
+{% set incident_section = incident_candidate.section_label if incident_candidate else (placement.get('section_name') or student.section or 'Lama hayo') %}
+{% set incident_year = ssn_context.exam.academic_year_label if ssn_context and ssn_context.exam else (student.academic_year.name if student.academic_year else 'Lama hayo') %}
+{% set incident_exam = ssn_context.exam.title if ssn_context and ssn_context.exam else (exam.name if exam else 'Lama helin imtixaan firfircoon') %}
+{% set incident_photo_path = incident_candidate.photo_path_snapshot if incident_candidate and incident_candidate.photo_path_snapshot else student.photo_path %}
+{% set incident_photo_url = asset_url(incident_photo_path) if incident_candidate and incident_candidate.photo_path_snapshot else student_photo_url %}
 <div class="incident-form-container">
   <div class="form-header security-header">
     <div class="header-content">
       <div class="header-icon">
-        <i class="fa-solid fa-file-shield"></i>
+        {% if incident_logo %}<img src="{{ asset_url(incident_logo) }}" alt="{{ incident_brand }} logo">{% else %}<i class="fa-solid fa-file-shield"></i>{% endif %}
       </div>
       <div class="header-text">
         <div class="header-badge">
@@ -33,8 +49,8 @@
   <div class="student-identity-card glass-card">
     {% if incident_settings.get('show_student_photo') == 'true' %}
     <div class="student-photo-large">
-      {% if student.photo_path %}
-      <img src="{{ asset_url(student_photo_url) }}" alt="{{ student.full_name }}" width="320" height="320" decoding="async" draggable="false" data-protected-student-photo onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+      {% if incident_photo_path %}
+      <img src="{{ incident_photo_url }}" alt="{{ incident_name }}" width="320" height="320" decoding="async" draggable="false" data-protected-student-photo onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
       <div class="photo-placeholder-large" style="display:none"><i class="fa-solid fa-user"></i></div>
       {% else %}
       <div class="photo-placeholder-large">
@@ -45,41 +61,66 @@
     {% endif %}
     {% if incident_settings.get('show_student_info') == 'true' %}
     <div class="student-identity-details">
-      <h2>{{ student.full_name }}{{ verified_name_badge(variant='red') }}</h2>
+      <h2>{{ incident_name }}{{ verified_name_badge(variant='red') }}</h2>
       <div class="identity-grid">
         <div class="identity-item">
           <span class="icon"><i class="fa-solid fa-id-card"></i></span>
           <div class="content">
             <span class="label">TIRA-TAXANAHA ARDEYGA</span>
-            <span class="value">{{ student.student_code }}</span>
+            <span class="value">{{ incident_id }}</span>
           </div>
         </div>
+        {% if incident_school %}
+        <div class="identity-item identity-item-school">
+          <span class="icon"><i class="fa-solid fa-school"></i></span>
+          <div class="content">
+            <span class="label">DUGSIGA ARDAYGA</span>
+            <span class="value">{{ incident_school }}</span>
+          </div>
+        </div>
+        {% endif %}
+        {% if incident_phone %}
+        <div class="identity-item">
+          <span class="icon"><i class="fa-solid fa-phone"></i></span>
+          <div class="content">
+            <span class="label">TELEEFANKA ARDAYGA</span>
+            <span class="value">{{ incident_phone }}</span>
+          </div>
+        </div>
+        {% endif %}
         <div class="identity-item">
           <span class="icon"><i class="fa-solid fa-graduation-cap"></i></span>
           <div class="content">
             <span class="label">FASALKA</span>
-            <span class="value">{{ student.school_class.name if student.school_class else 'Lama hayo' }}</span>
+            <span class="value">{{ incident_class }}</span>
+          </div>
+        </div>
+        <div class="identity-item">
+          <span class="icon"><i class="fa-solid fa-layer-group"></i></span>
+          <div class="content">
+            <span class="label">HEERKA</span>
+            <span class="value">{{ incident_level }}</span>
           </div>
         </div>
         <div class="identity-item">
           <span class="icon"><i class="fa-solid fa-table-cells"></i></span>
           <div class="content">
             <span class="label">QEYBTA</span>
-            <span class="value">{{ student.section or 'Lama hayo' }}</span>
+            <span class="value">{{ incident_section }}</span>
           </div>
         </div>
         <div class="identity-item">
           <span class="icon"><i class="fa-solid fa-calendar-days"></i></span>
           <div class="content">
             <span class="label">SANAD DUGSIYEEDKA</span>
-            <span class="value">{{ student.academic_year.name if student.academic_year else 'Lama hayo' }}</span>
+            <span class="value">{{ incident_year }}</span>
           </div>
         </div>
         <div class="identity-item">
           <span class="icon"><i class="fa-solid fa-file-alt"></i></span>
           <div class="content">
             <span class="label">NUUCA IMTIXAANKA</span>
-            <span class="value">{{ exam.name if exam else 'Lama helin imtixaan firfircoon' }}</span>
+            <span class="value">{{ incident_exam }}</span>
           </div>
         </div>
         <div class="identity-item">

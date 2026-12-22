@@ -5,6 +5,11 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/incident-success.css') }}">
 {% endblock %}
 {% block content %}
+{% set success_candidate = ssn_context.candidate if ssn_context and ssn_context.candidate else none %}
+{% set success_name = success_candidate.full_name_snapshot if success_candidate else student.full_name %}
+{% set success_id = (success_candidate.school_student_id or success_candidate.candidate_code) if success_candidate else student.student_code %}
+{% set success_phone = success_candidate.phone_snapshot if success_candidate and success_candidate.phone_snapshot else (student.phone or '') %}
+{% set success_school = ssn_context.school.name if ssn_context and ssn_context.school else none %}
 <div class="success-container">
   <div class="success-card">
     <div class="success-icon">
@@ -20,12 +25,14 @@
       </div>
       <div class="detail-row">
         <span class="label">Ardeyga</span>
-        <span class="value">{{ student.full_name }}</span>
+        <span class="value">{{ success_name }}</span>
       </div>
       <div class="detail-row">
         <span class="label">Tira-taxanaha</span>
-        <span class="value">{{ student.student_code }}</span>
+        <span class="value">{{ success_id }}</span>
       </div>
+      {% if success_school %}<div class="detail-row"><span class="label">Dugsiga Ardayga</span><span class="value">{{ success_school }}</span></div>{% endif %}
+      {% if success_phone %}<div class="detail-row"><span class="label">Teleefanka Ardayga</span><span class="value">{{ success_phone }}</span></div>{% endif %}
       <div class="detail-row">
         <span class="label">Qodobada</span>
         <span class="value">{{ report.selected_categories|map(attribute='name')|join(', ') or 'Lama hayo' }}</span>

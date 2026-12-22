@@ -75,14 +75,16 @@
 </style>
 </head>
 <body>
+{% set login_logo = login_brand.logo_path if login_brand and login_brand.logo_path else (settings.logo_path if settings else none) %}
+{% set login_name = login_brand.name if login_brand and login_brand.name else (settings.school_name if settings and settings.school_name else 'SULTAAN EMS') %}
 <canvas id="particles-canvas"></canvas>
 <div class="border-frame"><div class="phone">
   <div class="school-header">
     <div class="school-logo">
-      {% if settings and settings.logo_path %}<img src="{{ asset_url(settings.logo_path) }}" alt="{{ settings.school_name or 'School' }} logo">
+      {% if login_logo %}<img src="{{ asset_url(login_logo) }}" alt="{{ login_name }} logo">
       {% else %}<svg viewBox="0 0 24 24" fill="none" stroke="#c9a24b" stroke-width="1.4"><path d="M12 3l8 4-8 4-8-4 8-4z"/><path d="M4 11v5c0 1.5 3.5 3 8 3s8-1.5 8-3v-5"/><path d="M20 7v6"/></svg>{% endif %}
     </div>
-    <div class="school-name">{{ settings.school_name if settings and settings.school_name else 'SULTAAN EMS' }}<span class="en">NIDAAMKA MAAREYNTA IMTIXAANNADA</span></div>
+    <div class="school-name">{{ login_name }}<span class="en">NIDAAMKA MAAREYNTA IMTIXAANNADA</span></div>
   </div>
 
   <div class="mark"><div class="mark-circle"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6"><rect x="5" y="4" width="14" height="18" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M12 9v5"/><circle cx="12" cy="17" r=".75" fill="#fff" stroke="none"/></svg></div></div>

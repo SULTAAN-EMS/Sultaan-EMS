@@ -16,8 +16,12 @@
       (a.tableIdx === b.tableIdx && a.row === b.row ? Math.abs(a.seatIdx - b.seatIdx) * 0.15 : 0);
   }
 
+  function groupId(student) {
+    return String(student && (student.mixGroupId != null ? student.mixGroupId : student.classId));
+  }
+
   function pairPenalty(a, b) {
-    if (!a.assigned || !b.assigned || a.assigned.classId !== b.assigned.classId) return 0;
+    if (!a.assigned || !b.assigned || groupId(a.assigned) !== groupId(b.assigned)) return 0;
     var d = distance(a, b);
     if (d < 0.5) return 100000;       // same physical table: hard violation
     if (d <= 1.05) return 8500;       // adjacent table / immediate neighbour
@@ -39,7 +43,7 @@
     for (var i = 0; i < seats.length; i++) {
       for (var j = i + 1; j < seats.length; j++) {
         var a = seats[i], b = seats[j];
-        if (!a.assigned || !b.assigned || a.assigned.classId !== b.assigned.classId) continue;
+        if (!a.assigned || !b.assigned || groupId(a.assigned) !== groupId(b.assigned)) continue;
         sameClassPairs++;
         var d = distance(a, b);
         distanceSum += d;
@@ -112,7 +116,10 @@
   function initialPlacement(seats, students, scatter, varySeed) {
     seats.forEach(function (seat) { seat.assigned = null; });
     var pools = {};
-    students.forEach(function (student) { (pools[student.classId] = pools[student.classId] || []).push(student); });
+    students.forEach(function (student) {
+      var key = groupId(student);
+      (pools[key] = pools[key] || []).push(student);
+    });
     Object.keys(pools).forEach(function (key) { pools[key] = shuffled(pools[key]); });
     var order = spreadSeatOrder(seats, varySeed);
     // Quick fills a broadly distributed order; Scatter uses the same optimal
@@ -124,7 +131,7 @@
       classes = shuffled(classes);
       var best = classes[0], bestScore = Infinity;
       classes.forEach(function (classId) {
-        var candidate = { row: seat.row, tableIdx: seat.tableIdx, seatIdx: seat.seatIdx, assigned: { classId: parseInt(classId, 10) } };
+        var candidate = { row: seat.row, tableIdx: seat.tableIdx, seatIdx: seat.seatIdx, assigned: { classId: parseInt(classId, 10), mixGroupId: String(classId) } };
         var penalty = 0;
         for (var i = 0; i < placed.length; i++) penalty += pairPenalty(candidate, placed[i]);
         var balance = pools[classId].length * (scatter ? 0.13 : 0.06);
@@ -159,7 +166,7 @@
       var bIndex = Math.floor(Math.random() * seats.length);
       if (aIndex === bIndex || !seats[aIndex].assigned) continue;
       var a = seats[aIndex], b = seats[bIndex];
-      if (b.assigned && a.assigned.classId === b.assigned.classId) continue;
+      if (b.assigned && groupId(a.assigned) === groupId(b.assigned)) continue;
       var before = contribution(seats, aIndex) + contribution(seats, bIndex) - pairPenalty(a, b);
       var left = a.assigned, right = b.assigned;
       a.assigned = right; b.assigned = left;

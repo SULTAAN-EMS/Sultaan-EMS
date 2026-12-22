@@ -10,6 +10,12 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/invigilator-scan.css', v='scan-20261016-4') }}">
 </head>
 <body data-theme="qrcode">
+  {% set scan_organization = ssn_context.organization if ssn_context and ssn_context.organization else none %}
+  {% set scan_logo = scan_organization.logo_path if scan_organization and scan_organization.logo_path else settings.logo_path %}
+  {% set scan_brand = scan_organization.name if scan_organization and scan_organization.name else (settings.school_name or 'Taysiir International Schools') %}
+  {% set scan_candidate = ssn_context.candidate if ssn_context and ssn_context.candidate else none %}
+  {% set scan_name = scan_candidate.full_name_snapshot if scan_candidate else (student.full_name if student else '') %}
+  {% set scan_id = (scan_candidate.school_student_id or scan_candidate.candidate_code) if scan_candidate else (student.student_code if student else '') %}
   <div class="aurora" aria-hidden="true">
     <div class="grid"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
     <div class="fx rays"></div>
@@ -39,10 +45,10 @@
     <header class="hero">
       <div class="scanner" aria-hidden="true">
         <span class="corner c-tl"></span><span class="corner c-tr"></span><span class="corner c-bl"></span><span class="corner c-br"></span>
-        <div class="logo"><img src="{{ url_for('static', filename='images/qr-landing-school-logo.jpg') }}" alt=""></div>
+        <div class="logo">{% if scan_logo %}<img src="{{ asset_url(scan_logo) }}" alt="{{ scan_brand }} logo">{% else %}<img src="{{ url_for('static', filename='images/qr-landing-school-logo.jpg') }}" alt="{{ scan_brand }} logo">{% endif %}</div>
         <div class="beam"></div>
       </div>
-      <h1>{{ settings.get('school_name') or 'TAYSIIR INTERNATIONAL SCHOOL' }}</h1>
+      <h1>{{ scan_brand }}</h1>
     </header>
 
     {% if not selected_issue %}
@@ -96,7 +102,7 @@
       <section class="choice-panel" aria-labelledby="choice-title">
         <div class="choice-heading">
           <span class="choice-count">{{ issue_choices|length }}</span>
-          <div><h2 id="choice-title">Dooro imtixaanka saxda ah</h2><p>{{ student.full_name }} · {{ student.student_code }}</p></div>
+          <div><h2 id="choice-title">Dooro imtixaanka saxda ah</h2><p>{{ scan_name }} · {{ scan_id }}</p></div>
         </div>
         <div class="issue-list">
           {% for choice in issue_choices %}

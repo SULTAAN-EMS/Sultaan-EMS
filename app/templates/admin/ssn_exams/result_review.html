@@ -1,0 +1,62 @@
+{% extends "admin/base.html" %}
+{% block title %}Review natiijooyinka · {{ exam.title }}{% endblock %}
+{% block admin_content %}
+<style>
+  .review-shell{width:100%;box-sizing:border-box;padding:26px clamp(16px,2vw,30px) 64px;color:#102a43}
+  .review-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:24px 26px;border:1px solid #1a6681;border-radius:22px;background:linear-gradient(118deg,#071d49,#0b4168 58%,#0f766e);color:#fff;box-shadow:0 18px 42px rgba(7,29,73,.16)}
+  .review-head h1{margin:7px 0 4px;color:#fff;font-size:clamp(1.35rem,2.5vw,2rem)}.review-head p{margin:0;color:#dbeafe;font-size:.82rem}
+  .review-back{display:inline-flex;align-items:center;gap:7px;color:#baf3df;text-decoration:none;font-size:.78rem;font-weight:900}.review-badge{display:inline-flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid #ffffff44;border-radius:999px;color:#d9f7ee;background:#ffffff14;font-size:.72rem;font-weight:900}
+  .review-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:15px 0}.review-stat{padding:14px;border:1px solid #d7e5ef;border-radius:14px;background:#fff;box-shadow:0 8px 22px rgba(15,43,70,.05)}.review-stat small{display:block;color:#627d98;font-size:.7rem;font-weight:850}.review-stat strong{display:block;margin-top:4px;color:#102a43;font-size:1.2rem}
+  .review-panel{margin-top:15px;padding:18px;border:1px solid #d7e5ef;border-radius:18px;background:#fff;box-shadow:0 9px 28px rgba(15,43,70,.055)}.review-note{display:flex;align-items:flex-start;gap:9px;margin:0 0 14px;padding:11px 13px;border:1px solid #b9d8ed;border-radius:12px;color:#24577c;background:#f4fbff;font-size:.78rem;line-height:1.45}.review-note i{margin-top:2px;color:#1769d1}
+  .review-table-wrap{overflow:auto;border:1px solid #dbe7f0;border-radius:13px}.review-table{width:100%;border-collapse:collapse;min-width:1040px}.review-table th{padding:11px;background:#0d3b66;color:#fff;text-align:left;font-size:.7rem}.review-table td{padding:11px;border-top:1px solid #e4edf4;font-size:.78rem;vertical-align:middle}.review-table tr:hover{background:#f8fbff}
+  .review-candidate{display:flex;align-items:center;gap:9px;min-width:220px}.review-avatar{display:grid;place-items:center;width:35px;height:35px;border-radius:11px;color:#fff;background:linear-gradient(135deg,#2563eb,#7c3aed);font-weight:950}.review-candidate strong{display:block;color:#102a43;font-size:.79rem}.review-candidate small{display:block;margin-top:3px;color:#075985;font-family:ui-monospace,Consolas,monospace;font-size:.66rem;font-weight:850}.review-school{color:#243b53;font-weight:800}.review-school small{display:block;margin-top:3px;color:#627d98;font-weight:700}.review-subject{font-weight:900;color:#102a43}.review-subject small{display:block;margin-top:3px;color:#627d98;font-weight:700}.review-score{font-family:ui-monospace,Consolas,monospace;color:#075985;font-weight:950}
+  .review-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 8px;border-radius:999px;font-size:.68rem;font-weight:900}.review-chip.draft{color:#8a5a00;background:#fff4d6}.review-chip.submitted{color:#1d4ed8;background:#e8f1ff}.review-chip.approved{color:#047857;background:#ddf7ed}.review-chip.locked{color:#475569;background:#eef2f7}
+  .review-actions{display:flex;align-items:center;gap:6px;white-space:nowrap}.review-action{display:inline-grid;place-items:center;width:33px;height:33px;border:1px solid transparent;border-radius:9px;cursor:pointer}.review-action.approve{color:#047857;background:#ecfdf5;border-color:#bde5db}.review-action.reject{color:#b45309;background:#fff8e8;border-color:#f6d899}.review-action.publish{color:#1d4ed8;background:#eff6ff;border-color:#bfdbfe}.review-action:hover{transform:translateY(-1px);box-shadow:0 6px 14px rgba(15,43,70,.13)}
+  .review-history{margin-top:8px;min-width:190px}.review-history summary{display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:#1769d1;font-size:.68rem;font-weight:900;list-style:none}.review-history summary::-webkit-details-marker{display:none}.review-history summary:before{content:'\\f1da';font:900 .68rem 'Font Awesome 6 Free'}.review-history-list{margin-top:8px;padding:8px;border:1px solid #dbe7f0;border-radius:10px;background:#f7fbff}.review-history-item{padding:7px 0;border-bottom:1px solid #e2edf4;color:#47657e;font-size:.66rem;line-height:1.4}.review-history-item:last-child{border-bottom:0}.review-history-item strong{color:#102a43}.review-history-item time{display:block;color:#7890a4;font-size:.6rem}.review-history-empty{color:#7890a4;font-size:.66rem}.empty-review{padding:42px 20px;color:#627d98;text-align:center}.empty-review i{display:block;margin-bottom:9px;color:#8fb0c5;font-size:2rem}
+  @media(max-width:700px){.review-head{display:block}.review-badge{margin-top:18px}.review-stats{grid-template-columns:1fr 1fr}}
+</style>
+<main class="review-shell">
+  <header class="review-head">
+    <div><a class="review-back" href="{{ url_for('ssn_exam.detail', exam_id=exam.id) }}"><i class="fa-solid fa-arrow-left"></i> Ku noqo SSN exam-ka</a><h1><i class="fa-solid fa-clipboard-check"></i> Review natiijooyinka</h1><p>{{ exam.title }} · Draft, Review, Approved iyo Locked</p></div>
+    <span class="review-badge"><i class="fa-solid fa-shield-halved"></i> SSN Results</span>
+  </header>
+  <div class="review-stats"><div class="review-stat"><small>Draft</small><strong>{{ counts.draft }}</strong></div><div class="review-stat"><small>Review</small><strong>{{ counts.submitted }}</strong></div><div class="review-stat"><small>Approved</small><strong>{{ counts.approved }}</strong></div><div class="review-stat"><small>Locked / Published</small><strong>{{ counts.locked }}</strong></div></div>
+  <section class="review-panel">
+    <p class="review-note"><i class="fa-solid fa-circle-info"></i><span>Admin-ku wuxuu arkayaa <b>natiijada ugu dambeysa</b> ee ardayga/maaddada. Macallinku wuxuu haystaa ugu badnaan <b>5 gudbin</b>; noocyadii hore waxaa laga arki karaa <b>History</b>. Marka la ansixiyo, <b>Publish &amp; Lock</b> wuxuu u gudbinayaa core exam-ka iyo portalka ardayga.</span></p>
+    <div class="review-table-wrap"><table class="review-table">
+      <thead><tr><th>Ardayga</th><th>Dugsiga</th><th>Maaddada</th><th>Natiijada ugu dambeysa</th><th>Xaaladda</th><th>Action / History</th></tr></thead>
+      <tbody>
+      {% for row in review_rows %}
+        {% set result = row.result %}
+        <tr>
+          <td><div class="review-candidate"><span class="review-avatar">{{ result.candidate.full_name_snapshot[:1]|upper }}</span><div><strong>{{ result.candidate.full_name_snapshot }}</strong><small>{{ result.candidate.school_student_id or '-' }} · {{ result.candidate.candidate_code }}</small><small>Gudbin {{ row.submission_count }}/{{ row.submission_limit }}</small></div></div></td>
+          <td class="review-school">{{ result.candidate.exam_school.school.name }}<small>{{ result.candidate.level_label }} · {{ result.candidate.class_label }}</small></td>
+          <td class="review-subject">{{ result.subject.name }}<small>Max {{ result.max_score|float|round(2) }}</small></td>
+          <td class="review-score">{% if row.kind == 'present' %}{{ result.points|float|round(2) if result.points is not none else '-' }} / {{ result.max_score|float|round(2) }}{% else %}{{ 'Maqan' if row.kind == 'absent' else 'Withheld' }}{% endif %}</td>
+          <td><span class="review-chip {{ row.phase }}"><i class="fa-solid {% if row.phase == 'locked' %}fa-lock{% elif row.phase == 'approved' %}fa-circle-check{% elif row.phase == 'submitted' %}fa-hourglass-half{% else %}fa-pen{% endif %}"></i>{{ row.phase|capitalize }}</span></td>
+          <td>
+            <div class="review-actions">
+              {% if row.phase == 'submitted' %}
+                <form method="post" action="{{ url_for('ssn_exam.reject_ssn_result', exam_id=exam.id, result_id=result.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="review-action reject" type="submit" title="Dib ugu celi Draft" aria-label="Dib ugu celi Draft"><i class="fa-solid fa-rotate-left"></i></button></form>
+                <form method="post" action="{{ url_for('ssn_exam.approve_ssn_result', exam_id=exam.id, result_id=result.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="review-action approve" type="submit" title="Approve" aria-label="Approve"><i class="fa-solid fa-check"></i></button></form>
+              {% elif row.phase == 'approved' %}
+                <form method="post" action="{{ url_for('ssn_exam.publish_lock_ssn_result', exam_id=exam.id, result_id=result.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="review-action publish" type="submit" title="Publish oo Lock" aria-label="Publish oo Lock"><i class="fa-solid fa-lock"></i></button></form>
+              {% elif row.phase == 'locked' %}<span class="review-chip locked"><i class="fa-solid fa-lock"></i> Locked</span>
+              {% else %}<span style="color:#9aaabd;font-size:.7rem">Sug Review</span>{% endif %}
+            </div>
+            <details class="review-history">
+              <summary>History{% if row.history %} · {{ row.history|length }}{% endif %}</summary>
+              <div class="review-history-list">
+                {% for revision in row.history %}
+                  <div class="review-history-item"><strong>{{ revision.old_points|float|round(2) if revision.old_points is not none else '-' }} → {{ revision.new_points|float|round(2) if revision.new_points is not none else '-' }}</strong><br>{{ revision.reason }}<time>{{ revision.created_at.strftime('%d/%m/%Y %H:%M') if revision.created_at else '-' }}</time></div>
+                {% else %}<span class="review-history-empty">Weli version hore lama diiwaangelin.</span>{% endfor %}
+              </div>
+            </details>
+          </td>
+        </tr>
+      {% else %}<tr><td colspan="6" class="empty-review"><i class="fa-solid fa-clipboard-list"></i>Weli natiijo lama gelin.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+</main>
+{% endblock %}

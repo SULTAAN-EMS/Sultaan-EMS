@@ -50,6 +50,9 @@
     .summary-label { color: var(--navy); font-size: 8.5px; font-weight: 900; }
     .class-list { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
     .class-chip { display: inline-flex; align-items: center; padding: 2px 6px; border: 1px solid color-mix(in srgb, var(--chip-color, #315f9e) 40%, #fff); border-radius: 999px; background: color-mix(in srgb, var(--chip-color, #315f9e) 13%, #fff); color: color-mix(in srgb, var(--chip-color, #315f9e) 82%, #14233a); font-size: 8px; font-weight: 900; white-space: nowrap; }
+    .ssn-school-groups { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 3px; min-width: 0; }
+    .ssn-class-chip { padding: 2px 6px; border-color: #b9d8ef; background: #edf7ff; color: #14548b; }
+    .ssn-school-class-name { color: #0d4778; font-weight: 900; }
     .notice { margin-bottom: 13px; padding: 6px 10px; border: 1px solid #d9e4f3; border-radius: 7px; background: #f8fbff; color: #425673; font-size: 9px; }
     .row-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-bottom: 12px; align-items: start; break-inside: auto; page-break-inside: auto; }
     .row-stack { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
@@ -67,6 +70,8 @@
     .student-copy { grid-column: 2; min-width: 0; }
     .student-name { overflow-wrap: anywhere; word-break: normal; color: var(--ink); font-size: 7.5px; font-weight: 900; line-height: 1.15; }
     .student-id { margin-top: 2px; color: var(--navy); font-size: 6.8px; font-weight: 800; }
+    .student-school { display:flex; align-items:center; gap:2px; margin-top: 1px; overflow-wrap: anywhere; color: #14548b; font-size: 6.5px; font-weight: 900; }
+    .student-school img { width: 9px; height: 9px; flex:0 0 9px; object-fit:contain; border-radius:50%; background:#fff; border:1px solid #d7e5ef; }
     .student-class { margin-top: 1px; overflow-wrap: anywhere; color: var(--muted); font-size: 6.8px; font-weight: 700; }
     .seat-ref { margin-top: 2px; color: var(--navy); font-size: 6.5px; font-weight: 900; white-space: nowrap; }
     .student-qr-link { grid-column: 3; display: block; width: 18mm; height: 18mm; padding: 1mm; border: 1px solid #aebdd0; border-radius: 4px; background: #fff; }
@@ -119,7 +124,7 @@
     .seat-label { font-size: 6px; }
     .student-photo { width: 10mm; height: 11mm; }
     .student-name { font-size: 7px; line-height: 1.08; }
-    .student-id, .student-class { margin-top: 1px; font-size: 6.5px; }
+    .student-id, .student-school, .student-class { margin-top: 1px; font-size: 6.5px; }
     .seat-ref { margin-top: 1px; font-size: 6px; }
     .student-qr-link, .qr-missing { width: 17mm; height: 17mm; padding: .5mm; }
     .empty-seat { padding: 4px 2px; font-size: 7px; }
@@ -162,7 +167,19 @@
       <div class="meta-item"><span class="meta-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"></path></svg></span><div class="meta-copy"><span class="meta-label">Wadarta Ardeyda</span><strong class="meta-value">{{ assignments|length }}</strong></div></div>
     </section>
 
-    <div class="summary"><span class="summary-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"></path></svg></span><strong class="summary-label">Fasallada ku jira fasal-imtixaankan:</strong><span class="class-list">{% for class_id, class_name in print_classes %}<span class="class-chip" style="--chip-color:{{ class_color(class_id) }}">{{ class_name }} ({{ class_counts.get(class_id, 0) }})</span>{% else %}<span class="class-chip">Xog fasal lama helin</span>{% endfor %}</span></div>
+    <div class="summary">
+      <span class="summary-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 21V8l9-5 9 5v13M3 21h18M7 21v-7h3v7M14 21v-7h3v7M7 10h.01M12 10h.01M17 10h.01"></path></svg></span>
+      {% if ssn_print_groups %}
+      <strong class="summary-label">Dugsiyada iyo fasallada ku jira qorshahan:</strong>
+      <div class="ssn-school-groups">
+        {% for school_group in ssn_print_groups %}
+          {% for class_item in school_group.classes %}<span class="class-chip ssn-class-chip"><span>{{ school_group.school_name }}</span>&nbsp;<span class="ssn-school-class-name">{{ class_item.name }} ({{ class_item.count }})</span></span>{% endfor %}
+        {% endfor %}
+      </div>
+      {% else %}
+      <strong class="summary-label">Fasallada ku jira fasal-imtixaankan:</strong><span class="class-list">{% for class_id, class_name in print_classes %}<span class="class-chip" style="--chip-color:{{ class_color(class_id) }}">{{ class_name }} ({{ class_counts.get(class_id, 0) }})</span>{% else %}<span class="class-chip">Xog fasal lama helin</span>{% endfor %}</span>
+      {% endif %}
+    </div>
 
     {% set row_colors = ['#c2185b', '#2f67b2', '#35a053', '#e4771d', '#6f55a8', '#168b99'] %}
     <section class="row-grid">
@@ -178,14 +195,19 @@
           {% for assignment in table.seats %}
           {% if assignment and assignment.student %}
           {% set student = assignment.student %}
+          {% set ssn_meta = ssn_meta_for_student(student.id) or {} %}
           {% set placement = placement_for_student(student.id) or {} %}
           {% set student_class_id = placement.get('academic_class_id') or student.academic_class_id or student.id %}
-          {% set student_class_name = placement.get('class_name') or (student.academic_class.name if student.academic_class else 'Class not recorded') %}
+          {% set student_name = ssn_meta.get('ssn_full_name') or student.full_name %}
+          {% set student_id = ssn_meta.get('ssn_school_student_id') or ssn_meta.get('ssn_id') or student.student_code %}
+          {% set student_school = ssn_meta.get('ssn_school_name') %}
+          {% set student_photo = ssn_meta.get('ssn_photo_path') or student.photo_path %}
+          {% set student_class_name = ssn_meta.get('ssn_class') or placement.get('class_name') or (student.academic_class.name if student.academic_class else 'Class not recorded') %}
           {% set color = class_color(student_class_id) %}
           {% set qr = qr_payload(student.id) %}
           <div class="student-card" style="--class-color:{{ color }}">
-            <div class="student-visual"><span class="seat-label">Fadhiga {{ assignment.seat_number + 1 }}aad</span>{% if photo_url(student.photo_path) %}<img class="student-photo" src="{{ photo_url(student.photo_path) }}" alt="{{ student.full_name }} photo">{% else %}<span class="student-photo student-avatar" style="background:{{ color }}">{{ student.full_name[:1] }}</span>{% endif %}</div>
-            <div class="student-copy"><div class="student-name">{{ student.full_name }}</div><div class="student-id">ID: {{ student.student_code }}</div><div class="student-class">{{ student_class_name }}</div><div class="seat-ref">Seat No: S{{ assignment.row_number + 1 }}/M{{ assignment.table_number + 1 }}/K{{ assignment.seat_number + 1 }}</div></div>
+            <div class="student-visual"><span class="seat-label">Fadhiga {{ assignment.seat_number + 1 }}aad</span>{% if photo_url(student_photo) %}<img class="student-photo" src="{{ photo_url(student_photo) }}" alt="{{ student_name }} photo">{% else %}<span class="student-photo student-avatar" style="background:{{ color }}">{{ student_name[:1] }}</span>{% endif %}</div>
+            <div class="student-copy"><div class="student-name">{{ student_name }}</div><div class="student-id">ID: {{ student_id }}</div>{% if student_school %}<div class="student-school">{% if ssn_meta.get('ssn_school_logo') %}<img src="{{ ssn_meta.get('ssn_school_logo') }}" alt="">{% endif %}<span>{{ student_school }}</span></div>{% endif %}<div class="student-class">{{ student_class_name }}</div><div class="seat-ref">Seat No: S{{ assignment.row_number + 1 }}/M{{ assignment.table_number + 1 }}/K{{ assignment.seat_number + 1 }}</div></div>
             {% if qr %}<a class="student-qr-link" href="{{ qr.url }}" target="_blank" rel="noopener" aria-label="Verify {{ student.full_name }}"><img class="student-qr" src="{{ qr.qr_code }}" alt="QR verification for {{ student.full_name }}"></a>{% else %}<span class="qr-missing">QR unavailable</span>{% endif %}
           </div>
           {% else %}<div class="empty-seat">Empty seat</div>{% endif %}

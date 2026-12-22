@@ -1,39 +1,58 @@
 {% extends "base.html" %}
-{% set school_name = ui_settings.school_name or 'Taysiir International Schools' %}
-{% set school_name_so = ui_settings.school_name_so or 'Dugsiyada Caalamiga ah ee Taysiir' %}
-{% set school_logo_path = ui_settings.logo_path or ui_settings.admin_logo_path %}
+{% set ssn_login = ssn_login|default(false) %}
+{% if ssn_login %}
+  {% set school_name = ssn_organization.name if ssn_organization else 'SSN · Midowga Imtixaanka Dhexe' %}
+  {% set school_name_so = 'Gelinta natiijooyinka SSN' %}
+  {% set school_logo_path = ssn_organization.logo_path if ssn_organization else '' %}
+{% else %}
+  {% set school_name = ui_settings.school_name or 'Taysiir International Schools' %}
+  {% set school_name_so = ui_settings.school_name_so or 'Dugsiyada Caalamiga ah ee Taysiir' %}
+  {% set school_logo_path = ui_settings.logo_path or ui_settings.admin_logo_path %}
+{% endif %}
 {% set campus_src = url_for('static', filename='images/taysiir-campus-banner-preview.webp', v='login-background-campus-20261130') %}
 {% set campus_fallback_src = url_for('static', filename='images/taysiir-campus-banner-preview.png', v='login-background-campus-20261129') %}
 {% block title %}Gelitaanka Macallinka | {{ school_name }}{% endblock %}
 {% block body_class %}teacher-login-body{% endblock %}
 {% block extra_head %}
 {% set share_origin = config.get('PUBLIC_SITE_URL', 'https://www.sultaan-ems.com').rstrip('/') %}
-{% set share_url = share_origin ~ '/teacher' %}
+{% set share_url = share_origin ~ ('/teacher/ssn-result-entry' if ssn_login else '/teacher') %}
 {% set share_image = share_origin ~ '/static/images/teacher-portal-share-20261022-v2.jpg' %}
-<meta name="description" content="Bogga rasmiga ah ee Waaxda Macallimiinta Taysiir International Schools. Maamul shaqadaada iyo natiijooyinka imtixaanka.">
+<meta name="description" content="{{ 'Bogga SSN ee gelinta natiijooyinka imtixaanka.' if ssn_login else 'Bogga rasmiga ah ee Waaxda Macallimiinta Taysiir International Schools. Maamul shaqadaada iyo natiijooyinka imtixaanka.' }}">
 <link rel="canonical" href="{{ share_url }}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="{{ school_name }}">
-<meta property="og:title" content="Waaxda Macallimiinta | {{ school_name }}">
-<meta property="og:description" content="Bogga rasmiga ah ee macallimiinta Taysiir International Schools. Maamulka iyo gelinta natiijooyinka imtixaanka.">
+<meta property="og:title" content="{{ 'SSN · Gelinta natiijooyinka' if ssn_login else 'Waaxda Macallimiinta | ' ~ school_name }}">
+<meta property="og:description" content="{{ 'QR scan ama manual search kadib geli natiijada ardayga SSN.' if ssn_login else 'Bogga rasmiga ah ee macallimiinta Taysiir International Schools. Maamulka iyo gelinta natiijooyinka imtixaanka.' }}">
 <meta property="og:url" content="{{ share_url }}">
 <meta property="og:image" content="{{ share_image }}">
 <meta property="og:image:secure_url" content="{{ share_image }}">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Waaxda Macallimiinta ee Taysiir International Schools">
+<meta property="og:image:alt" content="{{ 'SSN · Gelinta natiijooyinka' if ssn_login else 'Waaxda Macallimiinta ee Taysiir International Schools' }}">
 <meta property="og:locale" content="so_SO">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Waaxda Macallimiinta | {{ school_name }}">
-<meta name="twitter:description" content="Bogga rasmiga ah ee macallimiinta Taysiir International Schools. Maamulka iyo gelinta natiijooyinka imtixaanka.">
+<meta name="twitter:title" content="{{ 'SSN · Gelinta natiijooyinka' if ssn_login else 'Waaxda Macallimiinta | ' ~ school_name }}">
+<meta name="twitter:description" content="{{ 'QR scan ama manual search kadib geli natiijada ardayga SSN.' if ssn_login else 'Bogga rasmiga ah ee macallimiinta Taysiir International Schools. Maamulka iyo gelinta natiijooyinka imtixaanka.' }}">
 <meta name="twitter:image" content="{{ share_image }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-login.css', v='teacher-login-20261129b') }}">
+{% if ssn_login %}
+<style>
+  .tl-ssn-shell .tl-ssn-showcase{background:#082f4e;border-radius:10px 0 0 10px}
+  .tl-ssn-shell .tl-ssn-showcase::before{content:"";position:absolute;inset:14% -22% 8% 20%;border:1px solid rgba(164,246,226,.18);border-radius:34px;transform:rotate(-14deg);pointer-events:none}
+  .tl-ssn-shell .tl-ssn-showcase::after{content:"";position:absolute;inset:auto -12% -20% 42%;height:56%;border:1px solid rgba(164,246,226,.14);border-radius:50%;transform:rotate(-14deg);pointer-events:none}
+  .tl-ssn-shell .tl-ssn-showcase .tl-showcase-shade{background:linear-gradient(135deg,rgba(4,31,58,.18),rgba(8,126,117,.18))}
+  .tl-ssn-shell .tl-ssn-showcase .tl-brand-copy strong{color:#fff}.tl-ssn-shell .tl-ssn-showcase .tl-brand-copy small{color:#b8f2e4}
+  .tl-ssn-shell .tl-ssn-showcase .tl-showcase-copy h1{letter-spacing:.02em}.tl-ssn-shell .tl-ssn-showcase .tl-showcase-copy h1 span{color:#a5ffe1}
+  .tl-ssn-shell .tl-ssn-showcase .tl-showcase-foot{color:#b8d9e6}
+  .tl-ssn-shell .tl-access-heading h2{color:#082f4e}.tl-ssn-shell .tl-access-heading p{color:#54758b}
+</style>
+{% endif %}
 {% endblock %}
 {% block content %}
-<main class="tl-shell">
-  <section class="tl-showcase" aria-label="{{ school_name }}">
-    <img class="tl-campus" src="{{ campus_src }}" data-fallback-src="{{ campus_fallback_src }}" onerror="if (!this.dataset.fallbackTried) { this.dataset.fallbackTried = '1'; this.src = this.dataset.fallbackSrc; }" alt="" aria-hidden="true">
+<main class="tl-shell {{ 'tl-ssn-shell' if ssn_login else '' }}">
+  <section class="tl-showcase {{ 'tl-ssn-showcase' if ssn_login else '' }}" aria-label="{{ school_name }}">
+    {% if not ssn_login %}<img class="tl-campus" src="{{ campus_src }}" data-fallback-src="{{ campus_fallback_src }}" onerror="if (!this.dataset.fallbackTried) { this.dataset.fallbackTried = '1'; this.src = this.dataset.fallbackSrc; }" alt="" aria-hidden="true">{% endif %}
     <div class="tl-showcase-shade" aria-hidden="true"></div>
     <div class="tl-brand">
       <span class="tl-brand-mark">
@@ -45,15 +64,16 @@
       <span class="tl-brand-copy"><strong>{{ school_name }}</strong><small>{{ school_name_so }}</small></span>
     </div>
     <div class="tl-showcase-copy">
-      <h1>WAAXDA<br><span>MACALLIMIINTA</span></h1>
+      {% if ssn_login %}<h1>SSN<br><span>RESULT ENTRY</span></h1>{% else %}<h1>WAAXDA<br><span>MACALLIMIINTA</span></h1>{% endif %}
     </div>
-    <div class="tl-showcase-foot"><span class="tl-live-dot" aria-hidden="true"></span> SULTAAN EMS <i aria-hidden="true"></i> Nidaamka Maareynta Imtixaannada</div>
+    <div class="tl-showcase-foot"><span class="tl-live-dot" aria-hidden="true"></span> {% if ssn_login %}QR scan <i aria-hidden="true"></i> Manual SSN ID <i aria-hidden="true"></i> Natiijooyinka SSN{% else %}SULTAAN EMS <i aria-hidden="true"></i> Nidaamka Maareynta Imtixaannada{% endif %}</div>
   </section>
 
   <section class="tl-access" aria-labelledby="tl-title">
     <div class="tl-access-inner">
       <div class="tl-access-heading">
-        <h2 id="tl-title">Ku soo dhawoow</h2>
+        <h2 id="tl-title">{{ 'Soo gal SSN Results' if ssn_login else 'Ku soo dhawoow' }}</h2>
+        {% if ssn_login %}<p>Waaxda gelinta natiijooyinka SSN</p>{% endif %}
       </div>
 
       <form class="tl-form" method="post" action="{{ url_for('teacher_portal.login', next=request.args.get('next')) }}">

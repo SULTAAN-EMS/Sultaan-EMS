@@ -29,6 +29,7 @@
     exams: [],
     examId: null,
     examScope: '',
+    ssnExamId: null,
     sessions: [],
     sessionId: null,
     classPalette: PALETTE,
@@ -138,6 +139,64 @@
     return SM.halls.find(function (h) { return h.id === SM.currentHallId; });
   }
 
+  // SSN uses school:class keys because the same Form 4/Grade 8 class can be
+  // present in several participating schools. Taysiir continues to use the
+  // original numeric class id contract.
+  function classSelectionKey(cls) {
+    return String(cls && (cls.key || cls.id));
+  }
+
+  function selectionClassId(selectionKey) {
+    var parts = String(selectionKey || '').split(':');
+    var value = parseInt(parts[parts.length - 1], 10);
+    return Number.isFinite(value) ? value : parseInt(selectionKey, 10);
+  }
+
+  function classMetaForSelectionKey(selectionKey) {
+    var wanted = String(selectionKey || '');
+    for (var i = 0; i < SM.levels.length; i++) {
+      var classes = SM.levels[i].classes || [];
+      for (var j = 0; j < classes.length; j++) {
+        if (classSelectionKey(classes[j]) === wanted) return classes[j];
+      }
+    }
+    // Older saved SSN layouts may only contain the core class id. Resolve it
+    // when there is a single matching school roster; new layouts always carry
+    // the unambiguous school:class key above.
+    if (SM.ssnExamId) {
+      var numericId = selectionClassId(wanted);
+      var matches = [];
+      SM.levels.forEach(function (level) {
+        (level.classes || []).forEach(function (cls) {
+          if (parseInt(cls.id, 10) === numericId) matches.push(cls);
+        });
+      });
+      if (matches.length === 1) return matches[0];
+    }
+    return null;
+  }
+
+  function selectionKeyForStudent(studentId, classId) {
+    if (SM.ssnExamId) {
+      var numericClassId = parseInt(classId, 10);
+      for (var i = 0; i < SM.levels.length; i++) {
+        var classes = SM.levels[i].classes || [];
+        for (var j = 0; j < classes.length; j++) {
+          var cls = classes[j];
+          if (parseInt(cls.id, 10) === numericClassId &&
+              (cls.student_ids || []).map(Number).indexOf(Number(studentId)) !== -1) {
+            return classSelectionKey(cls);
+          }
+        }
+      }
+    }
+    return String(classId);
+  }
+
+  function studentGroupId(student) {
+    return String(student && (student.mixGroupId != null ? student.mixGroupId : student.classId));
+  }
+
   function renderAcademicYearSelect() {
     var select = $('smAcademicYear');
     if (!select) return;
@@ -167,7 +226,9 @@
 
   function setAcademicYear(yearId, resetBuilderSelection) {
     var numericYearId = parseInt(yearId, 10);
-    var scopedLevels = SM.levelsByYear[String(numericYearId)];
+    var scopedLevels = SM.ssnExamId
+      ? SM.levels
+      : SM.levelsByYear[String(numericYearId)];
     if (!numericYearId || !scopedLevels) return false;
     var combo = currentCombo();
     if (resetBuilderSelection && combo) {
@@ -327,7 +388,7 @@
     for (var i = 0; i < seats.length; i++) {
       for (var j = i + 1; j < seats.length; j++) {
         var a = seats[i], b = seats[j];
-        if (!a.assigned || !b.assigned || a.assigned.classId !== b.assigned.classId) continue;
+        if (!a.assigned || !b.assigned || studentGroupId(a.assigned) !== studentGroupId(b.assigned)) continue;
         var d = Math.abs(a.row - b.row) + Math.abs(a.tableIdx - b.tableIdx) +
           (a.row === b.row && a.tableIdx === b.tableIdx ? Math.abs(a.seatIdx - b.seatIdx) * 0.15 : 0);
         pairs++; distanceSum += d;
@@ -362,26 +423,33 @@
   // ── Classes used in the mix ──
   function classesUsed(combo) {
     return Object.keys(combo.selectedClasses).map(function (cid) {
-      var level = SM.levels.find(function (l) {
-        return l.classes.some(function (c) { return c.id === parseInt(cid); });
-      });
-      var cls = level ? level.classes.find(function (c) { return c.id === parseInt(cid); }) : null;
+      var group = classMetaForSelectionKey(cid);
       var sel = combo.selectedClasses[cid];
-      var seated = combo.seats.find(function (seat) { return seat.assigned && String(seat.assigned.classId) === String(cid); });
+      var seated = combo.seats.find(function (seat) {
+        return seat.assigned && studentGroupId(seat.assigned) === String(cid);
+      });
       return {
-        id: parseInt(cid), name: (seated && seated.assigned.class_name) || (cls ? cls.name : ''),
+        id: selectionClassId(cid), name: (seated && seated.assigned.class_name) || (group ? group.name : ''),
         color: sel.color, count: sel.uids.size,
-        levelId: level ? level.id : null, levelName: level ? level.name : ''
+        levelId: group && group.school_id ? group.school_id : null,
+        levelName: group && group.school_name ? group.school_name : ''
       };
     });
   }
 
   function classVisual(combo, classId) {
-    var level = SM.levels.find(function (l) {
-      return l.classes.some(function (c) { return c.id === classId; });
-    });
-    var cls = level ? level.classes.find(function (c) { return c.id === classId; }) : null;
-    return { name: cls ? cls.name : '', color: classColorFor(combo, classId), level: level ? level.name : '' };
+    var key = String(classId);
+    var cls = classMetaForSelectionKey(key);
+    // Saved legacy seats only carry the numeric class id. Resolve them back
+    // to the SSN school key when the roster metadata is available.
+    if (!cls && SM.ssnExamId) {
+      cls = classMetaForSelectionKey(selectionKeyForStudent(null, classId));
+    }
+    return {
+      name: cls ? cls.name : '',
+      color: classColorFor(combo, key),
+      level: cls && cls.school_name ? cls.school_name : ''
+    };
   }
 
   function normalizeClassColor(color) {
@@ -390,7 +458,7 @@
 
   function defaultClassColor(classId) {
     var palette = SM.classPalette && SM.classPalette.length ? SM.classPalette : PALETTE;
-    return palette[parseInt(classId, 10) % palette.length];
+    return palette[Math.abs(selectionClassId(classId) || 0) % palette.length];
   }
 
   function classColorFor(combo, classId) {
@@ -413,11 +481,16 @@
   }
 
   function persistClassColor(combo, classId, color, previousOverride, previousSelectedColor) {
-    var selectedIds = Object.keys(combo.selectedClasses).map(function (id) { return parseInt(id, 10); });
+    var selectedIds = Object.keys(combo.selectedClasses);
     fetch('/admin/seat-mixer/api/version/' + SM.currentVersionId + '/class-colors', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': SM.csrfToken },
-      body: JSON.stringify({ class_id: parseInt(classId, 10), color: color, selected_class_ids: selectedIds })
+      body: JSON.stringify({
+        class_id: selectionClassId(classId),
+        selection_key: String(classId),
+        color: color,
+        selected_class_ids: selectedIds,
+      })
     })
       .then(function (response) { return response.json().then(function (data) { return { ok: response.ok, data: data }; }); })
       .then(function (result) {
@@ -504,7 +577,7 @@
   function classPenaltyForSeat(seat, classId, placed) {
     var penalty = 0;
     placed.forEach(function (other) {
-      if (!other.assigned || other.assigned.classId !== parseInt(classId)) return;
+      if (!other.assigned || studentGroupId(other.assigned) !== String(classId)) return;
       var distance = tableDistance(seat, other);
       if (distance === 0) penalty += 100000;
       else if (distance === 1) penalty += 6000;
@@ -613,9 +686,9 @@
       if (!tableHas[seat.tableId]) tableHas[seat.tableId] = new Set();
 
       // Check if this student's class is already at this table
-      if (!tableHas[seat.tableId].has(student.classId)) {
+      if (!tableHas[seat.tableId].has(studentGroupId(student))) {
         seat.assigned = student;
-        tableHas[seat.tableId].add(student.classId);
+        tableHas[seat.tableId].add(studentGroupId(student));
         studentIdx++;
         placedCount++;
       }
@@ -630,7 +703,7 @@
         if (!seat.assigned) {
           if (!tableHas[seat.tableId]) tableHas[seat.tableId] = new Set();
           seat.assigned = student;
-          tableHas[seat.tableId].add(student.classId);
+          tableHas[seat.tableId].add(studentGroupId(student));
           break;
         }
       }
@@ -649,7 +722,7 @@
       T *= coolRate;
       var i = assignedSeats[Math.floor(Math.random() * assignedSeats.length)];
       var j = assignedSeats[Math.floor(Math.random() * assignedSeats.length)];
-      if (i === j || i.assigned.classId === j.assigned.classId) continue;
+      if (i === j || studentGroupId(i.assigned) === studentGroupId(j.assigned)) continue;
 
       var before = computeMetrics(seats);
       var a = i.assigned, b = j.assigned;
@@ -745,7 +818,7 @@
     fetch('/admin/seat-mixer/api/create-hall', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': SM.csrfToken },
-      body: JSON.stringify({ name: name, start: start || null, end: end || null, academic_year_id: SM.academicYearId, exam_id: SM.examId, exam_session_id: SM.sessionId || null })
+      body: JSON.stringify({ name: name, start: start || null, end: end || null, academic_year_id: SM.academicYearId, exam_id: SM.examId, exam_session_id: SM.sessionId || null, ssn_exam_id: SM.ssnExamId || null })
     })
       .then(function (r) { return r.json(); })
       .then(function (data) {
@@ -933,8 +1006,11 @@
     showScreen('smBuilderScreen');
 
     // Fetch version data (saved assignments + config)
+    var builderParams = [];
+    if (previewSnapshotId) builderParams.push('snapshot_id=' + encodeURIComponent(previewSnapshotId));
+    if (SM.ssnExamId) builderParams.push('ssn_exam_id=' + encodeURIComponent(SM.ssnExamId));
     var builderUrl = '/admin/seat-mixer/api/version/' + versionId + '/data' +
-      (previewSnapshotId ? '?snapshot_id=' + encodeURIComponent(previewSnapshotId) : '');
+      (builderParams.length ? '?' + builderParams.join('&') : '');
     var requestOptions = isHistoryPreview ? { headers: { 'X-No-Loader': '1' } } : undefined;
     fetch(builderUrl, requestOptions)
       .then(function (r) {
@@ -943,9 +1019,15 @@
       })
       .then(function (data) {
         if (loadId !== SM.builderLoadId) return;
-        if (data.academic_year_id && SM.levelsByYear[String(data.academic_year_id)]) {
+        if (data.academic_year_id && SM.levelsByYear[String(data.academic_year_id)] && !SM.ssnExamId) {
           SM.academicYearId = parseInt(data.academic_year_id, 10);
           SM.levels = SM.levelsByYear[String(data.academic_year_id)];
+          renderAcademicYearSelect();
+        } else if (data.academic_year_id) {
+          // An SSN builder already carries a server-filtered level/class list.
+          // Keep it intact when the version data is loaded; replacing it with
+          // levelsByYear would reintroduce unrelated core classes.
+          SM.academicYearId = parseInt(data.academic_year_id, 10);
           renderAcademicYearSelect();
         }
         if (data.exam_id) {
@@ -985,11 +1067,23 @@
                 full_name: entry.full_name,
                 first_name: entry.first_name,
                 classId: entry.class_id,
+                mixGroupId: selectionKeyForStudent(entry.student_id, entry.class_id),
                 class_name: entry.class_name,
                 level: entry.level,
                 gender: entry.gender,
                 class_color: entry.class_color,
                 photo_path: entry.photo_path,
+                ssn_id: entry.ssn_id,
+                ssn_school_student_id: entry.ssn_school_student_id,
+                ssn_school_id: entry.ssn_school_id,
+                ssn_school_code: entry.ssn_school_code,
+                ssn_school_name: entry.ssn_school_name,
+                ssn_full_name: entry.ssn_full_name,
+                ssn_mother_name: entry.ssn_mother_name,
+                ssn_gender: entry.ssn_gender,
+                ssn_level: entry.ssn_level,
+                ssn_class: entry.ssn_class,
+                ssn_photo_path: entry.ssn_photo_path,
                 hall_assignment_count: entry.hall_assignment_count || 0,
                 hall_frequency: entry.hall_frequency || entry.hall_assignment_count || 0,
               };
@@ -1007,7 +1101,7 @@
           });
           combo.savedAssignment.forEach(function (entry) {
             if (entry.uid && entry.class_id) {
-              var cid = String(entry.class_id);
+              var cid = selectionKeyForStudent(entry.student_id, entry.class_id);
               if (classIds.indexOf(cid) === -1) classIds.push(cid);
               if (!seatedStudentIds[cid]) seatedStudentIds[cid] = new Set();
               seatedStudentIds[cid].add(entry.student_id);
@@ -1026,7 +1120,7 @@
           // Activate levels that contain these classes
           classIds.forEach(function (cid) {
             var level = SM.levels.find(function (l) {
-              return l.classes.some(function (c) { return c.id === parseInt(cid); });
+              return l.classes.some(function (c) { return classSelectionKey(c) === String(cid); });
             });
             if (level) combo.activeLevels.add(level.id);
           });
@@ -1035,7 +1129,8 @@
 
           // Load student rosters for these classes, then render
           var loadPromises = classIds.map(function (cid) {
-            return loadStudentsForClass(parseInt(cid), isHistoryPreview);
+            var meta = classMetaForSelectionKey(cid) || {};
+            return loadStudentsForClass(meta.id || selectionClassId(cid), isHistoryPreview, meta.school_id, cid);
           });
           Promise.all(loadPromises).then(function () {
             if (loadId !== SM.builderLoadId) return;
@@ -1076,10 +1171,14 @@
           combo.previewSnapshotId = null;
           combo.selectedClasses = {};
           combo.activeLevels = new Set();
+          combo.ssnAutoLoaded = false;
+          combo.ssnAutoLoading = false;
+          SM.studentDirectory = {};
           combo.seats = buildSeats(combo.cfg);
           combo.dirty = false;
           combo.loaded = true;
           showBuilder(combo, data);
+          if (SM.ssnExamId) autoSelectSsnRoster(combo, loadId);
           if (isHistoryPreview) hideProgressOverlay();
           if (focusMap) scrollToLiveMap();
         }
@@ -1112,12 +1211,12 @@
     renderLevels(combo);
     renderClassesArea(combo);
 
-    combo.lastMeta = combo.savedAssignment ? (versionData.last_meta || 'Loaded (saved)') : null;
+    combo.lastMeta = combo.savedAssignment ? (versionData.last_meta || 'La raray (la kaydiyey)') : null;
     renderHallFromSeats(combo, combo.lastMeta);
 
     $('smExplain').innerHTML = combo.savedAssignment
-      ? 'A previously saved arrangement was loaded — <b>not re-shuffled</b>.'
-      : 'No arrangement yet. Click <b>"⚡ Quick generate"</b>, <b>"🧠 Strict optimizer"</b>, or <b>"🔀 Scatter Students"</b>.';
+      ? 'Qoondeyn hore loo kaydiyey ayaa la raray — <b>dib looma kala qasin</b>.'
+      : 'Weli qoondeyn ma jirto. Guji <b>"⚡ Habayn Degdeg ah oo Hufan"</b>, <b>"🧠 Hagaaji Shuruudaha Adag"</b>, ama <b>"🔀 Kala Firdhi Ardayda"</b>.';
 
     updateSaveBadge(combo);
 
@@ -1165,7 +1264,7 @@
         (current ? '<span class="sm-history-current-badge">Currently loaded</span>' : '') +
         (previewing ? '<span class="sm-history-current-badge">Previewing</span>' : '') +
         '</div><div class="sm-history-stats">' +
-        'Integrity <strong>' + item.integrity_score + '/100</strong> · <span class="sm-history-near">' + item.near_adjacency_count + ' near-adjacency</span> · ' + item.placed_count + ' placed' +
+        'Heerka Hufnaanta <strong>' + item.integrity_score + '/100</strong> · <span class="sm-history-near">' + item.near_adjacency_count + ' Isku-dhowaansho aan La Ogolayn</span> · ' + item.placed_count + ' Kuraas loo Qoondeeyey' +
         '</div></div><div class="sm-history-actions">' +
         '<button class="sm-history-action" type="button" data-history-preview="' + item.id + '"><i class="fa-solid fa-eye"></i> Preview</button>' +
         (current ? '' : '<button class="sm-history-action restore" type="button" data-history-restore="' + item.id + '"><i class="fa-solid fa-rotate-left"></i> Restore</button>') +
@@ -1239,7 +1338,10 @@
   // ── Render levels ──
   function renderLevels(combo) {
     $('smLevelRow').innerHTML = SM.levels.map(function (l) {
-      return '<div class="sm-level-chip ' + (combo.activeLevels.has(l.id) ? 'active' : '') + '" data-level="' + l.id + '">' + escapeHtml(l.name) + '</div>';
+      var label = SM.ssnExamId
+        ? '<i class="fa-solid fa-school" aria-hidden="true"></i> ' + escapeHtml(l.name)
+        : escapeHtml(l.name);
+      return '<div class="sm-level-chip ' + (combo.activeLevels.has(l.id) ? 'active' : '') + '" data-level="' + l.id + '">' + label + '</div>';
     }).join('');
   }
 
@@ -1247,15 +1349,18 @@
   function renderClassesArea(combo) {
     var wrap = $('smClassesArea');
     if (combo.activeLevels.size === 0) {
-      wrap.innerHTML = '<p class="sm-no-classes-note">Select one or more levels to see their classes.</p>';
+      wrap.innerHTML = '<p class="sm-no-classes-note">' +
+        (SM.ssnExamId ? 'Select one or more schools to see their classes.' : 'Select one or more levels to see their classes.') +
+        '</p>';
       return;
     }
 
     var html = '';
     SM.levels.filter(function (l) { return combo.activeLevels.has(l.id); }).forEach(function (l) {
-      html += '<div class="sm-level-block"><div class="sm-level-block-title">' + escapeHtml(l.name) + ' — Classes</div><div class="sm-class-chip-row">';
+      var groupLabel = SM.ssnExamId ? 'Classes · ' + escapeHtml(l.name) : escapeHtml(l.name) + ' — Classes';
+      html += '<div class="sm-level-block"><div class="sm-level-block-title">' + groupLabel + '</div><div class="sm-class-chip-row">';
       l.classes.forEach(function (c) {
-        var cid = String(c.id);
+        var cid = classSelectionKey(c);
         var sel = combo.selectedClasses[cid];
         var color = sel ? sel.color : (combo.classColorOverrides[cid] || '#CBD5E1');
         var countBadge = sel ? ' · ' + sel.uids.size : '';
@@ -1268,7 +1373,8 @@
       html += '</div>';
       // Render roster panels for expanded classes
       l.classes.filter(function (c) {
-        return combo.selectedClasses[String(c.id)] && !combo.selectedClasses[String(c.id)].collapsed;
+        var cid = classSelectionKey(c);
+        return combo.selectedClasses[cid] && !combo.selectedClasses[cid].collapsed;
       }).forEach(function (c) {
         html += renderRosterPanel(combo, c);
       });
@@ -1279,7 +1385,7 @@
 
   // ── Render roster panel ──
   function renderRosterPanel(combo, cls) {
-    var cid = String(cls.id);
+    var cid = classSelectionKey(cls);
     var sel = combo.selectedClasses[cid];
     var classColor = classColorFor(combo, cid);
     if (!sel) return '';
@@ -1288,7 +1394,7 @@
     var roster = SM.studentDirectory[cid] || [];
     if (roster.length === 0) {
       // Load students asynchronously
-      loadStudentsForClass(cls.id);
+      loadStudentsForClass(cls.id, false, cls.school_id, cid);
       return '<div class="sm-roster-panel" id="roster-' + cid + '">' +
         '<div class="sm-roster-head"><span class="rtitle">' + escapeHtml(cls.name) + ' roster</span>' +
         '<div class="sm-roster-quick"><span class="rcount">Loading...</span></div></div></div>';
@@ -1304,10 +1410,11 @@
       else if (elsewhere && !isSelfCombo) statusHtml = '<span class="rstatus taken">' + escapeHtml(elsewhere.hallName) + ' · ' + escapeHtml(elsewhere.versionLabel) + '</span>';
       else statusHtml = '<span class="rstatus">Available</span>';
 
+      var ssnMeta = [st.ssn_id, st.ssn_school_name, st.ssn_level, st.ssn_class].filter(Boolean).join(' · ');
       return '<div class="sm-roster-row" data-uid="' + st.id + '" data-class="' + cid + '" role="button" tabindex="0" aria-pressed="' + (checked ? 'true' : 'false') + '" aria-label="' + (checked ? 'Deselect ' : 'Select ') + escapeHtml(st.full_name) + '">' +
         '<input type="checkbox" ' + (checked ? 'checked' : '') + '>' +
         photoHtml(st, '') +
-        '<span class="rname" title="' + escapeHtml(st.full_name) + '">' + escapeHtml(st.first_name || st.full_name) + '<small class="rmeta"><i class="fa-solid fa-circle" style="color:' + escapeHtml(classColor) + '"></i> ' + escapeHtml(st.class_name || '') + ' · ' + escapeHtml(st.gender || 'Not recorded') + '</small></span>' +
+        '<span class="rname" title="' + escapeHtml(st.full_name) + '">' + escapeHtml(st.first_name || st.full_name) + '<small class="rmeta"><i class="fa-solid fa-circle" style="color:' + escapeHtml(classColor) + '"></i> ' + escapeHtml(st.class_name || '') + ' · ' + escapeHtml(st.gender || 'Not recorded') + (ssnMeta ? ' · ' + escapeHtml(ssnMeta) : '') + '</small></span>' +
         '<span class="rid"><i class="fa-solid fa-clock-rotate-left"></i> ' + (st.hall_frequency || st.hall_assignment_count || 0) + ' time' + ((st.hall_frequency || st.hall_assignment_count || 0) === 1 ? '' : 's') + '</span>' +
         statusHtml + '</div>';
     }).join('');
@@ -1323,8 +1430,8 @@
   }
 
   // ── Load students for a class from API ──
-  function loadStudentsForClass(classId, noLoader) {
-    var cid = String(classId);
+  function loadStudentsForClass(classId, noLoader, schoolId, selectionKey) {
+    var cid = String(selectionKey || classId);
     if (SM.studentDirectory[cid] && SM.studentDirectory[cid].length > 0) return Promise.resolve();
 
     var params = new URLSearchParams();
@@ -1332,6 +1439,8 @@
     params.append('hall_id', SM.currentHallId || '');
     params.append('academic_year_id', SM.academicYearId || '');
     params.append('exam_id', SM.examId || '');
+    params.append('ssn_exam_id', SM.ssnExamId || '');
+    params.append('school_id', schoolId || '');
     var hall = currentHall();
     params.append('exam_session_id', SM.sessionId || (hall && hall.exam_session_id) || '');
 
@@ -1346,6 +1455,7 @@
           // the same real class identity instead of displaying "?".
           SM.studentDirectory[cid] = data.students.map(function (student) {
             student.classId = student.class_id;
+            student.mixGroupId = cid;
             student.class_name = student.class_name || '';
             student.hall_frequency = student.hall_frequency || student.hall_assignment_count || 0;
             return student;
@@ -1367,6 +1477,96 @@
         }
       })
       .catch(function (e) { console.error('Failed to load students:', e); });
+  }
+
+  // SSN is a joint examination: a new version starts with every mapped
+  // candidate from every participating school already in the mix.  One
+  // request keeps this fast even when the same Form 4/Grade 8 class exists in
+  // several schools; the existing school:class keys still preserve the source
+  // boundary for saved layouts and downstream attendance.
+  function autoSelectSsnRoster(combo, loadId) {
+    if (!SM.ssnExamId || combo.ssnAutoLoaded || combo.ssnAutoLoading) return Promise.resolve();
+
+    var classEntries = [];
+    var classIds = {};
+    SM.levels.forEach(function (school) {
+      combo.activeLevels.add(school.id);
+      (school.classes || []).forEach(function (cls) {
+        var cid = classSelectionKey(cls);
+        combo.selectedClasses[cid] = {
+          color: classColorFor(combo, cid),
+          uids: new Set(),
+          collapsed: true,
+        };
+        classEntries.push({ cid: cid, cls: cls });
+        classIds[String(cls.id)] = true;
+      });
+    });
+
+    if (!classEntries.length) {
+      combo.ssnAutoLoaded = true;
+      renderLevels(combo);
+      renderClassesArea(combo);
+      return Promise.resolve();
+    }
+
+    combo.ssnAutoLoading = true;
+    var params = new URLSearchParams();
+    Object.keys(classIds).forEach(function (id) { params.append('class_ids', id); });
+    params.append('hall_id', SM.currentHallId || '');
+    params.append('academic_year_id', SM.academicYearId || '');
+    params.append('exam_id', SM.examId || '');
+    params.append('ssn_exam_id', SM.ssnExamId || '');
+    var hall = currentHall();
+    params.append('exam_session_id', SM.sessionId || (hall && hall.exam_session_id) || '');
+
+    $('smExplain').innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> SSN imtixaan-galayaasha la map-gareeyey ayaa la soo gelinayaa...';
+    return fetch('/admin/seat-mixer/api/students?' + params.toString(), { headers: { 'X-No-Loader': '1' } })
+      .then(function (response) {
+        if (!response.ok) throw new Error('SSN roster-ka lama soo qaadi karin.');
+        return response.json();
+      })
+      .then(function (data) {
+        if (loadId !== SM.builderLoadId) return;
+        (data.students || []).forEach(function (student) {
+          var cid = selectionKeyForStudent(student.id, student.class_id);
+          if (!combo.selectedClasses[cid]) return;
+          student.classId = student.class_id;
+          student.mixGroupId = cid;
+          student.class_name = student.class_name || '';
+          student.hall_frequency = student.hall_frequency || student.hall_assignment_count || 0;
+          if (!SM.studentDirectory[cid]) SM.studentDirectory[cid] = [];
+          SM.studentDirectory[cid].push(student);
+          combo.selectedClasses[cid].uids.add(student.id);
+          if (student.elsewhere) {
+            SM.studentHallMap[student.id] = {
+              hallId: student.elsewhere.hall_id,
+              versionId: student.elsewhere.version_id,
+              hallName: student.elsewhere.hall_name,
+              versionLabel: student.elsewhere.version_label,
+            };
+          }
+        });
+        combo.ssnAutoLoaded = true;
+        combo.ssnAutoLoading = false;
+        renderLevels(combo);
+        renderClassesArea(combo);
+        renderHallFromSeats(combo, combo.lastMeta);
+        var total = Object.keys(combo.selectedClasses).reduce(function (sum, cid) {
+          return sum + combo.selectedClasses[cid].uids.size;
+        }, 0);
+        var unmapped = data.ssn_scope && Number(data.ssn_scope.unmapped_count || 0);
+        $('smExplain').innerHTML = '<b>SSN mix diyaar ah:</b> ' + total + ' imtixaan-gale oo la map-gareeyey ayaa laga soo qaaday dhammaan dugsiyada. Form 4 iyo 8aad waxay leeyihiin kooxo kala gaar ah.' +
+          (unmapped ? ' <strong>Waxaa jira ' + unmapped + ' aan wali core identity loo map-gareyn; kaydinta waa la xannibayaa ilaa la dhammeeyo.</strong>' : '');
+        if (unmapped) notify(unmapped + ' imtixaan-gale wali mapping ayuu u baahan yahay; marka hore dhammee mapping-ka.', 'info');
+      })
+      .catch(function (error) {
+        combo.ssnAutoLoading = false;
+        console.error('Failed to load SSN roster:', error);
+        notify(error.message || 'SSN roster-ka lama soo qaadi karin.', 'error');
+        renderLevels(combo);
+        renderClassesArea(combo);
+      });
   }
 
   // ── Compute repeat count: how many times each student appears in the seating ──
@@ -1399,15 +1599,15 @@
     });
 
     var pills = [];
-    pills.push('<span class="sm-pill neutral">🪑 ' + totalSeats + ' seats total</span>');
-    pills.push('<span class="sm-pill neutral">👥 ' + used.length + ' classes · ' + totalStudents + ' students</span>');
-    pills.push('<span class="sm-pill ' + (filled < totalStudents ? 'bad' : 'ok') + '">' + filled + '/' + totalStudents + ' placed</span>');
-    pills.push('<span class="sm-pill ' + (unassigned === 0 ? 'ok' : 'warn') + '">' + (unassigned === 0 ? '✓ 0 unassigned' : '⚠ ' + unassigned + ' unassigned') + '</span>');
-    pills.push('<span class="sm-pill ' + (metrics.hardCount === 0 ? 'ok' : 'bad') + '">' + (metrics.hardCount === 0 ? '✓ 0 hard violation' : '⚠ ' + metrics.hardCount + ' hard violation') + '</span>');
-    pills.push('<span class="sm-pill ' + (metrics.softSum === 0 ? 'ok' : 'warn') + '">' + (metrics.softSum === 0 ? '✓ 0 near-adjacency' : '⚠ ' + metrics.softSum + ' near-adjacency') + '</span>');
+    pills.push('<span class="sm-pill neutral">🪑 ' + totalSeats + ' Wadarta Kuraasta</span>');
+    pills.push('<span class="sm-pill neutral">👥 ' + used.length + ' Fasallada · ' + totalStudents + ' Ardayda</span>');
+    pills.push('<span class="sm-pill ' + (filled < totalStudents ? 'bad' : 'ok') + '">' + filled + '/' + totalStudents + ' Kuraas loo Qoondeeyey</span>');
+    pills.push('<span class="sm-pill ' + (unassigned === 0 ? 'ok' : 'warn') + '">' + (unassigned === 0 ? '✓ 0 Arday aan Kuraas loo Qoondeyn' : '⚠ ' + unassigned + ' Arday aan Kuraas loo Qoondeyn') + '</span>');
+    pills.push('<span class="sm-pill ' + (metrics.hardCount === 0 ? 'ok' : 'bad') + '">' + (metrics.hardCount === 0 ? '✓ 0 Jebinta Shuruudaha Adag' : '⚠ ' + metrics.hardCount + ' Jebinta Shuruudaha Adag') + '</span>');
+    pills.push('<span class="sm-pill ' + (metrics.softSum === 0 ? 'ok' : 'warn') + '">' + (metrics.softSum === 0 ? '✓ 0 Isku-dhowaansho aan La Ogolayn' : '⚠ ' + metrics.softSum + ' Isku-dhowaansho aan La Ogolayn') + '</span>');
     if (totalDuplicates > 0) pills.push('<span class="sm-pill bad">⚠ ' + totalDuplicates + ' duplicate placement</span>');
-    pills.push('<span class="sm-pill neutral">Integrity ' + metrics.integrityScore + '/100</span>');
-    pills.push('<span class="sm-pill neutral">Avg class distance ' + metrics.avgSameClassDistance + '</span>');
+    pills.push('<span class="sm-pill neutral">Heerka Hufnaanta ' + metrics.integrityScore + '/100</span>');
+    pills.push('<span class="sm-pill neutral">Celceliska Kala-fogaanshaha Fasallada ' + metrics.avgSameClassDistance + '</span>');
     if (meta) pills.push('<span class="sm-pill neutral">' + escapeHtml(meta) + '</span>');
     $('smSummary').innerHTML = pills.join('');
 
@@ -1418,13 +1618,18 @@
       for (var t = 0; t < combo.cfg.tablesPerRow; t++) {
         var tableSeats = seats.filter(function (s) { return s.row === r && s.tableIdx === t; });
         var counts = {};
-        tableSeats.forEach(function (s) { if (s.assigned) counts[s.assigned.classId] = (counts[s.assigned.classId] || 0) + 1; });
+        tableSeats.forEach(function (s) {
+          if (s.assigned) {
+            var groupId = studentGroupId(s.assigned);
+            counts[groupId] = (counts[groupId] || 0) + 1;
+          }
+        });
         var hasViolation = Object.values(counts).some(function (n) { return n > 1; });
         var cols = Math.max(1, tableSeats.length);
         html += '<div class="sm-table-unit ' + (hasViolation ? 'violation' : '') + '" style="--sm-seat-columns:' + cols + ';">';
         tableSeats.forEach(function (s, idx) {
           if (s.assigned) {
-            var cv = classVisual(combo, s.assigned.classId);
+            var cv = classVisual(combo, studentGroupId(s.assigned));
             var repeatCount = repeatCounts[s.assigned.id] || 1;
             var repeatBadge = repeatCount > 1 ? ' ×' + repeatCount : '';
             html += '<div class="sm-chair assigned" data-seat="' + s.id + '" style="--seat-class-color:' + cv.color + '; background:linear-gradient(155deg, ' + cv.color + ', ' + cv.color + 'CC); animation-delay:' + (idx * 35) + 'ms;" title="' + escapeHtml(cv.name) + ' — ' + escapeHtml(s.assigned.full_name) + ' (placed ' + repeatCount + 'x)">' +
@@ -1448,9 +1653,10 @@
       if (!card || !seat.assigned) return;
       // Saved layouts carry the canonical class label. Do not depend on an
       // optional client-side level cache, which was the source of the "?".
-      var visual = classVisual(combo, seat.assigned.classId);
+      var visual = classVisual(combo, studentGroupId(seat.assigned));
       var className = seat.assigned.class_name || visual.name;
       var frequency = seat.assigned.hall_frequency || seat.assigned.hall_assignment_count || 0;
+      var schoolName = SM.ssnExamId ? (seat.assigned.ssn_school_name || '') : '';
       card.draggable = true;
       var classLine = document.createElement('span');
       classLine.className = 'seat-meta';
@@ -1458,6 +1664,12 @@
       var code = card.querySelector('.code');
       if (code) {
         code.innerHTML = '<i class="fa-solid fa-clock-rotate-left"></i> ' + frequency + ' Time' + (frequency === 1 ? '' : 's');
+        if (schoolName) {
+          var schoolLine = document.createElement('span');
+          schoolLine.className = 'seat-meta ssn-school-meta';
+          schoolLine.innerHTML = '<i class="fa-solid fa-school" aria-hidden="true"></i><span>' + escapeHtml(schoolName) + '</span>';
+          card.insertBefore(schoolLine, code);
+        }
         card.insertBefore(classLine, code);
       }
     });
@@ -1557,7 +1769,7 @@
     $('smAttendanceSyncConfirm').disabled = true;
     $('smAttendanceSyncOpen').classList.add('hidden');
     overlay.classList.remove('hidden');
-    requestJson('/admin/seat-mixer/api/version/' + SM.currentVersionId + '/attendance-sync', 'GET')
+    requestJson('/admin/seat-mixer/api/version/' + SM.currentVersionId + '/attendance-sync' + (SM.ssnExamId ? '?ssn_exam_id=' + encodeURIComponent(SM.ssnExamId) : ''), 'GET')
       .then(function (data) {
         SM.attendanceSyncPreview = data;
         $('smAttendanceSyncCopy').textContent = 'Hubi ardayda iyo kuraasta la soo gelinayo. Xaaladaha xaadirinta iyo diiwaannada hore lama beddelayo.';
@@ -1578,8 +1790,9 @@
     button.disabled = true;
     $('smAttendanceSyncStatus').textContent = 'Liiska hall-ka ayaa la isku-waafajinayaa...';
     $('smAttendanceSyncStatus').className = 'sm-attendance-sync-status';
-    requestJson('/admin/seat-mixer/api/version/' + preview.version_id + '/attendance-sync', 'POST', {
-      snapshot_id: preview.snapshot_id
+    requestJson('/admin/seat-mixer/api/version/' + preview.version_id + '/attendance-sync' + (SM.ssnExamId ? '?ssn_exam_id=' + encodeURIComponent(SM.ssnExamId) : ''), 'POST', {
+      snapshot_id: preview.snapshot_id,
+      ssn_exam_id: SM.ssnExamId || null
     }).then(function (data) {
       $('smAttendanceSyncCopy').textContent = 'Qorshaha kuraasta si guul leh ayaa loogu xidhay xaadirinta.';
       $('smAttendanceSyncContent').innerHTML = '<div class="sm-attendance-sync-note">' +
@@ -1617,7 +1830,9 @@
     var seat = combo.seats.find(function (s) { return s.id === seatId; });
     if (!seat || !seat.assigned) return;
     var cur = seat.assigned;
-    var cv = classVisual(combo, cur.classId);
+    var groupId = studentGroupId(cur);
+    var classMeta = classMetaForSelectionKey(groupId) || {};
+    var cv = classVisual(combo, groupId);
 
     $('smReplaceClassTitle').textContent = cv.name || 'this class';
     $('smCurSeatInfo').innerHTML =
@@ -1633,6 +1848,8 @@
     params.append('hall_id', SM.currentHallId);
     params.append('current_student_id', cur.id);
     params.append('academic_year_id', SM.academicYearId || '');
+    params.append('ssn_exam_id', SM.ssnExamId || '');
+    params.append('school_id', classMeta.school_id || '');
 
     fetch('/admin/seat-mixer/api/class-students?' + params.toString())
       .then(function (r) { return r.json(); })
@@ -1684,7 +1901,7 @@
     if (!cur || parseInt(targetUid) === cur.id) { closeModal(); return; }
 
     // Find target student in the directory
-    var cid = String(cur.classId);
+    var cid = studentGroupId(cur);
     var roster = SM.studentDirectory[cid] || [];
     var target = roster.find(function (s) { return s.id === parseInt(targetUid); });
     if (!target) return;
@@ -1744,7 +1961,12 @@
       var roster = SM.studentDirectory[cid] || [];
       combo.selectedClasses[cid].uids.forEach(function (uid) {
         var student = roster.find(function (item) { return item.id === uid; });
-        if (student) students.push(Object.assign({}, student, { classId: parseInt(cid, 10) }));
+        if (student) {
+          students.push(Object.assign({}, student, {
+            classId: student.classId || selectionClassId(cid),
+            mixGroupId: cid,
+          }));
+        }
       });
     });
     return {
@@ -1760,7 +1982,7 @@
       var seat = combo.seats.find(function (item) { return item.id === workerSeat.id; });
       if (!seat) return;
       if (!workerSeat.assigned) { seat.assigned = null; return; }
-      var roster = SM.studentDirectory[String(workerSeat.assigned.classId)] || [];
+      var roster = SM.studentDirectory[studentGroupId(workerSeat.assigned)] || [];
       seat.assigned = roster.find(function (student) { return student.id === workerSeat.assigned.id; }) || workerSeat.assigned;
     });
     combo.lastMetrics = metrics || null;
@@ -1819,7 +2041,7 @@
       applyWorkerSeats(combo, event.data.seats, event.data.metrics, label);
       var detail = event.data.optimisation;
       $('smExplain').innerHTML = detail
-        ? '<b>Strict optimizer:</b> Compared ' + detail.attempts + ' full candidate layouts in ' + (detail.durationMs / 1000).toFixed(1) + ' seconds and kept the strongest integrity result.'
+        ? '<b>Hagaaji Shuruudaha Adag:</b> Waxaa la isbarbar dhigay ' + detail.attempts + ' qoondeyn oo buuxa muddo ' + (detail.durationMs / 1000).toFixed(1) + ' ilbiriqsi ah, waxaana la hayey natiijada ugu sarreysa ee hufnaanta.'
         : explanation;
       finish();
     };
@@ -1864,6 +2086,7 @@
         transfer_student_ids: Object.keys(combo.pendingTransfers || {}).map(Number),
         academic_year_id: combo.academicYearId || SM.academicYearId,
         exam_id: SM.examId,
+        ssn_exam_id: SM.ssnExamId || null,
         last_meta: combo.lastMeta || 'Saved layout'
       })
     })
@@ -2380,7 +2603,7 @@
       combo.dirty = true;
       combo.lastMeta = 'Quick (greedy)';
       renderHallFromSeats(combo, combo.lastMeta);
-      $('smExplain').innerHTML = '<b>Quick generate:</b> Built a distance-aware first layout that prioritizes separating every class across the hall. Run <b>"🧠 Strict optimizer"</b> for iterative refinement.';
+      $('smExplain').innerHTML = '<b>Habayn Degdeg ah oo Hufan:</b> Waxaa la sameeyey qoondeyn kala-fogaansho ilaalinaysa, si fasal walba loogu kala fogaado hoolka. Guji <b>"🧠 Hagaaji Shuruudaha Adag"</b> si loo sii hagaajiyo.';
       updateSaveBadge(combo);
     });
 
@@ -2395,7 +2618,7 @@
       combo.dirty = true;
       combo.lastMeta = 'Scattered (spread across all rows)';
       renderHallFromSeats(combo, combo.lastMeta);
-      $('smExplain').innerHTML = '<b>Scatter Students:</b> Students were spread across <b>all rows</b> using round-robin ordering, so a small group is distributed across every row rather than clustered at the front.';
+      $('smExplain').innerHTML = '<b>Kala Firdhi Ardayda:</b> Ardayda waxaa lagu qaybiyey <b>dhammaan safafka</b>, si aan koox yar loogu ururin safka hore oo keliya.';
       updateSaveBadge(combo);
     });
 
@@ -2426,10 +2649,31 @@
     $('smAppearanceBtn').addEventListener('click', openAppearance);
     $('smPrintClose').addEventListener('click', function () { $('smPrintOverlay').classList.add('hidden'); });
     $('smPrintCancel').addEventListener('click', function () { $('smPrintOverlay').classList.add('hidden'); });
+    var printDocumentInputs = document.querySelectorAll('input[name="smPrintDocument"]');
+    var syncPrintDetailFields = function () {
+      var selected = document.querySelector('input[name="smPrintDocument"]:checked');
+      var details = $('smAttendanceFields');
+      if (details) details.classList.toggle('hidden', !selected || selected.value !== 'attendance');
+      if (selected && selected.value === 'stickers') {
+        var portrait = document.querySelector('input[name="smPrintOrientation"][value="portrait"]');
+        if (portrait) portrait.checked = true;
+      }
+    };
+    printDocumentInputs.forEach(function (input) { input.addEventListener('change', syncPrintDetailFields); });
+    syncPrintDetailFields();
     $('smPrintConfirm').addEventListener('click', function () {
       var orientation = document.querySelector('input[name="smPrintOrientation"]:checked').value;
+      var documentType = (document.querySelector('input[name="smPrintDocument"]:checked') || {}).value || 'seating';
+      var printUrl = '/admin/seat-mixer/print?version_id=' + SM.currentVersionId + '&orientation=' + orientation + '&document=' + encodeURIComponent(documentType);
+      if (SM.ssnExamId) printUrl += '&ssn_exam_id=' + encodeURIComponent(SM.ssnExamId);
+      if (documentType === 'attendance') {
+        var subjectField = $('smPrintSubject');
+        var dateField = $('smPrintDate');
+        if (subjectField && subjectField.value.trim()) printUrl += '&subject=' + encodeURIComponent(subjectField.value.trim());
+        if (dateField && dateField.value) printUrl += '&attendance_date=' + encodeURIComponent(dateField.value);
+      }
       $('smPrintOverlay').classList.add('hidden');
-      window.open('/admin/seat-mixer/print?version_id=' + SM.currentVersionId + '&orientation=' + orientation, '_blank');
+      window.open(printUrl, '_blank');
     });
     $('smPrintOverlay').addEventListener('click', function (e) { if (e.target === $('smPrintOverlay')) $('smPrintOverlay').classList.add('hidden'); });
     $('smAppearanceClose').addEventListener('click', function () { $('smAppearanceOverlay').classList.add('hidden'); });
@@ -2543,15 +2787,15 @@
     // three buttons now share the same integrity objective in the worker.
     $('smGenerateBtn').addEventListener('click', function (e) {
       e.stopImmediatePropagation();
-      runOptimizer('quick', this, 'Quick integrity layout', '<b>Quick generate:</b> Built a hall-wide, distance-aware layout using the same integrity score as Strict Optimizer.');
+      runOptimizer('quick', this, 'Habayn Degdeg ah oo Hufan', '<b>Habayn Degdeg ah oo Hufan:</b> Waxaa la sameeyey qoondeyn hoolka oo dhan ku fidsan, iyadoo la adeegsanayo isla Heerka Hufnaanta.');
     }, true);
     $('smOptimizeBtn').addEventListener('click', function (e) {
       e.stopImmediatePropagation();
-      runOptimizer('strict', this, 'Strict convergence complete', '<b>Strict optimizer:</b> Ran multi-start improvement until no meaningful integrity gain remained.');
+      runOptimizer('strict', this, 'Hagaajinta Shuruudaha Adag way dhammaatay', '<b>Hagaaji Shuruudaha Adag:</b> Qoondeynta ayaa la sii hagaajiyey ilaa aan horumar macno leh oo dheeraad ah laga helin Heerka Hufnaanta.');
     }, true);
     $('smScatterBtn').addEventListener('click', function (e) {
       e.stopImmediatePropagation();
-      runOptimizer('scatter', this, 'Maximum scatter layout', '<b>Scatter Students:</b> Occupied seats were chosen across the full hall before closer seats, preserving empty-space separation.');
+      runOptimizer('scatter', this, 'Qoondeyn Kala Firdhisan', '<b>Kala Firdhi Ardayda:</b> Kuraasta waxaa laga doortay hoolka oo dhan ka hor kuraasta isu dhow, si kala-fogaanshuhu u sii jiro.');
     }, true);
   }
 
@@ -2566,9 +2810,13 @@
     SM.academicYearId = parseInt(opts.academicYearId, 10) || (SM.academicYears[0] && SM.academicYears[0].id) || null;
     SM.examId = parseInt(opts.examId, 10) || null;
     SM.examScope = opts.examScope || (SM.examId ? String(SM.examId) : '');
+    SM.ssnExamId = parseInt(opts.ssnExamId, 10) || null;
     SM.sessions = opts.sessions || [];
     SM.sessionId = parseInt(opts.sessionId, 10) || null;
-    SM.levels = SM.levelsByYear[String(SM.academicYearId)] || opts.levels || [];
+    // The server may provide a narrower roster scope (for example an SSN
+    // joint exam). Prefer that selected-year payload so the builder never
+    // re-expands into unrelated core classes after opening a hall/version.
+    SM.levels = opts.levels || SM.levelsByYear[String(SM.academicYearId)] || [];
     SM.classPalette = opts.classPalette || PALETTE;
     SM.csrfToken = opts.csrfToken || '';
     SM.schoolName = opts.schoolName || 'School';

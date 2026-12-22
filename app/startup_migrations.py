@@ -13,8 +13,18 @@ def apply_teacher_result_report_migrations(database_url):
     from migrations.phase_49_central_notifications import upgrade as create_central_notifications
     from migrations.phase_51_teacher_full_audit import upgrade as create_teacher_full_audit
     from migrations.phase_52_teacher_audit_gps import upgrade as add_teacher_audit_gps
+    from migrations.phase_53_staff_id_cards import upgrade as create_staff_id_cards
     from migrations.phase_54_student_portal_audit import upgrade as create_student_portal_audit
     from migrations.phase_55_student_results_visibility import upgrade as create_student_results_visibility
+    from migrations.phase_56_ssn_joint_exam_foundation import upgrade as create_ssn_joint_exam_foundation
+    from migrations.phase_57_ssn_admission_cards import upgrade as create_ssn_admission_cards
+    from migrations.phase_58_ssn_core_integration import upgrade as create_ssn_core_integration
+    from migrations.phase_59_ssn_exam_logo import upgrade as add_ssn_exam_logo
+    from migrations.phase_60_ssn_organization_logo import upgrade as add_ssn_organization_logo
+    from migrations.phase_61_ssn_school_student_ids import upgrade as add_ssn_school_student_ids
+    from migrations.phase_62_ssn_candidate_phone import upgrade as add_ssn_candidate_phone
+    from migrations.phase_63_ssn_global_student_ids import upgrade as add_ssn_global_student_ids
+    from migrations.phase_64_ssn_teacher_subject_bridges import upgrade as add_ssn_teacher_subject_bridges
 
     create_reports()
     extend_reasons()
@@ -26,6 +36,16 @@ def apply_teacher_result_report_migrations(database_url):
     create_central_notifications()
     create_teacher_full_audit()
     add_teacher_audit_gps()
+    create_staff_id_cards()
     create_student_portal_audit()
     create_student_results_visibility()
+    create_ssn_joint_exam_foundation()
+    create_ssn_admission_cards()
+    create_ssn_core_integration()
+    add_ssn_exam_logo()
+    add_ssn_organization_logo()
+    add_ssn_school_student_ids()
+    add_ssn_candidate_phone()
+    add_ssn_global_student_ids()
+    add_ssn_teacher_subject_bridges()
     return True

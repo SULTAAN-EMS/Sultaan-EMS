@@ -23,6 +23,8 @@ from .permissions import enforce_endpoint_permission
 from .enrollment_service import EnrollmentValidationError, resolve_student_placements, student_enrollment_legacy_scope_query, student_enrollment_scope_query
 from .services import get_settings
 from .verification import id_card_qr_payload, temporary_card_qr_payload
+from .ssn_exam_models import SsnCandidateCoreMap, SsnCoreIntegration, SsnExamCandidate, SsnJointExam, SsnSchool
+from .workspace_context import WORKSPACE_SSN, current_workspace
 
 id_cards_bp = Blueprint("admin_id_cards", __name__)
 SCHOOL_TIMEZONE = ZoneInfo("Africa/Mogadishu")
@@ -213,7 +215,7 @@ def dashboard():
             validity_mode = request.form.get("id_card_validity_mode", "months").strip().lower()
             if validity_mode not in {"months", "range"}:
                 flash("Dooro hab ansaxnimo oo sax ah.", "danger")
-                return redirect(url_for("admin_id_cards.dashboard"))
+                return _redirect_to_id_card_dashboard_preserving_scope()
 
             values = {"id_card_validity_mode": validity_mode}
             if validity_mode == "months":
@@ -224,7 +226,7 @@ def dashboard():
                     issue_months = 0
                 if not 1 <= issue_months <= 120:
                     flash("Muddada ansaxnimadu waa inay u dhexaysaa 1 ilaa 120 bilood.", "danger")
-                    return redirect(url_for("admin_id_cards.dashboard"))
+                    return _redirect_to_id_card_dashboard_preserving_scope()
                 values["id_card_issue_months"] = str(issue_months)
                 audit_message = f"ID card validity set to {issue_months} months"
             else:
@@ -232,13 +234,13 @@ def dashboard():
                 valid_until = parse_school_datetime(request.form.get("id_card_valid_until_local"))
                 if not valid_from or not valid_until:
                     flash("Geli taariikhda iyo saacadda bilowga iyo dhammaadka.", "danger")
-                    return redirect(url_for("admin_id_cards.dashboard"))
+                    return _redirect_to_id_card_dashboard_preserving_scope()
                 if valid_from >= valid_until:
                     flash("Waqtiga bilowgu waa inuu ka horreeyaa waqtiga dhammaadka.", "danger")
-                    return redirect(url_for("admin_id_cards.dashboard"))
+                    return _redirect_to_id_card_dashboard_preserving_scope()
                 if valid_until <= school_now():
                     flash("Waqtiga dhammaadku waa inuu mustaqbalka ku jiraa.", "danger")
-                    return redirect(url_for("admin_id_cards.dashboard"))
+                    return _redirect_to_id_card_dashboard_preserving_scope()
                 values["id_card_valid_from_local"] = valid_from.strftime("%Y-%m-%dT%H:%M")
                 values["id_card_valid_until_local"] = valid_until.strftime("%Y-%m-%dT%H:%M")
                 audit_message = "ID card validity set to a custom EAT date-time range"
@@ -251,7 +253,7 @@ def dashboard():
             db.session.commit()
             g.pop("_sultaan_settings", None)
             flash("Muddada ansaxnimada waa la kaydiyey.", "success")
-            return redirect(url_for("admin_id_cards.dashboard"))
+            return _redirect_to_id_card_dashboard_preserving_scope()
 
         template_name = request.form.get("template_name", "").strip().lower()
         if request.form.get("action") == "apply_template" and template_name in ID_CARD_TEMPLATES:
@@ -259,7 +261,7 @@ def dashboard():
             audit("Settings Changes", f"Applied ID card template {template_name}")
             db.session.commit()
             flash(f"{template_name.title()} template applied.", "success")
-            return redirect(url_for("admin_id_cards.dashboard"))
+            return _redirect_to_id_card_dashboard_preserving_scope()
         editable_keys = [
             "id_card_size", "id_card_orientation", "id_card_background", "id_card_primary_color",
             "id_card_accent_color", "id_card_font_family", "id_card_border_style", "id_card_rounded_corners",
@@ -276,17 +278,29 @@ def dashboard():
         audit("Settings Changes", "Updated ID card designer settings")
         db.session.commit()
         flash("ID card designer saved.", "success")
-        return redirect(url_for("admin_id_cards.dashboard"))
+        return _redirect_to_id_card_dashboard_preserving_scope()
 
     filters = card_filters()
-    exams = (
-        Exam.query
-        .join(AcademicYear, AcademicYear.id == Exam.academic_year_id)
-        .filter(Exam.is_active.is_(True))
-        .order_by(AcademicYear.name.desc(), Exam.sort_order, Exam.name, Exam.id)
-        .all()
-    )
+    ssn_scope = resolve_ssn_id_card_scope(filters)
+    if ssn_scope and ssn_scope.get("valid"):
+        # The official ID-card page follows the SSN exam's linked core exam;
+        # the admin cannot accidentally switch it to another Taysiir exam.
+        filters["year_id"] = ssn_scope["core_exam"].academic_year_id
+        filters["exam_id"] = ssn_scope["core_exam"].id
+        exams = [ssn_scope["core_exam"]]
+    elif ssn_scope:
+        exams = []
+    else:
+        exams = (
+            Exam.query
+            .join(AcademicYear, AcademicYear.id == Exam.academic_year_id)
+            .filter(Exam.is_active.is_(True))
+            .order_by(AcademicYear.name.desc(), Exam.sort_order, Exam.name, Exam.id)
+            .all()
+        )
     selected_exam = db.session.get(Exam, filters["exam_id"]) if filters["exam_id"] else None
+    if ssn_scope and not ssn_scope.get("valid"):
+        selected_exam = None
     if selected_exam and (
         not selected_exam.is_active
         or (filters["year_id"] and selected_exam.academic_year_id != filters["year_id"])
@@ -298,15 +312,13 @@ def dashboard():
     sort_order = request.args.get("sort", "name_asc").strip().lower()
     if sort_order not in ID_CARD_SORT_ORDERS:
         sort_order = "name_asc"
-    if selected_exam:
+    if selected_exam and not (ssn_scope and not ssn_scope.get("valid")):
         scope_filters["year_id"] = selected_exam.academic_year_id
         option_filters["year_id"] = selected_exam.academic_year_id
-        students = (
-            filter_students_for_exam(filtered_students(scope_filters), selected_exam)
-            .order_by(Student.full_name, Student.id)
-            .limit(500)
-            .all()
-        )
+        student_query = filter_students_for_exam(filtered_students(scope_filters), selected_exam)
+        if ssn_scope and ssn_scope.get("valid"):
+            student_query = student_query.filter(Student.id.in_(ssn_scope["student_ids"]))
+        students = student_query.order_by(Student.full_name, Student.id).limit(500).all()
     else:
         students = []
     placements_by_scope = resolve_student_placements(
@@ -341,14 +353,26 @@ def dashboard():
             roster_classes,
             roster_sections,
         )
+    if ssn_scope and ssn_scope.get("valid") and selected_exam:
+        ssn_filter_options = ssn_id_card_filter_options(
+            ssn_scope,
+            selected_exam.academic_year_id,
+        )
+    else:
+        ssn_filter_options = None
     settings = get_settings()
-    issues = (
-        IdCardIssue.query
-        .options(joinedload(IdCardIssue.student), joinedload(IdCardIssue.exam))
-        .order_by(IdCardIssue.updated_at.desc())
-        .limit(200)
-        .all()
+    issue_query = IdCardIssue.query.options(
+        joinedload(IdCardIssue.student), joinedload(IdCardIssue.exam)
     )
+    if ssn_scope:
+        if ssn_scope.get("valid"):
+            issue_query = issue_query.filter(
+                IdCardIssue.exam_id == ssn_scope["core_exam"].id,
+                IdCardIssue.student_id.in_(ssn_scope["student_ids"]),
+            )
+        else:
+            issue_query = issue_query.filter(IdCardIssue.id == -1)
+    issues = issue_query.order_by(IdCardIssue.updated_at.desc()).limit(200).all()
     issue_dates_changed = sync_issue_dates(issues, settings=settings)
     if issue_dates_changed:
         db.session.commit()
@@ -392,13 +416,16 @@ def dashboard():
         issue_validity_labels=issue_validity_labels,
         filters=filters,
         selected_exam=selected_exam,
-        classes=filter_class_options(option_filters),
+        classes=ssn_filter_options["classes"] if ssn_filter_options else filter_class_options(option_filters),
         years=AcademicYear.query.order_by(AcademicYear.name.desc()).all(),
-        levels=filter_level_options(option_filters),
-        sections=filter_section_options(option_filters),
+        levels=ssn_filter_options["levels"] if ssn_filter_options else filter_level_options(option_filters),
+        sections=ssn_filter_options["sections"] if ssn_filter_options else filter_section_options(option_filters),
         exams=exams,
         templates=ID_CARD_TEMPLATES,
         sort_order=sort_order,
+        ssn_scope=ssn_scope,
+        ssn_exam=ssn_scope.get("ssn_exam") if ssn_scope else None,
+        ssn_candidate_by_student=ssn_scope.get("candidate_by_student", {}) if ssn_scope else {},
     )
 
 
@@ -634,6 +661,24 @@ def generate(student_id):
     student = db.session.get(Student, student_id) or abort(404)
     academic_year_id = int_or_none(request.form.get("academic_year_id"))
     exam_id = int_or_none(request.form.get("exam_id"))
+    ssn_exam_id = int_or_none(request.form.get("ssn_exam_id"))
+    if ssn_exam_id:
+        try:
+            ssn_scope = resolve_ssn_id_card_scope(
+                {"ssn_exam_id": ssn_exam_id, "exam_id": exam_id, "year_id": academic_year_id},
+                strict=True,
+            )
+        except EnrollmentValidationError as exc:
+            _flash_id_card_center_notice("id-card-error", "SSN kaadhka lama diyaarin", str(exc), "SSN official ID cards")
+            return _redirect_to_posted_id_card_filters()
+        if student.id not in ssn_scope["student_ids"]:
+            _flash_id_card_center_notice(
+                "id-card-error",
+                "SSN kaadhka lama diyaarin",
+                "Ardaygani kuma jiro SSN exam-kan ama wali core roster looma diyaarin.",
+                "SSN official ID cards",
+            )
+            return _redirect_to_posted_id_card_filters()
     try:
         issue = get_or_create_issue(student, academic_year_id=academic_year_id, exam_id=exam_id)
     except EnrollmentValidationError as exc:
@@ -653,7 +698,7 @@ def generate(student_id):
         "Kaadhka ardayga si guul leh ayaa loo sameeyey. Hadda waad daabacan kartaa ama waad hubin kartaa.",
         f"Ardayga · {student.student_code}",
     )
-    return redirect(url_for("admin_id_cards.print_cards", issue_ids=issue.id))
+    return redirect(url_for("admin_id_cards.print_cards", issue_ids=issue.id, ssn_exam_id=ssn_exam_id or ""))
 
 
 @id_cards_bp.route("/bulk-generate", methods=["POST"])
@@ -665,6 +710,7 @@ def bulk_generate():
     ))
     academic_year_id = int_or_none(request.form.get("academic_year_id"))
     exam_id = int_or_none(request.form.get("exam_id"))
+    ssn_exam_id = int_or_none(request.form.get("ssn_exam_id"))
     exam = db.session.get(Exam, exam_id) if exam_id else None
     if not exam or not exam.is_active or exam.academic_year_id != academic_year_id:
         _flash_id_card_center_notice(
@@ -675,6 +721,17 @@ def bulk_generate():
         )
         return _redirect_to_posted_id_card_filters()
 
+    ssn_scope = None
+    if ssn_exam_id:
+        try:
+            ssn_scope = resolve_ssn_id_card_scope(
+                {"ssn_exam_id": ssn_exam_id, "exam_id": exam_id, "year_id": academic_year_id},
+                strict=True,
+            )
+        except EnrollmentValidationError as exc:
+            _flash_id_card_center_notice("id-card-error", "SSN kaadhadh lama diyaarin", str(exc), "SSN official ID cards")
+            return _redirect_to_posted_id_card_filters()
+
     scope_filters = {
         "q": request.form.get("q", "").strip(),
         "class_id": None,
@@ -684,6 +741,8 @@ def bulk_generate():
         "section": request.form.get("section", "").strip(),
     }
     eligible_query = filter_students_for_exam(filtered_students(scope_filters), exam)
+    if ssn_scope:
+        eligible_query = eligible_query.filter(Student.id.in_(ssn_scope["student_ids"]))
 
     if single_student_id:
         ids = [single_student_id] if eligible_query.filter(Student.id == single_student_id).first() else []
@@ -753,6 +812,7 @@ def bulk_generate():
             f"{len(issue_ids)} kaadh",
         )
     return_filters = {
+        "ssn_exam_id": ssn_exam_id or "",
         "back_q": request.form.get("q", "").strip(),
         "back_year_id": request.form.get("return_year_id", ""),
         "back_exam_id": request.form.get("return_exam_id", ""),
@@ -760,12 +820,20 @@ def bulk_generate():
         "back_class_id": request.form.get("academic_year_class_id", ""),
         "back_section": request.form.get("section", "").strip(),
         "back_sort": request.form.get("sort", "name_asc"),
+        "back_ssn_exam_id": ssn_exam_id or "",
     }
     return redirect(url_for(
         "admin_id_cards.print_cards",
         issue_ids=",".join(str(i) for i in issue_ids),
         **return_filters,
     ))
+
+
+def _redirect_to_id_card_dashboard_preserving_scope():
+    """Return settings saves to the active SSN ID-card workspace when present."""
+    ssn_exam_id = request.form.get("ssn_exam_id", "").strip()
+    args = {"ssn_exam_id": ssn_exam_id} if ssn_exam_id else {}
+    return redirect(url_for("admin_id_cards.dashboard", **args))
 
 
 def _redirect_to_posted_id_card_filters():
@@ -779,6 +847,7 @@ def _redirect_to_posted_id_card_filters():
         academic_year_class_id=request.form.get("academic_year_class_id", ""),
         section=request.form.get("section", "").strip(),
         sort=request.form.get("sort", "name_asc"),
+        ssn_exam_id=request.form.get("ssn_exam_id", ""),
     ))
 
 
@@ -824,6 +893,7 @@ def _flash_id_card_center_notice(
 def print_cards():
     issues = selected_issues()
     settings = get_settings()
+    ssn_scope = resolve_ssn_id_card_scope(card_filters())
     if sync_issue_dates(issues, settings=settings):
         db.session.commit()
     placements_by_scope = resolve_student_placements(
@@ -836,6 +906,7 @@ def print_cards():
             "issue": issue,
             "placement": placements_by_scope.get((issue.student_id, issue.academic_year_id), {}),
             "qr": id_card_qr_payload(issue),
+            "ssn_meta": ssn_scope.get("candidate_by_student", {}).get(issue.student_id) if ssn_scope and ssn_scope.get("valid") else None,
             "validity": {
                 "start": format_issue_validity(issue, "from"),
                 "end": format_issue_validity(issue, "until"),
@@ -851,6 +922,7 @@ def print_cards():
         "academic_year_class_id": "back_class_id",
         "section": "back_section",
         "sort": "back_sort",
+        "ssn_exam_id": "back_ssn_exam_id",
     }
     return_url_args = {
         target: request.args[source]
@@ -862,6 +934,7 @@ def print_cards():
         "admin/id_card_print.html",
         cards=cards,
         settings=settings,
+        ssn_exam=ssn_scope.get("ssn_exam") if ssn_scope and ssn_scope.get("valid") else None,
         return_url=return_url,
     )
 
@@ -869,6 +942,7 @@ def print_cards():
 @id_cards_bp.route("/export.pdf")
 def export_pdf():
     issues = selected_issues()
+    ssn_scope = resolve_ssn_id_card_scope(card_filters())
     from io import BytesIO
     import qrcode
     from reportlab.lib import colors
@@ -901,7 +975,22 @@ def export_pdf():
         row = slot // 2
         x = margin + col * (slot_w + gap)
         y = page_h - margin - (row + 1) * slot_h - row * gap
-        draw_id_card_pdf(pdf, issue, settings, x, y, slot_w, slot_h, primary, accent, qrcode, ImageReader, BytesIO)
+        draw_id_card_pdf(
+            pdf,
+            issue,
+            settings,
+            x,
+            y,
+            slot_w,
+            slot_h,
+            primary,
+            accent,
+            qrcode,
+            ImageReader,
+            BytesIO,
+            ssn_meta=ssn_scope.get("candidate_by_student", {}).get(issue.student_id) if ssn_scope and ssn_scope.get("valid") else None,
+            ssn_exam=ssn_scope.get("ssn_exam") if ssn_scope and ssn_scope.get("valid") else None,
+        )
     if not issues:
         pdf.drawString(margin, page_h - margin, "No ID cards selected.")
     pdf.save()
@@ -910,7 +999,7 @@ def export_pdf():
     return send_file(tmp.name, as_attachment=True, download_name="student_id_cards.pdf")
 
 
-def draw_id_card_pdf(pdf, issue, settings, x, y, w, h, primary, accent, qrcode, ImageReader, BytesIO):
+def draw_id_card_pdf(pdf, issue, settings, x, y, w, h, primary, accent, qrcode, ImageReader, BytesIO, ssn_meta=None, ssn_exam=None):
     from reportlab.lib import colors
     from reportlab.lib.units import mm
 
@@ -931,8 +1020,10 @@ def draw_id_card_pdf(pdf, issue, settings, x, y, w, h, primary, accent, qrcode, 
     pdf.setFillColor(colors.white)
     logo_x, logo_y = card_x + 4 * mm, card_y + card_h - header_h + 4 * mm
     pdf.roundRect(logo_x, logo_y, 14 * mm, 14 * mm, 5, stroke=0, fill=1)
-    if settings.get("logo_path"):
-        logo_image = reportlab_image_source(settings.get("logo_path"), ImageReader, BytesIO)
+    ssn_organization = getattr(ssn_exam, "organization", None) if ssn_exam else None
+    card_logo_path = getattr(ssn_organization, "logo_path", None) or settings.get("logo_path")
+    if card_logo_path:
+        logo_image = reportlab_image_source(card_logo_path, ImageReader, BytesIO)
         if logo_image:
             pdf.drawImage(logo_image, logo_x + 1, logo_y + 1, 14 * mm - 2, 14 * mm - 2, preserveAspectRatio=True, mask="auto")
         else:
@@ -946,13 +1037,39 @@ def draw_id_card_pdf(pdf, issue, settings, x, y, w, h, primary, accent, qrcode, 
 
     pdf.setFillColor(colors.white)
     pdf.setFont("Helvetica-Bold", 10)
-    pdf.drawString(card_x + 21 * mm, card_y + card_h - 8 * mm, (settings.get("school_name") or "School")[:36])
+    ssn_school = (ssn_meta or {}).get("school") if ssn_meta else None
+    school_name = getattr(ssn_school, "name", None) or settings.get("school_name") or "School"
+    school_logo_path = getattr(ssn_school, "logo_path", None)
+    if school_logo_path:
+        school_logo_image = reportlab_image_source(school_logo_path, ImageReader, BytesIO)
+        if school_logo_image:
+            school_logo_size = 8 * mm
+            school_logo_x = card_x + card_w - 31 * mm
+            school_logo_y = card_y + card_h - 15 * mm
+            pdf.setFillColor(colors.white)
+            pdf.circle(school_logo_x + school_logo_size / 2, school_logo_y + school_logo_size / 2, school_logo_size / 2, stroke=0, fill=1)
+            pdf.drawImage(
+                school_logo_image,
+                school_logo_x,
+                school_logo_y,
+                school_logo_size,
+                school_logo_size,
+                preserveAspectRatio=True,
+                mask="auto",
+            )
+    header_name = getattr(ssn_organization, "name", None) or school_name
+    pdf.drawString(card_x + 21 * mm, card_y + card_h - 8 * mm, header_name[:36])
     pdf.setFont("Helvetica-Bold", 7)
-    pdf.drawString(card_x + 21 * mm, card_y + card_h - 14 * mm, f"Academic Year: {issue.academic_year.name[:18]}")
+    if ssn_organization:
+        pdf.drawString(card_x + 21 * mm, card_y + card_h - 13 * mm, f"School: {school_name[:24]}")
+        academic_y = card_y + card_h - 17 * mm
+    else:
+        academic_y = card_y + card_h - 14 * mm
+    pdf.drawString(card_x + 21 * mm, academic_y, f"Academic Year: {issue.academic_year.name[:18]}")
     pdf.setFont("Helvetica-Bold", 6)
     exam_name = issue.exam.name if issue.exam else (settings.get("id_card_exam_type") or "")
     if exam_name:
-        pdf.drawString(card_x + 21 * mm, card_y + card_h - 19 * mm, f"Exam: {exam_name[:28]}")
+        pdf.drawString(card_x + 21 * mm, card_y + card_h - 21 * mm, f"Exam: {exam_name[:28]}")
 
     title_y = card_y + card_h - header_h - 8 * mm
     pdf.setFillColor(accent)
@@ -965,28 +1082,35 @@ def draw_id_card_pdf(pdf, issue, settings, x, y, w, h, primary, accent, qrcode, 
     photo_radius = 7 if settings.get("student_photo_shape") == "rounded" else photo_size / 2
     photo_x = card_x + 5 * mm
     photo_y = body_y + 30 * mm
+    ssn_candidate = (ssn_meta or {}).get("candidate") if ssn_meta else None
+    card_name = ssn_candidate.full_name_snapshot if ssn_candidate else issue.student.full_name
+    card_mother = ssn_candidate.mother_name_snapshot if ssn_candidate else issue.student.mother_name
+    card_phone = ssn_candidate.phone_snapshot if ssn_candidate else issue.student.phone
+    card_id = (ssn_candidate.school_student_id or ssn_candidate.candidate_code) if ssn_candidate else issue.student.student_code
+    card_photo = ssn_candidate.photo_path_snapshot if ssn_candidate and ssn_candidate.photo_path_snapshot else issue.student.photo_path
     pdf.setStrokeColor(accent)
     pdf.setFillColor(colors.HexColor("#eef6ff"))
     pdf.roundRect(photo_x, photo_y, photo_size, photo_size, photo_radius, stroke=1 if settings.get("student_photo_border") == "on" else 0, fill=1)
-    if issue.student.photo_path:
-        photo_image = reportlab_image_source(issue.student.photo_path, ImageReader, BytesIO)
+    if card_photo:
+        photo_image = reportlab_image_source(card_photo, ImageReader, BytesIO)
         if photo_image:
             pdf.drawImage(photo_image, photo_x + 1, photo_y + 1, photo_size - 2, photo_size - 2, preserveAspectRatio=True, mask="auto")
     pdf.setFillColor(primary)
     pdf.setFont("Helvetica-Bold", 7)
-    pdf.drawCentredString(photo_x + 14.5 * mm, photo_y - 4 * mm, (issue.student.phone or "-")[:18])
+    pdf.drawCentredString(photo_x + 14.5 * mm, photo_y - 4 * mm, (card_phone or "-")[:18])
 
     info_x = photo_x + 34 * mm
     pdf.setFillColor(primary)
     pdf.setFont("Helvetica-Bold", 11)
-    pdf.drawString(info_x, body_y + 60 * mm, issue.student.full_name[:36])
+    pdf.drawString(info_x, body_y + 60 * mm, card_name[:36])
     pdf.setFont("Helvetica", 6)
     pdf.setFillColor(colors.HexColor("#64748b"))
     pdf.drawString(info_x, body_y + 56.5 * mm, "STUDENT NAME")
     pdf.setFillColor(primary)
     pdf.setFont("Helvetica-Bold", 8)
-    pdf.drawString(info_x, body_y + 47 * mm, f"ID Number: {issue.student.student_code}")
-    pdf.drawString(info_x, body_y + 38 * mm, f"Mother: {(issue.student.mother_name or '-')[:28]}")
+    pdf.drawString(info_x, body_y + 47 * mm, f"ID Number: {card_id}")
+    pdf.drawString(info_x, body_y + 43 * mm, f"School: {school_name[:28]}")
+    pdf.drawString(info_x, body_y + 38 * mm, f"Mother: {(card_mother or '-')[:28]}")
     if issue.valid_from_at and issue.expires_at:
         start_at = school_datetime(issue.valid_from_at)
         end_at = school_datetime(issue.expires_at)
@@ -1285,6 +1409,93 @@ def filter_section_options(filters):
     ]
 
 
+def ssn_id_card_filter_options(ssn_scope, academic_year_id):
+    """Return hierarchy options from the mapped SSN roster only.
+
+    The ID-card page uses the existing academic hierarchy, but SSN mode must
+    not expose unrelated Taysiir levels, classes or sections in its filters.
+    Resolve the mapped core students first, then build options from their
+    year-aware placements.
+    """
+    student_ids = set(ssn_scope.get("student_ids") or ())
+    if not student_ids or not academic_year_id:
+        return {"levels": [], "classes": [], "sections": []}
+
+    roster_students = Student.query.filter(
+        Student.id.in_(student_ids),
+        Student.is_active.is_(True),
+    ).all()
+    placements = resolve_student_placements(
+        (student, academic_year_id) for student in roster_students
+    )
+    scoped = [
+        placement
+        for student in roster_students
+        for placement in [placements.get((student.id, int(academic_year_id)), {})]
+        if placement
+    ]
+    level_ids = {item.get("academic_year_level_id") for item in scoped if item.get("academic_year_level_id")}
+    level_names = {item.get("level_name") for item in scoped if item.get("level_name")}
+    class_ids = {item.get("academic_year_class_id") for item in scoped if item.get("academic_year_class_id")}
+    class_names = {item.get("class_name") for item in scoped if item.get("class_name")}
+    section_ids = {item.get("academic_section_id") for item in scoped if item.get("academic_section_id")}
+    section_names = {item.get("section_name") for item in scoped if item.get("section_name")}
+
+    level_query = AcademicYearLevel.query.filter(
+        AcademicYearLevel.academic_year_id == academic_year_id,
+        AcademicYearLevel.is_active.is_(True),
+    )
+    level_filters = []
+    if level_ids:
+        level_filters.append(AcademicYearLevel.id.in_(level_ids))
+    if level_names:
+        level_filters.append(AcademicYearLevel.name.in_(level_names))
+    levels = level_query.filter(or_(*level_filters)).order_by(
+        AcademicYearLevel.sort_order,
+        AcademicYearLevel.name,
+        AcademicYearLevel.id,
+    ).all() if level_filters else []
+
+    class_query = (
+        AcademicYearClass.query
+        .join(AcademicYearLevel, AcademicYearLevel.id == AcademicYearClass.academic_year_level_id)
+        .filter(
+            AcademicYearLevel.academic_year_id == academic_year_id,
+            AcademicYearClass.is_active.is_(True),
+            AcademicYearLevel.is_active.is_(True),
+        )
+    )
+    class_filters = []
+    if class_ids:
+        class_filters.append(AcademicYearClass.id.in_(class_ids))
+    if class_names:
+        class_filters.append(AcademicYearClass.name.in_(class_names))
+    if level_ids:
+        class_query = class_query.filter(AcademicYearClass.academic_year_level_id.in_(level_ids))
+    classes = class_query.filter(or_(*class_filters)).order_by(
+        AcademicYearClass.sort_order,
+        AcademicYearClass.name,
+        AcademicYearClass.id,
+    ).all() if class_filters else []
+
+    section_query = AcademicSection.query.filter(AcademicSection.is_active.is_(True))
+    section_filters = []
+    if section_ids:
+        section_filters.append(AcademicSection.id.in_(section_ids))
+    if section_names:
+        section_filters.append(AcademicSection.name.in_(section_names))
+    class_legacy_ids = {item.legacy_class_id for item in classes if item.legacy_class_id}
+    if class_legacy_ids:
+        section_query = section_query.filter(AcademicSection.academic_class_id.in_(class_legacy_ids))
+    sections = section_query.filter(or_(*section_filters)).order_by(
+        AcademicSection.sort_order,
+        AcademicSection.name,
+        AcademicSection.id,
+    ).all() if section_filters else []
+
+    return {"levels": levels, "classes": classes, "sections": sections}
+
+
 def reportlab_image_source(path, image_reader, bytes_io):
     """Return a ReportLab image source for local or Cloudinary assets."""
     if not path:
@@ -1311,6 +1522,15 @@ def selected_issues():
         joinedload(IdCardIssue.student),
         joinedload(IdCardIssue.exam),
     )
+    ssn_scope = resolve_ssn_id_card_scope(card_filters())
+    if ssn_scope:
+        if ssn_scope.get("valid"):
+            query = query.filter(
+                IdCardIssue.exam_id == ssn_scope["core_exam"].id,
+                IdCardIssue.student_id.in_(ssn_scope["student_ids"]),
+            )
+        else:
+            query = query.filter(IdCardIssue.id == -1)
     if ids:
         return query.filter(IdCardIssue.id.in_(ids)).order_by(IdCardIssue.id).all()
     return query.order_by(IdCardIssue.updated_at.desc()).limit(50).all()
@@ -1328,8 +1548,71 @@ def card_filters():
         "academic_year_class_id": int_or_none(request.args.get("academic_year_class_id")),
         "year_id": year_id,
         "exam_id": int_or_none(request.args.get("exam_id")),
+        "ssn_exam_id": int_or_none(request.args.get("ssn_exam_id")),
         "level": request.args.get("level", "").strip(),
         "section": request.args.get("section", "").strip(),
+    }
+
+
+def resolve_ssn_id_card_scope(filters, strict=False):
+    """Resolve the isolated SSN candidate roster for official ID cards.
+
+    SSN cards use the existing official ID-card renderer, but only after the
+    explicit SSN core-roster projection has created a mapped Student identity.
+    The mapping is the boundary that prevents Taysiir students from appearing
+    in the SSN card page, and prevents external snapshots from being silently
+    copied into the legacy roster.
+    """
+    ssn_exam_id = filters.get("ssn_exam_id")
+    if not ssn_exam_id:
+        return None
+    if current_workspace() != WORKSPACE_SSN:
+        if strict:
+            abort(404)
+        return {"valid": False, "error": "SSN cards can only be opened in the SSN workspace.", "student_ids": set()}
+
+    ssn_exam = db.session.get(SsnJointExam, ssn_exam_id)
+    integration = SsnCoreIntegration.query.filter_by(ssn_exam_id=ssn_exam_id).first() if ssn_exam else None
+    if not ssn_exam or not integration or not integration.core_exam:
+        if strict:
+            raise EnrollmentValidationError("SSN exam-ka marka hore ku xidh Exam-ka rasmiga ah ee SULTAAN EMS.")
+        return {
+            "valid": False,
+            "error": "SSN exam-ka marka hore ku xidh Exam-ka rasmiga ah.",
+            "student_ids": set(),
+            "ssn_exam": ssn_exam,
+        }
+
+    if filters.get("exam_id") and int(filters["exam_id"]) != integration.core_exam_id:
+        if strict:
+            raise EnrollmentValidationError("Exam-ka ID cards-ka loo doortay kuma xirna SSN exam-kan.")
+        return {
+            "valid": False,
+            "error": "Exam-ka la doortay kuma xirna SSN exam-kan.",
+            "student_ids": set(),
+            "ssn_exam": ssn_exam,
+        }
+
+    rows = (
+        db.session.query(SsnCandidateCoreMap.core_student_id, SsnExamCandidate, SsnSchool)
+        .join(SsnExamCandidate, SsnExamCandidate.id == SsnCandidateCoreMap.candidate_id)
+        .join(SsnSchool, SsnSchool.id == SsnExamCandidate.school_id)
+        .filter(SsnCandidateCoreMap.ssn_exam_id == ssn_exam_id)
+        .filter(SsnExamCandidate.status != "withdrawn")
+        .all()
+    )
+    candidate_by_student = {
+        student_id: {"candidate": candidate, "school": school}
+        for student_id, candidate, school in rows
+    }
+    return {
+        "valid": True,
+        "ssn_exam": ssn_exam,
+        "integration": integration,
+        "core_exam": integration.core_exam,
+        "student_ids": set(candidate_by_student),
+        "candidate_by_student": candidate_by_student,
+        "mapped_count": len(candidate_by_student),
     }
 
 

@@ -1,0 +1,2276 @@
+"""Admin foundation for the isolated SSN joint examination module."""
+
+import base64
+import io
+import json
+import re
+import secrets
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+from functools import wraps
+from uuid import uuid4
+
+from flask import Blueprint, Response, abort, flash, jsonify, redirect, render_template, request, session, url_for
+from flask_login import current_user, login_required
+from sqlalchemy import func, or_
+from sqlalchemy.orm import joinedload, selectinload
+from werkzeug.security import check_password_hash
+
+from . import db
+from .cloudinary_service import upload_image
+from .models import (
+    AcademicClass,
+    AcademicYearClass,
+    AcademicYearLevel,
+    AcademicYearSubject,
+    Exam,
+    Result,
+    Student,
+    Subject,
+    Teacher,
+)
+from .ssn_exam_models import (
+    SsnCandidateCoreMap,
+    SsnCandidateImportBatch,
+    SsnCandidateReferenceCode,
+    SsnCoreIntegration,
+    SsnExamCandidate,
+    SsnExamSchool,
+    SsnAdmissionCard,
+    SsnCandidatePaper,
+    SsnCandidateResult,
+    SsnExamSubject,
+    SsnExamSubjectCoreMap,
+    SsnResultChangeRequest,
+    SsnSeatAssignment,
+    SsnAuditEvent,
+    SsnJointExam,
+    SsnOrganization,
+    SsnSchoolAccount,
+    SsnSchool,
+    SsnTeacherAssignment,
+)
+from .ssn_exam_service import _new_candidate_code, _reference_code_config, _reference_code_matches_config, copy_student_snapshot, create_external_snapshot, issue_admission_card, migrate_legacy_school_student_ids, prepare_core_roster, preview_next_school_student_id, sync_copied_candidate_maps
+from .ssn_import import import_candidate_rows, parse_candidate_file, validate_against_exam, validate_candidate_fields
+from .security import ALLOWED_PHOTOS, allowed_file
+from .workspace_context import WORKSPACE_SESSION_KEY, WORKSPACE_SSN, current_workspace
+
+
+ssn_exam_bp = Blueprint("ssn_exam", __name__)
+ssn_submission_bp = Blueprint("ssn_submission", __name__)
+SSN_LEVEL_SCOPE = "Dugsi Sare · Form 4; Dugsi Dhexe · 8aad"
+
+
+def _next_internal_school_code(organization_id):
+    """Create a stable internal code without asking the administrator to invent one."""
+    prefix = "SSN-SCH-"
+    used_codes = {
+        code
+        for (code,) in db.session.query(SsnSchool.code)
+        .filter(SsnSchool.organization_id == organization_id)
+        .all()
+    }
+    sequence = 1
+    while f"{prefix}{sequence:04d}" in used_codes:
+        sequence += 1
+    return f"{prefix}{sequence:04d}"
+
+
+def _school_id_prefix_from_name(name):
+    words = re.findall(r"[A-Za-z0-9]+", str(name or ""))
+    acronym = "".join(word[0] for word in words).upper()
+    return acronym[:12] or "SCH"
+
+
+def _school_id_config(*, name, prefix_value=None, separator_value=None, padding_value=None, existing=None):
+    prefix = (prefix_value or (existing.student_id_prefix if existing else "") or _school_id_prefix_from_name(name)).strip().upper()
+    if not re.fullmatch(r"[A-Z0-9]{2,12}", prefix):
+        raise ValueError("Prefix-ka ID-ga waa inuu noqdaa 2 ilaa 12 xaraf ama number, spaces iyo calaamado la'aan.")
+    separator = separator_value if separator_value in {"", "-", "/"} else (existing.student_id_separator if existing else "-")
+    try:
+        padding = int(padding_value or (existing.student_id_padding if existing else 3))
+    except (TypeError, ValueError):
+        raise ValueError("Tirada digits-ka ID-ga waa inay noqotaa number u dhexeeya 1 iyo 6.")
+    if padding < 1 or padding > 6:
+        raise ValueError("Tirada digits-ka ID-ga waa inay u dhexeysaa 1 iyo 6.")
+    return prefix, separator, padding
+
+
+def _organization_id_config(*, constant_value=None, separator_value=None, padding_value=None, existing=None):
+    constant = (constant_value or (existing.candidate_id_constant if existing else "SSN") or "SSN").strip().upper()
+    if not re.fullmatch(r"[A-Z0-9]{1,20}", constant):
+        raise ValueError("Constant-ka guud waa inuu noqdaa 1 ilaa 20 xaraf ama number, spaces iyo calaamado la'aan.")
+    separator = separator_value if separator_value in {"", "-", "/"} else (existing.candidate_id_separator if existing else "-")
+    try:
+        padding = int(padding_value or (existing.candidate_id_padding if existing else 4))
+    except (TypeError, ValueError):
+        raise ValueError("Tirada digits-ka waa inay noqotaa number u dhexeeya 1 iyo 8.")
+    if padding < 1 or padding > 8:
+        raise ValueError("Tirada digits-ka waa inay u dhexeysaa 1 iyo 8.")
+    return constant, separator, padding
+
+
+def _gender_bucket(value):
+    normalized = (value or "").strip().casefold()
+    if normalized in {"male", "m", "boy", "boys", "wiil", "wiilal", "lab"}:
+        return "boys"
+    if normalized in {"female", "f", "girl", "girls", "gabar", "gabdho", "dhedig"}:
+        return "girls"
+    return None
+
+
+@ssn_exam_bp.before_request
+def require_ssn_workspace():
+    """Keep the admin SSN module out of the legacy Taysiir workspace."""
+    if current_workspace() != WORKSPACE_SSN:
+        flash("SSN wuxuu ka shaqeeyaa oo keliya marka SSN workspace la doorto.", "info")
+        return redirect(url_for("admin.dashboard"))
+
+
+def ssn_admin_required(view):
+    @wraps(view)
+    @login_required
+    def wrapped(*args, **kwargs):
+        if current_user.role not in {"admin", "super_admin"}:
+            abort(403)
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+def _organization():
+    organization_name = "SSN · Midowga Imtixaanka Dhexe"
+    organization = SsnOrganization.query.filter_by(code="SSN").first()
+    if organization:
+        if organization.name != organization_name:
+            organization.name = organization_name
+            db.session.commit()
+        return organization
+    organization = SsnOrganization(
+        code="SSN",
+        name=organization_name,
+        created_by_id=current_user.id,
+    )
+    db.session.add(organization)
+    db.session.commit()
+    return organization
+
+
+def _parse_date(value):
+    value = (value or "").strip()
+    if not value:
+        return None
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date()
+    except ValueError:
+        raise ValueError("Taariikhda rasmiga ahi ma saxna.")
+
+
+def _upload_exam_logo(upload):
+    """Store the SSN exam identity logo using the configured image backend."""
+    if not upload or not upload.filename:
+        return None
+    if not allowed_file(upload.filename, ALLOWED_PHOTOS):
+        raise ValueError("Logo-ga exam-ku waa inuu noqdaa JPG, PNG ama WEBP.")
+    try:
+        return upload_image(upload, "ssn/exams")
+    except Exception:
+        raise ValueError("Logo-ga exam-ka lama soo gelin karin. Hubi sawirka oo mar kale isku day.")
+
+
+def _new_internal_exam_code():
+    """Keep the database identifier internal; it is never shown in SSN UI."""
+    while True:
+        code = f"SSN-{datetime.utcnow():%Y%m%d%H%M%S}-{uuid4().hex[:8].upper()}"
+        if not SsnJointExam.query.filter_by(exam_code=code).first():
+            return code
+
+
+def _parse_ssn_max_score(value):
+    """Validate an SSN subject maximum without touching legacy subject rows."""
+    try:
+        score = Decimal(str(value or "").strip())
+    except (InvalidOperation, ValueError):
+        raise ValueError("Max score-ku waa inuu noqdaa number sax ah.")
+    if not score.is_finite() or score <= 0 or score > Decimal("1000"):
+        raise ValueError("Max score-ku waa inuu u dhexeeyaa 0 iyo 1000.")
+    return score.quantize(Decimal("0.01"))
+
+
+def _is_ssn_level(level):
+    label = " ".join(
+        str(value or "").strip().casefold()
+        for value in (getattr(level, "name", None), getattr(getattr(level, "legacy_level", None), "name", None))
+    )
+    return "sare" in label or "dhexe" in label or "form 4" in label or "8aad" in label or "grade 8" in label
+
+
+def _core_setup_offerings(integration):
+    """Return only active exam subjects in the linked core year's SSN levels."""
+    if not integration or not integration.core_exam:
+        return []
+    return (
+        AcademicYearSubject.query
+        .join(AcademicYearLevel, AcademicYearLevel.id == AcademicYearSubject.academic_year_level_id)
+        .filter(
+            AcademicYearSubject.academic_year_id == integration.core_exam.academic_year_id,
+            AcademicYearSubject.subject_kind == "exam",
+            AcademicYearSubject.is_active.is_(True),
+            AcademicYearSubject.legacy_subject_id.isnot(None),
+            AcademicYearLevel.is_active.is_(True),
+        )
+        .order_by(AcademicYearLevel.sort_order, AcademicYearSubject.sort_order, AcademicYearSubject.name)
+        .all()
+    )
+
+
+def _core_setup_levels(integration):
+    if not integration or not integration.core_exam:
+        return []
+    return [
+        level for level in AcademicYearLevel.query
+        .filter_by(academic_year_id=integration.core_exam.academic_year_id, is_active=True)
+        .order_by(AcademicYearLevel.sort_order, AcademicYearLevel.name)
+        .all()
+        if _is_ssn_level(level)
+    ]
+
+
+def _new_ssn_paper_code():
+    """Create a non-guessable manual code for one SSN answer paper."""
+    return f"PB-{secrets.token_hex(6).upper()}"
+
+
+def _new_ssn_paper_token():
+    """Create the opaque token embedded in an SSN paper QR code."""
+    return secrets.token_urlsafe(32)
+
+
+@ssn_exam_bp.get("/")
+@ssn_admin_required
+def index():
+    organization = _organization()
+    exams = (
+        SsnJointExam.query
+        .filter_by(organization_id=organization.id)
+        .order_by(SsnJointExam.created_at.desc())
+        .all()
+    )
+    school_counts = dict(
+        db.session.query(SsnExamSchool.exam_id, func.count(SsnExamSchool.id))
+        .filter(SsnExamSchool.exam_id.in_([exam.id for exam in exams] or [-1]))
+        .group_by(SsnExamSchool.exam_id)
+        .all()
+    )
+    candidate_counts = dict(
+        db.session.query(SsnExamCandidate.exam_id, func.count(SsnExamCandidate.id))
+        .filter(SsnExamCandidate.exam_id.in_([exam.id for exam in exams] or [-1]))
+        .group_by(SsnExamCandidate.exam_id)
+        .all()
+    )
+    return render_template(
+        "admin/ssn_exams/index.html",
+        organization=organization,
+        exams=exams,
+        school_counts=school_counts,
+        candidate_counts=candidate_counts,
+    )
+
+
+@ssn_exam_bp.post("/create")
+@ssn_admin_required
+def create_exam():
+    organization = _organization()
+    title = (request.form.get("title") or "").strip()
+    academic_year_label = (request.form.get("academic_year_label") or "").strip() or None
+    level_scope = SSN_LEVEL_SCOPE
+    notes = (request.form.get("notes") or "").strip() or None
+    if not title:
+        flash("Magaca imtixaanka waa qasab.", "warning")
+        return redirect(url_for("ssn_exam.index"))
+    try:
+        official_date = _parse_date(request.form.get("official_date"))
+    except ValueError as exc:
+        flash(str(exc), "warning")
+        return redirect(url_for("ssn_exam.index"))
+    try:
+        logo_path = _upload_exam_logo(request.files.get("logo"))
+    except ValueError as exc:
+        flash(str(exc), "warning")
+        return redirect(url_for("ssn_exam.index"))
+    exam = SsnJointExam(
+        organization_id=organization.id,
+        exam_code=_new_internal_exam_code(),
+        title=title,
+        logo_path=logo_path,
+        academic_year_label=academic_year_label,
+        official_date=official_date,
+        level_scope=SSN_LEVEL_SCOPE,
+        status="draft",
+        notes=notes,
+        created_by_id=current_user.id,
+    )
+    if logo_path:
+        organization.logo_path = logo_path
+    db.session.add(exam)
+    db.session.commit()
+    flash("SSN joint exam foundation-ka waa la abuuray.", "success")
+    return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/edit")
+@ssn_admin_required
+def edit_exam(exam_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    title = (request.form.get("title") or "").strip()
+    academic_year_label = (request.form.get("academic_year_label") or "").strip() or None
+    level_scope = SSN_LEVEL_SCOPE
+    notes = (request.form.get("notes") or "").strip() or None
+    if not title:
+        flash("Magaca imtixaanka waa qasab.", "warning")
+        return redirect(url_for("ssn_exam.index"))
+    try:
+        official_date = _parse_date(request.form.get("official_date"))
+    except ValueError as exc:
+        flash(str(exc), "warning")
+        return redirect(url_for("ssn_exam.index"))
+    try:
+        logo_path = _upload_exam_logo(request.files.get("logo"))
+    except ValueError as exc:
+        flash(str(exc), "warning")
+        return redirect(url_for("ssn_exam.index"))
+    exam.title = title
+    if logo_path:
+        exam.logo_path = logo_path
+        exam.organization.logo_path = logo_path
+    exam.academic_year_label = academic_year_label
+    exam.official_date = official_date
+    exam.level_scope = SSN_LEVEL_SCOPE
+    exam.notes = notes
+    db.session.commit()
+    flash("SSN exam-ka waa la cusboonaysiiyey.", "success")
+    return redirect(url_for("ssn_exam.index"))
+
+
+@ssn_exam_bp.get("/<int:exam_id>")
+@ssn_admin_required
+def detail(exam_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    schools = (
+        SsnExamSchool.query
+        .filter_by(exam_id=exam.id)
+        .join(SsnExamSchool.school)
+        .order_by(SsnSchool.name.asc())
+        .all()
+    )
+    candidates = (
+        SsnExamCandidate.query
+        .filter_by(exam_id=exam.id)
+        .join(SsnExamCandidate.exam_school)
+        .join(SsnExamSchool.school)
+        .order_by(SsnSchool.name.asc(), SsnExamCandidate.full_name_snapshot.asc())
+        .all()
+    )
+    grouped_levels = (
+        db.session.query(
+            SsnExamCandidate.exam_school_id,
+            SsnExamCandidate.level_label,
+            SsnExamCandidate.gender_snapshot,
+            func.count(SsnExamCandidate.id),
+        )
+        .filter(SsnExamCandidate.exam_id == exam.id)
+        .group_by(
+            SsnExamCandidate.exam_school_id,
+            SsnExamCandidate.level_label,
+            SsnExamCandidate.gender_snapshot,
+        )
+        .all()
+    )
+    school_stats = {
+        membership.id: {
+            "form4_total": 0,
+            "form4_boys": 0,
+            "form4_girls": 0,
+            "grade8_total": 0,
+            "grade8_boys": 0,
+            "grade8_girls": 0,
+            "total": 0,
+        }
+        for membership in schools
+    }
+    empty_school_stats = {
+        "form4_total": 0,
+        "form4_boys": 0,
+        "form4_girls": 0,
+        "grade8_total": 0,
+        "grade8_boys": 0,
+        "grade8_girls": 0,
+        "total": 0,
+    }
+    for exam_school_id, level_label, gender, count in grouped_levels:
+        stats = school_stats.setdefault(exam_school_id, empty_school_stats.copy())
+        stats["total"] += count
+        normalized_level = (level_label or "").strip().casefold()
+        if "form 4" in normalized_level or "dugsi sare" in normalized_level:
+            level_key = "form4"
+        elif "grade 8" in normalized_level or "8aad" in normalized_level or "dugsi dhexe" in normalized_level:
+            level_key = "grade8"
+        else:
+            continue
+        stats[f"{level_key}_total"] += count
+        gender_key = _gender_bucket(gender)
+        if gender_key:
+            stats[f"{level_key}_{gender_key}"] += count
+    core_exams = Exam.query.filter_by(is_active=True).order_by(Exam.academic_year_id.desc(), Exam.sort_order.asc(), Exam.name.asc()).all()
+    integration = SsnCoreIntegration.query.filter_by(ssn_exam_id=exam.id).first()
+    core_setup_offerings = _core_setup_offerings(integration)
+    core_setup_levels = _core_setup_levels(integration)
+    core_setup_classes = [
+        year_class
+        for level in core_setup_levels
+        for year_class in AcademicYearClass.query
+        .filter_by(academic_year_level_id=level.id, is_active=True)
+        .order_by(AcademicYearClass.sort_order, AcademicYearClass.name)
+        .all()
+    ]
+    subjects = (
+        SsnExamSubject.query
+        .filter_by(exam_id=exam.id)
+        .order_by(SsnExamSubject.sort_order.asc(), SsnExamSubject.name.asc())
+        .all()
+    )
+    core_subject_maps = {}
+    for mapping in (
+        SsnExamSubjectCoreMap.query
+        .join(SsnExamSubject, SsnExamSubject.id == SsnExamSubjectCoreMap.ssn_subject_id)
+        .filter(SsnExamSubject.exam_id == exam.id)
+        .all()
+    ):
+        core_subject_maps.setdefault(mapping.ssn_subject_id, []).append(mapping)
+    teacher_assignments = (
+        SsnTeacherAssignment.query
+        .filter_by(exam_id=exam.id, is_active=True)
+        .order_by(SsnTeacherAssignment.created_at.desc())
+        .all()
+    )
+    teachers = (
+        Teacher.query
+        .filter(Teacher.is_active.is_(True), Teacher.employment_status == "Active")
+        .order_by(Teacher.full_name.asc())
+        .all()
+    )
+    paper_counts = dict(
+        db.session.query(SsnCandidatePaper.subject_id, func.count(SsnCandidatePaper.id))
+        .join(SsnExamCandidate, SsnExamCandidate.id == SsnCandidatePaper.candidate_id)
+        .filter(SsnExamCandidate.exam_id == exam.id)
+        .group_by(SsnCandidatePaper.subject_id)
+        .all()
+    )
+    paper_count = sum(paper_counts.values())
+    mapped_count = SsnCandidateCoreMap.query.filter_by(ssn_exam_id=exam.id).count()
+    source_candidate_count = SsnExamCandidate.query.filter_by(exam_id=exam.id, source_type="copied").count()
+    unmapped_count = max(len(candidates) - mapped_count, 0)
+    legacy_candidate_count = (
+        SsnExamCandidate.query
+        .join(SsnExamCandidate.exam)
+        .filter(
+            SsnJointExam.organization_id == exam.organization_id,
+            SsnExamCandidate.global_student_serial.is_(None),
+        )
+        .count()
+    )
+    school_candidate_groups = [
+        {
+            "membership": membership,
+            "candidates": [candidate for candidate in candidates if candidate.exam_school_id == membership.id],
+            "form4_candidates": [candidate for candidate in candidates if candidate.exam_school_id == membership.id and candidate.level_label == "Form 4"],
+            "grade8_candidates": [candidate for candidate in candidates if candidate.exam_school_id == membership.id and candidate.level_label in {"Grade 8", "8aad"}],
+            "other_candidates": [candidate for candidate in candidates if candidate.exam_school_id == membership.id and candidate.level_label not in {"Form 4", "Grade 8", "8aad"}],
+            "stats": school_stats.get(membership.id, empty_school_stats.copy()),
+        }
+        for membership in schools
+    ]
+    return render_template(
+        "admin/ssn_exams/detail.html",
+        exam=exam,
+        schools=schools,
+        candidates=candidates,
+        school_candidate_groups=school_candidate_groups,
+        school_stats=school_stats,
+        core_exams=core_exams,
+        subjects=subjects,
+        core_setup_offerings=core_setup_offerings,
+        core_setup_levels=core_setup_levels,
+        core_setup_classes=core_setup_classes,
+        core_subject_maps=core_subject_maps,
+        teacher_assignments=teacher_assignments,
+        teachers=teachers,
+        paper_counts=paper_counts,
+        paper_count=paper_count,
+        integration=integration,
+        mapped_count=mapped_count,
+        source_candidate_count=source_candidate_count,
+        unmapped_count=unmapped_count,
+        organization=exam.organization,
+        legacy_candidate_count=legacy_candidate_count,
+    )
+
+
+@ssn_exam_bp.post("/<int:exam_id>/subjects/sync-core")
+@ssn_admin_required
+def sync_core_subjects(exam_id):
+    """Copy core Setup subject identities into the isolated SSN exam scope."""
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    if exam.status not in {"draft", "registration"}:
+        flash("Maadooyinka lama sync-gareyn karo marka exam-ku xirmo.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    integration = SsnCoreIntegration.query.filter_by(ssn_exam_id=exam.id).first()
+    if not integration:
+        flash("Marka hore ku xidh core exam-ka rasmiga ah.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    offerings = _core_setup_offerings(integration)
+    if not offerings:
+        flash("Setup-ka core kama helin maadooyin active ah oo imtixaan ee Dugsi Sare ama Dugsi Dhexe.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+    existing_by_name = {
+        " ".join((subject.name or "").casefold().split()): subject
+        for subject in SsnExamSubject.query.filter_by(exam_id=exam.id).all()
+    }
+    next_order = max((subject.sort_order for subject in existing_by_name.values()), default=0)
+    created = 0
+    linked = 0
+    for offering in offerings:
+        key = " ".join((offering.name or "").casefold().split())
+        subject = existing_by_name.get(key)
+        if not subject:
+            next_order += 1
+            subject = SsnExamSubject(
+                exam_id=exam.id,
+                name=offering.name,
+                max_score=offering.max_score,
+                sort_order=next_order,
+                is_active=True,
+            )
+            db.session.add(subject)
+            db.session.flush()
+            existing_by_name[key] = subject
+            created += 1
+        elif not SsnCandidateResult.query.filter_by(subject_id=subject.id).first():
+            subject.max_score = offering.max_score
+
+        mapping = SsnExamSubjectCoreMap.query.filter_by(
+            ssn_subject_id=subject.id,
+            core_year_subject_id=offering.id,
+        ).first()
+        if not mapping:
+            if not offering.legacy_subject_id:
+                continue
+            db.session.add(SsnExamSubjectCoreMap(
+                ssn_subject_id=subject.id,
+                core_year_subject_id=offering.id,
+                core_subject_id=offering.legacy_subject_id,
+            ))
+            linked += 1
+    db.session.commit()
+    flash(f"Setup-ka core waa la akhriyey: {created} maado cusub, {linked} xiriir SSN ah ayaa la sameeyey.", "success")
+    return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/teacher-assignments")
+@ssn_admin_required
+def create_teacher_assignment(exam_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    if exam.status not in {"draft", "registration"}:
+        flash("Xilsaarista macallimiinta waxaa la beddeli karaa oo keliya inta exam-ku yahay qabyo ama diiwaangelin.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    try:
+        teacher_id = int(request.form.get("teacher_id"))
+    except (TypeError, ValueError):
+        flash("Dooro macallin sax ah.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    teacher = Teacher.query.filter_by(id=teacher_id, is_active=True, employment_status="Active").first()
+    if not teacher:
+        flash("Macallinka la doortay lama xaqiijin karin.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    duplicate = SsnTeacherAssignment.query.filter_by(exam_id=exam.id, teacher_id=teacher.id).first()
+    if duplicate:
+        flash("Assignment-kan hore ayuu u jiraa.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    db.session.add(SsnTeacherAssignment(
+        exam_id=exam.id,
+        teacher_id=teacher.id,
+        created_by_id=current_user.id,
+    ))
+    db.session.commit()
+    flash(f"{teacher.full_name} waxaa loo xilsaaray gelinta natiijooyinka SSN exam-kan.", "success")
+    return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/teacher-assignments/<int:assignment_id>/delete")
+@ssn_admin_required
+def delete_teacher_assignment(exam_id, assignment_id):
+    assignment = SsnTeacherAssignment.query.filter_by(id=assignment_id, exam_id=exam_id).first_or_404()
+    db.session.delete(assignment)
+    db.session.commit()
+    flash("Xilsaaristii macallinka waa laga saaray SSN exam-kan.", "success")
+    return redirect(url_for("ssn_exam.detail", exam_id=exam_id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/subjects")
+@ssn_admin_required
+def create_ssn_subject(exam_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    if exam.status not in {"draft", "registration"}:
+        flash("Maadooyinka waxaa la beddeli karaa oo keliya inta exam-ku yahay qabyo ama diiwaangelin.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    name = " ".join((request.form.get("name") or "").split())
+    if not name or len(name) > 160:
+        flash("Magaca maadadu waa qasab, wuxuuna ka yaraanayaa 160 xaraf.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    if any((subject.name or "").casefold() == name.casefold() for subject in exam.subjects):
+        flash("Maadadan hore ayay exam-kan ugu jirtaa.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    try:
+        max_score = _parse_ssn_max_score(request.form.get("max_score"))
+    except ValueError as exc:
+        flash(str(exc), "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    try:
+        sort_order = int(request.form.get("sort_order") or len(exam.subjects) + 1)
+    except (TypeError, ValueError):
+        sort_order = len(exam.subjects) + 1
+    subject = SsnExamSubject(
+        exam_id=exam.id,
+        name=name,
+        max_score=max_score,
+        sort_order=max(sort_order, 1),
+        is_active=True,
+    )
+    db.session.add(subject)
+    db.session.commit()
+    flash(f"Maadada {name} si sax ah ayaa loogu daray SSN exam-kan.", "success")
+    return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/subjects/<int:subject_id>/edit")
+@ssn_admin_required
+def edit_ssn_subject(exam_id, subject_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    subject = SsnExamSubject.query.filter_by(id=subject_id, exam_id=exam.id).first_or_404()
+    if exam.status not in {"draft", "registration"}:
+        flash("Maadadan hadda lama beddeli karo; exam-ku wuxuu galay marxalad xiran.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    name = " ".join((request.form.get("name") or "").split())
+    if not name or len(name) > 160:
+        flash("Magaca maadadu waa qasab.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    if any(
+        other.id != subject.id and (other.name or "").casefold() == name.casefold()
+        for other in exam.subjects
+    ):
+        flash("Magac maado oo la mid ah ayaa exam-kan hore ugu jira.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    try:
+        max_score = _parse_ssn_max_score(request.form.get("max_score"))
+    except ValueError as exc:
+        flash(str(exc), "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    highest_points = db.session.query(func.max(SsnCandidateResult.points)).filter_by(subject_id=subject.id).scalar()
+    if highest_points is not None and max_score < highest_points:
+        flash("Max score cusub kama yaraan karo natiijo hore loo geliyey.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    subject.name = name
+    subject.max_score = max_score
+    try:
+        subject.sort_order = max(int(request.form.get("sort_order") or subject.sort_order), 1)
+    except (TypeError, ValueError):
+        pass
+    db.session.commit()
+    flash("Maadada SSN waa la cusboonaysiiyey.", "success")
+    return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/subjects/<int:subject_id>/delete")
+@ssn_admin_required
+def delete_ssn_subject(exam_id, subject_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    subject = SsnExamSubject.query.filter_by(id=subject_id, exam_id=exam.id).first_or_404()
+    if exam.status not in {"draft", "registration"}:
+        flash("Maadadan lama tirtiri karo marka exam-ku xirmo.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    if SsnCandidatePaper.query.filter_by(subject_id=subject.id).count() or SsnCandidateResult.query.filter_by(subject_id=subject.id).count():
+        flash("Maadadan lama tirtiri karo: paper ama natiijo ayaa ku xiran. Waxaad beddeli kartaa Active/Inactive mustaqbalka.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    db.session.delete(subject)
+    db.session.commit()
+    flash("Maadada SSN waa la tirtiray.", "success")
+    return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/papers/issue")
+@ssn_admin_required
+def issue_ssn_papers(exam_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    if exam.status not in {"draft", "registration"}:
+        flash("Paper-ro cusub lama soo saari karo marka exam-ku xirmo.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    subjects = SsnExamSubject.query.filter_by(exam_id=exam.id, is_active=True).all()
+    candidates = SsnExamCandidate.query.filter(
+        SsnExamCandidate.exam_id == exam.id,
+        SsnExamCandidate.status != "withdrawn",
+    ).all()
+    if not subjects:
+        flash("Marka hore ku dar ugu yaraan hal maado.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    if not candidates:
+        flash("Marka hore ku dar imtixaan-galayaasha.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    existing = {
+        (paper.candidate_id, paper.subject_id)
+        for paper in SsnCandidatePaper.query
+        .join(SsnExamCandidate, SsnExamCandidate.id == SsnCandidatePaper.candidate_id)
+        .filter(SsnExamCandidate.exam_id == exam.id)
+        .all()
+    }
+    created = 0
+    for candidate in candidates:
+        for subject in subjects:
+            key = (candidate.id, subject.id)
+            if key in existing:
+                continue
+            paper = SsnCandidatePaper(
+                candidate_id=candidate.id,
+                subject_id=subject.id,
+                blind_code=_new_ssn_paper_code(),
+                qr_token=_new_ssn_paper_token(),
+                status="issued",
+            )
+            db.session.add(paper)
+            existing.add(key)
+            created += 1
+    db.session.commit()
+    flash(f"{created} paper cusub ayaa la diyaariyey; kuwii hore lama soo celin.", "success")
+    return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/id-format")
+@ssn_admin_required
+def update_id_format(exam_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    organization = exam.organization
+    try:
+        constant, separator, padding = _organization_id_config(
+            constant_value=request.form.get("candidate_id_constant"),
+            separator_value=request.form.get("candidate_id_separator"),
+            padding_value=request.form.get("candidate_id_padding"),
+            existing=organization,
+        )
+    except ValueError as exc:
+        flash(str(exc), "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    organization.candidate_id_constant = constant
+    organization.candidate_id_separator = separator
+    organization.candidate_id_padding = padding
+    # Existing IDs are immutable. Only registrations created after this save
+    # use the new display format.
+    db.session.commit()
+    flash(f"Qaabka ID-ga guud waa la kaydiyey: {constant}{separator}TIS{separator}{'1':0>{padding}}.", "success")
+    return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+
+def _reference_code_format_config(*, constant_value=None, separator_value=None, mode_value=None, length_value=None, existing=None):
+    constant = (constant_value or (getattr(existing, "reference_code_constant", None) if existing else "SSN") or "SSN").strip().upper()
+    if not re.fullmatch(r"[A-Z0-9]{1,20}", constant):
+        raise ValueError("Constant-ka Reference Code-ka waa inuu noqdaa 1 ilaa 20 xaraf ama number.")
+    separator = separator_value if separator_value in {"", "-", "/"} else (getattr(existing, "reference_code_separator", "-") if existing else "-")
+    mode = mode_value if mode_value in {"letters", "numbers", "alphanumeric"} else (getattr(existing, "reference_code_mode", "alphanumeric") if existing else "alphanumeric")
+    try:
+        length = int(length_value or (getattr(existing, "reference_code_length", 4) if existing else 4))
+    except (TypeError, ValueError):
+        raise ValueError("Dhererka Reference Code-ku waa inuu noqdaa number u dhexeeya 4 iyo 20.")
+    if length < 4 or length > 20:
+        raise ValueError("Dhererka Reference Code-ku waa inuu u dhexeyaa 4 iyo 20.")
+    return constant, separator, mode, length
+
+
+@ssn_exam_bp.post("/<int:exam_id>/reference-code-format")
+@ssn_admin_required
+def update_reference_code_format(exam_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    organization = exam.organization
+    try:
+        constant, separator, mode, length = _reference_code_format_config(
+            constant_value=request.form.get("reference_code_constant"),
+            separator_value=request.form.get("reference_code_separator"),
+            mode_value=request.form.get("reference_code_mode"),
+            length_value=request.form.get("reference_code_length"),
+            existing=organization,
+        )
+    except ValueError as exc:
+        flash(str(exc), "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    organization.reference_code_constant = constant
+    organization.reference_code_separator = separator
+    organization.reference_code_mode = mode
+    organization.reference_code_length = length
+    db.session.commit()
+    preview_alphabet = {"letters": "ABCD", "numbers": "0123", "alphanumeric": "A0B1"}[mode]
+    preview_body = (preview_alphabet * ((length // len(preview_alphabet)) + 1))[:length]
+    flash(f"Qaabka Reference Code-ka waa la kaydiyey: {constant}{separator}{preview_body}. Codes-kii hore lama beddelin.", "success")
+    return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/id-format/migrate-legacy")
+@ssn_admin_required
+def migrate_legacy_ids_route(exam_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    if (request.form.get("confirm_legacy_ids") or "").strip().upper() != "CUSBOONSI":
+        flash("Cusboonaysiinta lama fulin: geli CUSBOONSI si loo xaqiijiyo beddelka ID-yadii hore.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    try:
+        changed = migrate_legacy_school_student_ids(organization=exam.organization)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        flash("ID-yadii hore lama cusboonaysiin karin. Xogtii hore lama beddelin.", "danger")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    flash(f"{changed} ID oo hore ayaa loo beddelay qaabka global SSN. QR-yada iyo Taysiir core lama taaban.", "success")
+    return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/delete")
+@ssn_admin_required
+def delete_exam(exam_id):
+    """Delete one complete SSN exam scope without deleting Taysiir data.
+
+    The SSN snapshot, school memberships, submission accounts, cards, papers,
+    results, halls and mappings are removed.  Core Student rows created by the
+    explicit projection are intentionally retained because they are part of
+    the shared EMS core and may already be referenced by core modules.
+    """
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    confirmation = (request.form.get("confirm_name") or "").strip()
+    if confirmation != (exam.title or "").strip():
+        flash("Tirtiridda lama fulin: geli magaca exam-ka si sax ah si loo xaqiijiyo.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+    exam_title = exam.title
+    candidate_count = SsnExamCandidate.query.filter_by(exam_id=exam.id).count()
+    school_count = SsnExamSchool.query.filter_by(exam_id=exam.id).count()
+    mapped_count = SsnCandidateCoreMap.query.filter_by(ssn_exam_id=exam.id).count()
+
+    # Remove rows without relying on database-specific ON DELETE behavior.
+    SsnCandidateCoreMap.query.filter_by(ssn_exam_id=exam.id).delete(synchronize_session=False)
+    SsnCoreIntegration.query.filter_by(ssn_exam_id=exam.id).delete(synchronize_session=False)
+    SsnCandidateImportBatch.query.filter_by(exam_id=exam.id).delete(synchronize_session=False)
+    SsnAdmissionCard.query.filter_by(exam_id=exam.id).delete(synchronize_session=False)
+    SsnTeacherAssignment.query.filter_by(exam_id=exam.id).delete(synchronize_session=False)
+    # Keep an immutable audit trail, but detach it from the deleted exam.
+    SsnAuditEvent.query.filter_by(exam_id=exam.id).update({"exam_id": None}, synchronize_session=False)
+
+    db.session.delete(exam)
+    db.session.commit()
+    flash(
+        f"SSN exam-ka {exam_title} waa la tirtiray: {school_count} dugsi, {candidate_count} imtixaan-gale iyo {mapped_count} mapping. Taysiir core data lama tirtirin.",
+        "success",
+    )
+    return redirect(url_for("ssn_exam.index"))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/integration")
+@ssn_admin_required
+def link_core_exam(exam_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    try:
+        core_exam_id = int(request.form.get("core_exam_id"))
+    except (TypeError, ValueError):
+        flash("Dooro Exam-ka rasmiga ah ee systemka.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    core_exam = Exam.query.filter_by(id=core_exam_id, is_active=True).first()
+    if not core_exam:
+        flash("Exam-ka rasmiga ah lama helin ama ma aha active.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    existing_for_core = SsnCoreIntegration.query.filter_by(core_exam_id=core_exam.id).first()
+    if existing_for_core and existing_for_core.ssn_exam_id != exam.id:
+        flash("Exam-kan rasmiga ah hore ayuu ugu xiran yahay SSN exam kale.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    integration = SsnCoreIntegration.query.filter_by(ssn_exam_id=exam.id).first()
+    if not integration:
+        integration = SsnCoreIntegration(ssn_exam_id=exam.id, core_exam_id=core_exam.id, linked_by_id=current_user.id)
+        db.session.add(integration)
+    else:
+        integration.core_exam_id = core_exam.id
+        integration.linked_by_id = current_user.id
+        integration.linked_at = datetime.utcnow()
+    mapped = sync_copied_candidate_maps(exam=exam)
+    db.session.commit()
+    flash(f"SSN exam-ka waxaa lagu xiray {core_exam.name}. {mapped} imtixaan-gale oo source ah ayaa lagu waafajiyey Student-ka rasmiga ah.", "success")
+    return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/integration/prepare-roster")
+@ssn_admin_required
+def prepare_core_roster_route(exam_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    integration = SsnCoreIntegration.query.filter_by(ssn_exam_id=exam.id).first()
+    if not integration:
+        flash("Marka hore ku xidh core Exam-ka rasmiga ah.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    try:
+        created = prepare_core_roster(exam=exam, integration=integration)
+        db.session.commit()
+    except ValueError as exc:
+        db.session.rollback()
+        flash(f"Core roster lama diyaarin: {exc}", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    flash(f"Core roster waa la diyaariyey. {created} SSN identity cusub ayaa si rasmi ah loogu daray modules-ka hadda jira.", "success")
+    return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/schools")
+@ssn_admin_required
+def add_school(exam_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    name = " ".join((request.form.get("name") or "").split())
+    if not name:
+        flash("Magaca dugsiga waa qasab.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    try:
+        student_id_prefix, student_id_separator, student_id_padding = _school_id_config(
+            name=name,
+            prefix_value=request.form.get("student_id_prefix"),
+            separator_value=request.form.get("student_id_separator"),
+            padding_value=request.form.get("student_id_padding"),
+        )
+    except ValueError as exc:
+        flash(str(exc), "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    logo_upload = request.files.get("logo")
+    logo_url = None
+    if logo_upload and logo_upload.filename:
+        if not allowed_file(logo_upload.filename, ALLOWED_PHOTOS):
+            flash("Logo-ga dugsigu waa inuu noqdaa JPG, PNG ama WEBP.", "warning")
+            return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+        try:
+            logo_url = upload_image(logo_upload, "ssn/schools")
+        except Exception:
+            flash("Logo-ga dugsiga lama soo gelin karin. Hubi sawirka oo mar kale isku day.", "danger")
+            return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    school = SsnSchool.query.filter(
+        SsnSchool.organization_id == exam.organization_id,
+        func.lower(SsnSchool.name) == name.casefold(),
+    ).first()
+    if not school:
+        school = SsnSchool(
+            organization_id=exam.organization_id,
+            code=_next_internal_school_code(exam.organization_id),
+            name=name,
+            logo_path=logo_url,
+            student_id_prefix=student_id_prefix,
+            student_id_separator=student_id_separator,
+            student_id_padding=student_id_padding,
+        )
+        db.session.add(school)
+        db.session.flush()
+    elif logo_url:
+        school.logo_path = logo_url
+        school.student_id_prefix = student_id_prefix
+        school.student_id_separator = student_id_separator
+        school.student_id_padding = student_id_padding
+    elif school:
+        school.student_id_prefix = student_id_prefix
+        school.student_id_separator = student_id_separator
+        school.student_id_padding = student_id_padding
+    if SsnExamSchool.query.filter_by(exam_id=exam.id, school_id=school.id).first():
+        db.session.commit()
+        flash("Dugsigan hore ayuu ugu jiraa joint exam-kan.", "warning")
+    else:
+        db.session.add(SsnExamSchool(exam_id=exam.id, school_id=school.id))
+        db.session.commit()
+        flash(f"{school.name} waxaa lagu daray SSN exam-ka.", "success")
+    return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/schools/<int:exam_school_id>/edit")
+@ssn_admin_required
+def edit_school(exam_id, exam_school_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    membership = SsnExamSchool.query.filter_by(id=exam_school_id, exam_id=exam.id).first_or_404()
+    school = membership.school
+    name = " ".join((request.form.get("name") or "").split())
+    if not name:
+        flash("Magaca dugsiga waa qasab.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    try:
+        student_id_prefix, student_id_separator, student_id_padding = _school_id_config(
+            name=name,
+            prefix_value=request.form.get("student_id_prefix"),
+            separator_value=request.form.get("student_id_separator"),
+            padding_value=request.form.get("student_id_padding"),
+            existing=school,
+        )
+    except ValueError as exc:
+        flash(str(exc), "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    duplicate = SsnSchool.query.filter(
+        SsnSchool.organization_id == exam.organization_id,
+        SsnSchool.id != school.id,
+        func.lower(SsnSchool.name) == name.casefold(),
+    ).first()
+    if duplicate:
+        flash("Magacan dugsi kale ayaa hore u isticmaalaya.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    logo_upload = request.files.get("logo")
+    if logo_upload and logo_upload.filename:
+        if not allowed_file(logo_upload.filename, ALLOWED_PHOTOS):
+            flash("Logo-ga dugsigu waa inuu noqdaa JPG, PNG ama WEBP.", "warning")
+            return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+        try:
+            school.logo_path = upload_image(logo_upload, "ssn/schools")
+        except Exception:
+            flash("Logo-ga dugsiga lama soo gelin karin. Hubi sawirka oo mar kale isku day.", "danger")
+            return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    school.name = name
+    school.student_id_prefix = student_id_prefix
+    school.student_id_separator = student_id_separator
+    school.student_id_padding = student_id_padding
+    db.session.commit()
+    flash(f"Xogta {school.name} waa la cusboonaysiiyey.", "success")
+    return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/schools/<int:exam_school_id>/account")
+@ssn_admin_required
+def create_school_account(exam_id, exam_school_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    membership = SsnExamSchool.query.filter_by(id=exam_school_id, exam_id=exam.id).first_or_404()
+    username = (request.form.get("username") or "").strip().lower()
+    password = request.form.get("password") or ""
+    if len(username) < 3 or len(password) < 4:
+        flash("Username-ku waa ugu yaraan 3 xaraf, password-kuna 4 xaraf.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    existing_password_hashes = db.session.query(SsnSchoolAccount.password_hash).all()
+    if any(check_password_hash(password_hash, password) for (password_hash,) in existing_password_hashes):
+        flash("Password-kan hore ayaa loo isticmaalay. Dooro password cusub oo aan hore loo adeegsan.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    if SsnSchoolAccount.query.filter(SsnSchoolAccount.username == username, SsnSchoolAccount.exam_school_id != membership.id).first():
+        flash("Username-kan SSN hore ayaa loo isticmaalayaa.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    account = SsnSchoolAccount.query.filter_by(exam_school_id=membership.id).first()
+    if not account:
+        account = SsnSchoolAccount(exam_school_id=membership.id, username=username)
+        db.session.add(account)
+    else:
+        account.username = username
+    account.set_password(password)
+    account.is_active = True
+    membership.submission_enabled = True
+    db.session.commit()
+    login_url = url_for("ssn_submission.submission_login", exam_id=exam.id, _external=False)
+    flash(f"Submission-only login waa la diyaariyey: {username} · {login_url}", "success")
+    return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/candidates")
+@ssn_admin_required
+def add_candidate(exam_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    try:
+        exam_school = SsnExamSchool.query.filter_by(
+            id=int(request.form.get("exam_school_id")), exam_id=exam.id
+        ).first_or_404()
+    except (TypeError, ValueError):
+        flash("Dugsiga SSN ee imtixaan-galaha lama dooran.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+    source_code = (request.form.get("source_student_code") or "").strip()
+    full_name = (request.form.get("full_name") or "").strip()
+    external_reference = (request.form.get("external_reference") or "").strip()
+    level_label = (request.form.get("level_label") or "").strip()
+    class_label = (request.form.get("class_label") or "").strip()
+    section_label = (request.form.get("section_label") or "").strip() or None
+    gender = (request.form.get("gender") or "").strip()
+    mother_name = (request.form.get("mother_name") or "").strip()
+    phone = (request.form.get("phone") or "").strip()
+    candidate_fields, field_errors = validate_candidate_fields(
+        full_name=full_name,
+        external_reference=external_reference or source_code,
+        level_label=level_label,
+        class_label=class_label,
+        section_label=section_label,
+        gender=gender,
+        mother_name=mother_name,
+    )
+    structural_errors = [
+        error for error in field_errors
+        if error not in {"magac ma leh", "reference/ID ma leh"}
+    ]
+    if structural_errors or (field_errors and not source_code):
+        flash("Imtixaan-galaha lama kaydin: " + ", ".join(structural_errors or field_errors), "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    if not level_label or not class_label:
+        flash("Heerka (Form 4/Grade 8) iyo fasalku waa qasab.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    if not source_code and not candidate_fields.get("gender"):
+        flash("Arday dibadda ah wuxuu u baahan yahay jinsiga: dooro Wiil ama Gabar.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    level_label = candidate_fields["level_label"]
+    if not source_code and validate_against_exam(exam, [candidate_fields]):
+        flash("Reference-kan hore ayuu SSN exam-kan ugu jiraa.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    try:
+        if source_code:
+            student = Student.query.filter_by(student_code=source_code, is_active=True).first()
+            if not student:
+                raise ValueError("Student code-ka Taysiir lama helin.")
+            candidate = copy_student_snapshot(
+                exam=exam,
+                exam_school=exam_school,
+                student=student,
+                level_label=level_label,
+                class_label=class_label,
+                section_label=section_label,
+                user_id=current_user.id,
+            )
+        else:
+            if not full_name:
+                raise ValueError("External candidate-ku wuxuu u baahan yahay magac.")
+            candidate = create_external_snapshot(
+                exam=exam,
+                exam_school=exam_school,
+                full_name=candidate_fields["full_name"],
+                mother_name=candidate_fields.get("mother_name"),
+                phone=phone,
+                external_reference=external_reference,
+                level_label=level_label,
+                class_label=class_label,
+                section_label=section_label,
+                gender=candidate_fields.get("gender"),
+            )
+        db.session.commit()
+    except ValueError as exc:
+        db.session.rollback()
+        flash(str(exc), "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    flash(f"Xogta imtixaan-galaha waa la abuuray. ID-ga ardayga: {candidate.school_student_id or candidate.candidate_code}.", "success")
+    return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+
+def _candidate_qr_data(candidate):
+    """Build a print-ready QR image for the public SSN verification endpoint."""
+    import qrcode
+
+    verify_url = url_for("ssn_submission.verify_candidate", token=candidate.qr_token, _external=True)
+    qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_H, box_size=7, border=2)
+    qr.add_data(verify_url)
+    qr.make(fit=True)
+    image = qr.make_image(fill_color="#08244f", back_color="white").convert("RGB")
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+@ssn_exam_bp.get("/<int:exam_id>/candidates/registry")
+@ssn_admin_required
+def candidate_registry(exam_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    query_text = (request.args.get("q") or "").strip()
+    status = (request.args.get("status") or "").strip()
+    school_id = request.args.get("school_id", type=int)
+    candidates_query = SsnExamCandidate.query.filter_by(exam_id=exam.id)
+    if query_text:
+        like = f"%{query_text}%"
+        candidates_query = candidates_query.filter(or_(
+            SsnExamCandidate.full_name_snapshot.ilike(like),
+            SsnExamCandidate.candidate_code.ilike(like),
+            SsnExamCandidate.external_reference.ilike(like),
+        ))
+    if status in {"active", "verified", "withdrawn"}:
+        candidates_query = candidates_query.filter_by(status=status)
+    if school_id:
+        candidates_query = candidates_query.filter_by(school_id=school_id)
+    candidates = candidates_query.order_by(SsnExamCandidate.full_name_snapshot.asc()).all()
+    mapped_candidate_ids = {
+        candidate_id
+        for (candidate_id,) in db.session.query(SsnCandidateCoreMap.candidate_id)
+        .filter_by(ssn_exam_id=exam.id)
+        .all()
+    }
+    return render_template(
+        "admin/ssn_exams/registry.html",
+        exam=exam,
+        schools=exam.school_memberships,
+        candidates=candidates,
+        query_text=query_text,
+        selected_status=status,
+        selected_school_id=school_id,
+        mapped_candidate_ids=mapped_candidate_ids,
+    )
+
+
+@ssn_exam_bp.post("/<int:exam_id>/candidates/registry/status")
+@ssn_admin_required
+def update_candidate_registry_status(exam_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    candidate_ids = {int(value) for value in request.form.getlist("candidate_ids") if str(value).isdigit()}
+    new_status = (request.form.get("status") or "").strip()
+    if new_status not in {"active", "verified", "withdrawn"} or not candidate_ids:
+        flash("Dooro imtixaan-gale iyo status sax ah.", "warning")
+        return redirect(url_for("ssn_exam.candidate_registry", exam_id=exam.id))
+    candidates = SsnExamCandidate.query.filter(SsnExamCandidate.exam_id == exam.id, SsnExamCandidate.id.in_(candidate_ids)).all()
+    for candidate in candidates:
+        candidate.status = new_status
+    db.session.commit()
+    flash(f"{len(candidates)} imtixaan-gale status-kooda waa la cusboonaysiiyey.", "success")
+    return redirect(url_for("ssn_exam.candidate_registry", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/candidates/<int:candidate_id>/reference-code")
+@ssn_admin_required
+def update_candidate_reference_code(exam_id, candidate_id):
+    """Let SSN admins manage the human-facing reference code safely."""
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    candidate = SsnExamCandidate.query.filter_by(id=candidate_id, exam_id=exam.id).first_or_404()
+    generate = request.form.get("generate") == "1"
+    reference_code = _new_candidate_code(exam.id) if generate else (request.form.get("reference_code") or "").strip().upper()
+    return_to = (request.form.get("return_to") or "").strip()
+    safe_return_to = (
+        return_to
+        if return_to.startswith("/admin/seat-mixer/print") and not return_to.startswith("//")
+        else url_for("ssn_exam.candidate_registry", exam_id=exam.id)
+    )
+
+    if reference_code == (candidate.candidate_code or "").strip().upper():
+        flash("Reference code-ku wax isbeddel ah ma laha.", "info")
+        return redirect(safe_return_to)
+
+    if not re.fullmatch(r"[A-Z0-9]{1,20}(?:[-/][A-Z0-9]{4,20})?", reference_code) or not _reference_code_matches_config(reference_code, exam.organization):
+        config = _reference_code_config(exam.organization)
+        example_body = ("ABCD" if config["mode"] == "letters" else "0123" if config["mode"] == "numbers" else "A0B1")
+        example_body = (example_body * ((config["length"] // len(example_body)) + 1))[:config["length"]]
+        example = f"{config['constant']}{config['separator']}{example_body}"
+        flash(f"Reference code-ku waa inuu raacaa qaabka guud, tusaale {example}.", "warning")
+        return redirect(safe_return_to)
+
+    reserved = SsnCandidateReferenceCode.query.filter_by(reference_code=reference_code).first()
+    if reserved:
+        flash("Reference code-kan hore ayaa loo isticmaalay. Dooro ama generate garee mid kale.", "warning")
+        return redirect(safe_return_to)
+
+    old_code = candidate.candidate_code
+    candidate.candidate_code = reference_code
+    db.session.add(SsnCandidateReferenceCode(
+        reference_code=reference_code,
+        candidate_id=candidate.id,
+        exam_id=exam.id,
+    ))
+    db.session.commit()
+    action_label = "waa la generate gareeyey" if generate else f"{old_code} waxaa loo beddelay {reference_code}"
+    flash(f"Reference code-ka {action_label}. ID-ga dugsiga iyo QR token-ka lama beddelin.", "success")
+    return redirect(safe_return_to)
+
+
+@ssn_exam_bp.post("/<int:exam_id>/reference-codes/regenerate")
+@ssn_admin_required
+def regenerate_reference_codes(exam_id):
+    """Regenerate every current SSN reference code in one controlled action."""
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    return_to = (request.form.get("return_to") or "").strip()
+    safe_return_to = (
+        return_to
+        if return_to.startswith("/admin/seat-mixer/print") and not return_to.startswith("//")
+        else url_for("ssn_exam.detail", exam_id=exam.id)
+    )
+    if request.form.get("confirm_regenerate") != "CUSBOONSI":
+        flash("Cusboonaysiinta lama fulin: xaqiijinta ayaa maqan.", "warning")
+        return redirect(safe_return_to)
+
+    candidates = (
+        SsnExamCandidate.query
+        .filter(
+            SsnExamCandidate.exam_id == exam.id,
+            SsnExamCandidate.status != "withdrawn",
+        )
+        .order_by(SsnExamCandidate.id)
+        .all()
+    )
+    if not candidates:
+        flash("Exam-kan ma laha imtixaan-galayaal la cusboonaysiin karo.", "info")
+        return redirect(safe_return_to)
+
+    changed = 0
+    for candidate in candidates:
+        old_code = (candidate.candidate_code or "").strip().upper()
+        new_code = _new_candidate_code(exam.id)
+        candidate.candidate_code = new_code
+        db.session.add(SsnCandidateReferenceCode(
+            reference_code=new_code,
+            candidate_id=candidate.id,
+            exam_id=exam.id,
+        ))
+        changed += 1
+        # Make the new current code visible to the next uniqueness check in
+        # the same transaction, while retaining the old code in the ledger.
+        db.session.flush()
+
+    db.session.commit()
+    flash(f"{changed} Reference Code ayaa loo cusboonaysiiyey qaabka cusub. Codes-kii hore lama dib-u-isticmaali karo.", "success")
+    return redirect(safe_return_to)
+
+
+@ssn_exam_bp.post("/<int:exam_id>/candidates/<int:candidate_id>/delete")
+@ssn_admin_required
+def delete_candidate(exam_id, candidate_id):
+    """Delete one SSN candidate snapshot without deleting the core Student."""
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    candidate = SsnExamCandidate.query.filter_by(id=candidate_id, exam_id=exam.id).first_or_404()
+    confirmation = (request.form.get("confirm_code") or "").strip().upper()
+    if confirmation != (candidate.candidate_code or "").strip().upper():
+        flash("Tirtiridda lama fulin: geli koodhka imtixaan-galaha si sax ah.", "warning")
+        return redirect(url_for("ssn_exam.candidate_registry", exam_id=exam.id))
+
+    candidate_name = candidate.full_name_snapshot
+    core_map = SsnCandidateCoreMap.query.filter_by(
+        ssn_exam_id=exam.id,
+        candidate_id=candidate.id,
+    ).first()
+    if core_map:
+        db.session.delete(core_map)
+
+    SsnAdmissionCard.query.filter_by(exam_id=exam.id, candidate_id=candidate.id).delete(synchronize_session=False)
+    SsnSeatAssignment.query.filter_by(exam_id=exam.id, candidate_id=candidate.id).delete(synchronize_session=False)
+    result_ids = [row.id for row in SsnCandidateResult.query.filter_by(candidate_id=candidate.id).all()]
+    if result_ids:
+        SsnResultChangeRequest.query.filter(SsnResultChangeRequest.result_id.in_(result_ids)).delete(synchronize_session=False)
+    SsnCandidateResult.query.filter_by(candidate_id=candidate.id).delete(synchronize_session=False)
+    SsnCandidatePaper.query.filter_by(candidate_id=candidate.id).delete(synchronize_session=False)
+    db.session.delete(candidate)
+    db.session.commit()
+    flash(
+        f"Imtixaan-galaha {candidate_name} waa la tirtiray SSN exam-kan oo keliya. Student-ka core ee Taysiir lama tirtirin.",
+        "success",
+    )
+    return redirect(url_for("ssn_exam.candidate_registry", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/candidates/registry/issue-cards")
+@ssn_admin_required
+def issue_candidate_cards(exam_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    selected_ids = {int(value) for value in request.form.getlist("candidate_ids") if str(value).isdigit()}
+    candidates_query = SsnExamCandidate.query.filter(SsnExamCandidate.exam_id == exam.id, SsnExamCandidate.status != "withdrawn")
+    issue_all = request.form.get("issue_all") == "1"
+    if issue_all:
+        selected_ids = set()
+    elif selected_ids:
+        candidates_query = candidates_query.filter(SsnExamCandidate.id.in_(selected_ids))
+    else:
+        flash("Dooro imtixaan-galayaasha ama isticmaal Soo saar dhammaan active cards.", "warning")
+        return redirect(url_for("ssn_exam.candidate_registry", exam_id=exam.id))
+    candidates = candidates_query.all()
+    issued = 0
+    for candidate in candidates:
+        before = SsnAdmissionCard.query.filter_by(candidate_id=candidate.id).first()
+        issue_admission_card(exam=exam, candidate=candidate)
+        if before is None:
+            issued += 1
+    db.session.commit()
+    flash(f"{issued} kaar cusub ayaa la soo saaray; {len(candidates)} imtixaan-gale ayaa la hubiyey.", "success")
+    return redirect(url_for("ssn_exam.candidate_registry", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/candidates/registry/print")
+@ssn_admin_required
+def print_candidate_cards(exam_id):
+    """Issue selected cards and immediately render the printable card sheet."""
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    selected_ids = {int(value) for value in request.form.getlist("candidate_ids") if str(value).isdigit()}
+    issue_all = request.form.get("issue_all") == "1"
+    candidates_query = SsnExamCandidate.query.filter(
+        SsnExamCandidate.exam_id == exam.id,
+        SsnExamCandidate.status != "withdrawn",
+    )
+    if not issue_all:
+        if not selected_ids:
+            flash("Dooro ugu yaraan hal imtixaan-gale si kaarka loo soo saaro.", "warning")
+            return redirect(url_for("ssn_exam.candidate_registry", exam_id=exam.id))
+        candidates_query = candidates_query.filter(SsnExamCandidate.id.in_(selected_ids))
+    candidates = candidates_query.order_by(SsnExamCandidate.full_name_snapshot.asc()).all()
+    if not candidates:
+        flash("Imtixaan-gale active ah lama helin.", "warning")
+        return redirect(url_for("ssn_exam.candidate_registry", exam_id=exam.id))
+    rows = []
+    for candidate in candidates:
+        card = issue_admission_card(exam=exam, candidate=candidate)
+        rows.append({"candidate": candidate, "card": card, "qr_data": _candidate_qr_data(candidate)})
+    db.session.commit()
+    return render_template("admin/ssn_exams/admission_cards_print.html", exam=exam, rows=rows)
+
+
+@ssn_exam_bp.get("/<int:exam_id>/candidates/<int:candidate_id>/admission-card")
+@ssn_admin_required
+def admission_card(exam_id, candidate_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    candidate = SsnExamCandidate.query.filter_by(id=candidate_id, exam_id=exam.id).first_or_404()
+    card = SsnAdmissionCard.query.filter_by(exam_id=exam.id, candidate_id=candidate.id).first_or_404()
+    if card.status == "revoked":
+        abort(404)
+    return render_template(
+        "admin/ssn_exams/admission_card.html",
+        exam=exam,
+        candidate=candidate,
+        card=card,
+        qr_data=_candidate_qr_data(candidate),
+    )
+
+
+@ssn_exam_bp.post("/<int:exam_id>/import")
+@ssn_admin_required
+def admin_import_candidates(exam_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    try:
+        membership = SsnExamSchool.query.filter_by(
+            id=int(request.form.get("exam_school_id")), exam_id=exam.id
+        ).first_or_404()
+    except (TypeError, ValueError):
+        flash("Dugsiga SSN lama dooran.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    uploaded = request.files.get("candidate_file")
+    result = parse_candidate_file(uploaded) if uploaded else None
+    errors = list(result.errors if result else ["File lama dooran."])
+    if not errors:
+        errors.extend(validate_against_exam(exam, result.rows))
+    if errors:
+        flash("Import lama kaydin: " + " | ".join(errors[:8]), "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    try:
+        batch = import_candidate_rows(
+            exam=exam,
+            exam_school=membership,
+            rows=result.rows,
+            source_type="admin_upload",
+            imported_by_id=current_user.id,
+            filename=uploaded.filename,
+        )
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        flash("Import-ku wuu fashilmay; wax row ah lama kaydin.", "danger")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    flash(f"{batch.row_count} imtixaan-gale ayaa si guul leh loo import-gareeyey.", "success")
+    return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+
+@ssn_exam_bp.get("/<int:exam_id>/student-search")
+@ssn_admin_required
+def student_search(exam_id):
+    SsnJointExam.query.get_or_404(exam_id)
+    query_text = (request.args.get("q") or "").strip()
+    if len(query_text) < 2:
+        return jsonify(ok=True, students=[])
+    students = (
+        Student.query
+        .filter(Student.is_active.is_(True))
+        .filter(or_(Student.student_code.ilike(f"%{query_text}%"), Student.full_name.ilike(f"%{query_text}%")))
+        .order_by(Student.full_name.asc())
+        .limit(30)
+        .all()
+    )
+    return jsonify(ok=True, students=[
+        {
+            "id": student.id,
+            "student_code": student.student_code,
+            "full_name": student.full_name,
+            "level": student.level or "",
+            "class_name": getattr(student.academic_class, "name", None) or "",
+        }
+        for student in students
+    ])
+
+
+def _submission_account():
+    account_id = session.get("ssn_school_account_id")
+    if not account_id:
+        return None
+    account = db.session.get(SsnSchoolAccount, account_id)
+    membership = account.exam_school if account else None
+    if (
+        not account
+        or not account.is_active
+        or not membership
+        or not membership.submission_enabled
+        or membership.exam.status not in {"draft", "registration"}
+    ):
+        session.pop("ssn_school_account_id", None)
+        return None
+    return account
+
+
+def _ssn_submission_class_options():
+    """Return the active Form 4/Grade 8 class labels configured by admin."""
+    rows = (
+        AcademicClass.query
+        .filter_by(is_active=True)
+        .order_by(AcademicClass.sort_order.asc(), AcademicClass.name.asc())
+        .all()
+    )
+    options = []
+    seen = set()
+    for row in rows:
+        label = (row.name or "").strip()
+        normalized = label.casefold().replace("-", " ")
+        if not label:
+            continue
+        if "form 4" in normalized or "form four" in normalized or "4aad" in normalized:
+            scope = "Form 4"
+            display_label = "Form 4" if normalized in {"form 4", "form four", "4aad"} else label
+        elif "grade 8" in normalized or "8aad" in normalized or "class 8" in normalized:
+            scope = "Grade 8"
+            display_label = "8aad" if normalized in {"grade 8", "8aad", "class 8"} else label
+        else:
+            continue
+        key = (scope, display_label.casefold())
+        if key in seen:
+            continue
+        seen.add(key)
+        options.append({"label": display_label, "scope": scope})
+    if not any(item["scope"] == "Form 4" for item in options):
+        options.append({"label": "Form 4", "scope": "Form 4"})
+    if not any(item["scope"] == "Grade 8" for item in options):
+        options.append({"label": "8aad", "scope": "Grade 8"})
+    return options
+
+
+@ssn_submission_bp.route("/submit/login", methods=["GET", "POST"])
+def submission_login():
+    exam = None
+    raw_exam_id = (request.values.get("exam_id") or "").strip()
+    if raw_exam_id.isdigit():
+        exam = SsnJointExam.query.filter_by(id=int(raw_exam_id)).first()
+    organization = exam.organization if exam else SsnOrganization.query.filter_by(code="SSN", is_active=True).first()
+    if request.method == "POST":
+        username = (request.form.get("username") or "").strip().lower()
+        password = request.form.get("password") or ""
+        account = SsnSchoolAccount.query.filter_by(username=username, is_active=True).first()
+        membership = account.exam_school if account else None
+        if membership:
+            exam = membership.exam
+            organization = exam.organization
+        if (
+            not account
+            or not account.check_password(password)
+            or not membership
+            or not membership.submission_enabled
+            or membership.exam.status not in {"draft", "registration"}
+            or (exam and membership.exam_id != exam.id)
+        ):
+            flash("Submission login-ku ma saxna.", "danger")
+            return render_template("ssn_submission/login.html", exam=exam, organization=organization)
+        account.last_login_at = datetime.utcnow()
+        db.session.commit()
+        session["ssn_school_account_id"] = account.id
+        return redirect(url_for("ssn_submission.dashboard"))
+    return render_template("ssn_submission/login.html", exam=exam, organization=organization)
+
+
+@ssn_submission_bp.get("/submit")
+def dashboard():
+    account = _submission_account()
+    if not account:
+        return redirect(url_for("ssn_submission.submission_login"))
+    membership = account.exam_school
+    candidates = (
+        SsnExamCandidate.query
+        .filter_by(exam_school_id=membership.id)
+        .order_by(SsnExamCandidate.created_at.desc())
+        .all()
+    )
+    form4_candidates = [candidate for candidate in candidates if candidate.level_label == "Form 4"]
+    grade8_candidates = [candidate for candidate in candidates if candidate.level_label in {"Grade 8", "8aad"}]
+    other_candidates = [candidate for candidate in candidates if candidate not in form4_candidates and candidate not in grade8_candidates]
+    return render_template(
+        "ssn_submission/dashboard.html",
+        account=account,
+        membership=membership,
+        candidates=candidates,
+        form4_candidates=form4_candidates,
+        grade8_candidates=grade8_candidates,
+        other_candidates=other_candidates,
+        next_school_student_id=preview_next_school_student_id(membership),
+        class_options=_ssn_submission_class_options(),
+    )
+
+
+@ssn_submission_bp.post("/submit/candidates")
+def submit_candidate():
+    account = _submission_account()
+    if not account:
+        return redirect(url_for("ssn_submission.submission_login"))
+    membership = account.exam_school
+    full_name = (request.form.get("full_name") or "").strip()
+    external_reference = (request.form.get("external_reference") or "").strip()
+    level_label = (request.form.get("level_label") or "").strip()
+    class_label = (request.form.get("class_label") or "").strip()
+    gender = (request.form.get("gender") or "").strip()
+    mother_name = (request.form.get("mother_name") or "").strip()
+    phone = (request.form.get("phone") or "").strip()
+    candidate_fields, field_errors = validate_candidate_fields(
+        full_name=full_name,
+        external_reference=external_reference,
+        level_label=level_label,
+        class_label=class_label,
+        gender=gender,
+        mother_name=mother_name,
+        require_mother_name=True,
+    )
+    if field_errors:
+        flash("Imtixaan-galaha lama kaydin: " + ", ".join(field_errors), "warning")
+        return redirect(url_for("ssn_submission.dashboard"))
+    if not phone:
+        flash("Teleefanka ardayga waa qasab.", "warning")
+        return redirect(url_for("ssn_submission.dashboard"))
+    if not candidate_fields.get("gender"):
+        flash("Jinsiga waa qasab: dooro Wiil ama Gabar.", "warning")
+        return redirect(url_for("ssn_submission.dashboard"))
+    if validate_against_exam(membership.exam, [candidate_fields]):
+        flash("Reference-kan hore ayuu SSN exam-kan ugu jiraa.", "warning")
+        return redirect(url_for("ssn_submission.dashboard"))
+    photo_path = None
+    uploaded_photo = request.files.get("photo")
+    if not uploaded_photo or not uploaded_photo.filename:
+        flash("Sawirka ardayga waa qasab.", "warning")
+        return redirect(url_for("ssn_submission.dashboard"))
+    if not allowed_file(uploaded_photo.filename, ALLOWED_PHOTOS):
+        flash("Sawirka ardaygu waa inuu noqdaa JPG, PNG ama WEBP.", "warning")
+        return redirect(url_for("ssn_submission.dashboard"))
+    try:
+        photo_path = upload_image(uploaded_photo, "ssn/candidates")
+    except Exception:
+        flash("Sawirka ardayga lama soo gelin karin. Hubi sawirka oo mar kale isku day.", "danger")
+        return redirect(url_for("ssn_submission.dashboard"))
+    try:
+        create_external_snapshot(
+            exam=membership.exam,
+            exam_school=membership,
+            full_name=candidate_fields["full_name"],
+            mother_name=candidate_fields.get("mother_name"),
+            phone=phone,
+            external_reference=candidate_fields["external_reference"],
+            level_label=candidate_fields["level_label"],
+            class_label=candidate_fields["class_label"],
+            gender=candidate_fields.get("gender"),
+            photo_path=photo_path,
+        )
+        db.session.commit()
+    except ValueError as exc:
+        db.session.rollback()
+        flash(str(exc), "warning")
+        return redirect(url_for("ssn_submission.dashboard"))
+    flash("Ardeyga si sax ah ayaa loo diiwaangeliyey", "success")
+    return redirect(url_for("ssn_submission.dashboard"))
+
+
+@ssn_submission_bp.post("/submit/candidates/<int:candidate_id>/edit")
+def edit_submission_candidate(candidate_id):
+    account = _submission_account()
+    if not account:
+        return redirect(url_for("ssn_submission.submission_login"))
+    membership = account.exam_school
+    candidate = SsnExamCandidate.query.filter_by(
+        id=candidate_id,
+        exam_school_id=membership.id,
+    ).first_or_404()
+    full_name = (request.form.get("full_name") or "").strip()
+    mother_name = (request.form.get("mother_name") or "").strip()
+    phone = (request.form.get("phone") or "").strip()
+    level_label = (request.form.get("level_label") or "").strip()
+    class_label = (request.form.get("class_label") or "").strip()
+    gender = (request.form.get("gender") or "").strip()
+    candidate_fields, field_errors = validate_candidate_fields(
+        full_name=full_name,
+        mother_name=mother_name,
+        external_reference=candidate.external_reference or "",
+        level_label=level_label,
+        class_label=class_label,
+        gender=gender,
+        require_mother_name=True,
+    )
+    if field_errors:
+        flash("Xogta ardayga lama cusboonaysiin: " + ", ".join(field_errors), "warning")
+        return redirect(url_for("ssn_submission.dashboard"))
+    if not phone:
+        flash("Teleefanka ardayga waa qasab.", "warning")
+        return redirect(url_for("ssn_submission.dashboard"))
+
+    uploaded_photo = request.files.get("photo")
+    photo_path = candidate.photo_path_snapshot
+    if uploaded_photo and uploaded_photo.filename:
+        if not allowed_file(uploaded_photo.filename, ALLOWED_PHOTOS):
+            flash("Sawirka ardaygu waa inuu noqdaa JPG, PNG ama WEBP.", "warning")
+            return redirect(url_for("ssn_submission.dashboard"))
+        try:
+            photo_path = upload_image(uploaded_photo, "ssn/candidates")
+        except Exception:
+            flash("Sawirka ardayga lama cusboonaysiin karin. Hubi sawirka oo mar kale isku day.", "danger")
+            return redirect(url_for("ssn_submission.dashboard"))
+    if not photo_path:
+        flash("Sawirka ardayga waa qasab.", "warning")
+        return redirect(url_for("ssn_submission.dashboard"))
+
+    candidate.full_name_snapshot = candidate_fields["full_name"]
+    candidate.mother_name_snapshot = candidate_fields["mother_name"]
+    candidate.phone_snapshot = phone
+    candidate.gender_snapshot = candidate_fields["gender"]
+    candidate.level_label = candidate_fields["level_label"]
+    candidate.class_label = candidate_fields["class_label"]
+    candidate.photo_path_snapshot = photo_path
+    db.session.commit()
+    flash("Xogta ardeyga si sax ah ayaa loo cusboonaysiiyey", "success")
+    return redirect(url_for("ssn_submission.dashboard"))
+
+
+@ssn_submission_bp.post("/submit/candidates/import")
+def import_submission_candidates():
+    account = _submission_account()
+    if not account:
+        return redirect(url_for("ssn_submission.submission_login"))
+    membership = account.exam_school
+    uploaded = request.files.get("candidate_file")
+    result = parse_candidate_file(uploaded, require_mother_name=True) if uploaded else None
+    errors = list(result.errors if result else ["File lama dooran."])
+    if not errors:
+        errors.extend(validate_against_exam(membership.exam, result.rows))
+    if errors:
+        flash("Import lama kaydin: " + " | ".join(errors[:8]), "warning")
+        return redirect(url_for("ssn_submission.dashboard"))
+    try:
+        batch = import_candidate_rows(
+            exam=membership.exam,
+            exam_school=membership,
+            rows=result.rows,
+            source_type="school_upload",
+            filename=uploaded.filename,
+        )
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        flash("Import-ku wuu fashilmay; wax row ah lama kaydin.", "danger")
+        return redirect(url_for("ssn_submission.dashboard"))
+    flash(f"{batch.row_count} imtixaan-gale ayaa si guul leh loo soo geliyey.", "success")
+    return redirect(url_for("ssn_submission.dashboard"))
+
+
+def _template_response():
+    body = "full_name,mother_name,phone,external_reference,gender,level_label,class_label,section_label\nExample Student Name Here,Mother Name Here,+252 61 0000000,SOS-0001,Female,Grade 8,Grade 8 A,A\n"
+    return Response(
+        body,
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=ssn-candidate-template.csv"},
+    )
+
+
+@ssn_submission_bp.get("/submit/template.csv")
+def submission_template():
+    return _template_response()
+
+
+@ssn_submission_bp.get("/verify/<token>")
+def verify_candidate(token):
+    candidate = SsnExamCandidate.query.filter(
+        SsnExamCandidate.qr_token == token,
+        SsnExamCandidate.status != "withdrawn",
+    ).first()
+    card = SsnAdmissionCard.query.filter_by(candidate_id=candidate.id).first() if candidate else None
+    valid = bool(candidate and card and card.status != "revoked")
+    return render_template(
+        "ssn_submission/verify.html",
+        valid=valid,
+        candidate=candidate if valid else None,
+        card=card if valid else None,
+        exam=candidate.exam if valid else None,
+    )
+
+
+def _ssn_paper_payload(paper):
+    candidate = paper.candidate
+    subject = paper.subject
+    return {
+        "paper_id": paper.id,
+        "paper_code": paper.blind_code,
+        "candidate_id": candidate.id,
+        "candidate_code": candidate.candidate_code,
+        "student_id": candidate.school_student_id or candidate.candidate_code,
+        "full_name": candidate.full_name_snapshot,
+        "mother_name": candidate.mother_name_snapshot,
+        "phone": candidate.phone_snapshot,
+        "gender": candidate.gender_snapshot,
+        "school": candidate.exam_school.school.name if candidate.exam_school and candidate.exam_school.school else None,
+        "level": candidate.level_label,
+        "class": candidate.class_label,
+        "subject_id": subject.id,
+        "subject": subject.name,
+        "max_score": float(subject.max_score),
+        "exam_id": candidate.exam_id,
+        "exam_title": candidate.exam.title,
+        "result_status": (
+            SsnCandidateResult.query.filter_by(candidate_id=candidate.id, subject_id=subject.id).first().status
+            if SsnCandidateResult.query.filter_by(candidate_id=candidate.id, subject_id=subject.id).first()
+            else "not_started"
+        ),
+    }
+
+
+def _require_ssn_scan_workspace():
+    if not current_user.is_authenticated or not current_user.is_active:
+        abort(403)
+    teacher = getattr(current_user, "teacher_profile", None)
+    if (
+        current_workspace() != WORKSPACE_SSN
+        and teacher
+        and teacher.is_active
+        and teacher.employment_status == "Active"
+        and getattr(teacher, "user_id", None) == current_user.id
+    ):
+        session[WORKSPACE_SESSION_KEY] = WORKSPACE_SSN
+    if current_workspace() != WORKSPACE_SSN:
+        abort(403, description="SSN paper scan-ku wuxuu shaqeeyaa oo keliya SSN workspace-ka.")
+
+
+def _active_teacher_ssn_assignment(exam_id):
+    """Return the current teacher's exam assignment, if this is a teacher session."""
+    teacher = getattr(current_user, "teacher_profile", None)
+    if not teacher or not teacher.is_active or teacher.employment_status != "Active":
+        return None
+    if getattr(teacher, "user_id", None) != current_user.id:
+        return None
+    return SsnTeacherAssignment.query.filter_by(
+        exam_id=exam_id,
+        teacher_id=teacher.id,
+        is_active=True,
+    ).first()
+
+
+def _ssn_result_kind(status):
+    status = str(status or "")
+    if "absent" in status:
+        return "absent"
+    if "withheld" in status:
+        return "withheld"
+    return "present"
+
+
+def _ssn_result_phase(status):
+    status = str(status or "")
+    if status in {"absent", "withheld"}:
+        return "draft"
+    for phase in ("locked", "approved", "submitted", "draft"):
+        if status == phase or status.endswith(f"_{phase}"):
+            return phase
+    return "draft"
+
+
+def _ssn_result_status(kind, phase):
+    return phase if kind == "present" else f"{kind}_{phase}"
+
+
+def _record_ssn_result_audit(exam, candidate, action, details):
+    db.session.add(SsnAuditEvent(
+        exam_id=exam.id,
+        school_id=candidate.school_id if candidate else None,
+        user_id=current_user.id if current_user.is_authenticated else None,
+        event_type="result_workflow",
+        module="SSN Result Entry",
+        action=action,
+        details_json=json.dumps(details, ensure_ascii=True, default=str),
+        ip_address=request.remote_addr,
+        user_agent=(request.user_agent.string or "")[:500],
+    ))
+
+
+def _publish_ssn_result_to_core(result):
+    """Project an approved SSN result into the existing EMS Result contract."""
+    integration = SsnCoreIntegration.query.filter_by(ssn_exam_id=result.exam_id).first()
+    if not integration or not integration.core_exam:
+        raise ValueError("SSN exam-kan core exam kuma xirna.")
+    mapping = SsnCandidateCoreMap.query.filter_by(
+        ssn_exam_id=result.exam_id,
+        candidate_id=result.candidate_id,
+    ).first()
+    if not mapping or not mapping.core_student:
+        raise ValueError("Ardaygan wali core Student identity looma diyaarin.")
+    subject_name = (result.subject.name or "").strip()
+    subject_maps = (
+        SsnExamSubjectCoreMap.query
+        .join(AcademicYearSubject, AcademicYearSubject.id == SsnExamSubjectCoreMap.core_year_subject_id)
+        .join(AcademicYearLevel, AcademicYearLevel.id == AcademicYearSubject.academic_year_level_id)
+        .filter(SsnExamSubjectCoreMap.ssn_subject_id == result.subject_id)
+        .order_by(AcademicYearSubject.sort_order, AcademicYearSubject.id)
+        .all()
+    )
+    core_subject = next(
+        (
+            item.core_subject
+            for item in subject_maps
+            if item.core_subject
+            and item.core_subject.is_active
+            and item.core_year_subject.academic_year_level.legacy_level_id == mapping.core_student.academic_level_id
+        ),
+        None,
+    )
+    if not core_subject:
+        raise ValueError(
+            f"Maaddada {subject_name} si sax ah looguma xirin heerka ardaygan. "
+            "Admin-ka ha sameeyo Sync Setup-ka core."
+        )
+
+    core_result = Result.query.filter_by(
+        student_id=mapping.core_student_id,
+        exam_id=integration.core_exam_id,
+        subject_id=core_subject.id,
+    ).first()
+    if not core_result:
+        core_result = Result(
+            student_id=mapping.core_student_id,
+            exam_id=integration.core_exam_id,
+            subject_id=core_subject.id,
+        )
+        db.session.add(core_result)
+    kind = _ssn_result_kind(result.status)
+    core_result.score = result.points if result.points is not None else Decimal("0")
+    core_result.grade_override = {"absent": "Maqan", "withheld": "Withheld"}.get(kind)
+    core_result.comment = f"SSN · {result.candidate.exam.title} · {kind}" if kind != "present" else f"SSN · {result.candidate.exam.title}"
+    core_result.is_published = True
+    return core_result
+
+
+@ssn_submission_bp.get("/results/scan/<token>")
+@login_required
+def scan_ssn_paper(token):
+    _require_ssn_scan_workspace()
+    paper = SsnCandidatePaper.query.filter_by(qr_token=token).first_or_404()
+    if paper.candidate.status == "withdrawn":
+        abort(410, description="Paper-kan waxaa laga saaray liiska SSN.")
+    payload = _ssn_paper_payload(paper)
+    if request.args.get("format") == "json":
+        return jsonify(payload)
+    return render_template(
+        "ssn_submission/result_paper.html",
+        paper=paper,
+        payload=payload,
+        scan_url=url_for("ssn_submission.scan_ssn_paper", token=paper.qr_token, _external=True),
+    )
+
+
+@ssn_submission_bp.get("/results/scan/candidate/<token>")
+@login_required
+def scan_ssn_candidate(token):
+    """Open a Seat Mixer sticker and choose the subject at scan time."""
+    _require_ssn_scan_workspace()
+    candidate = SsnExamCandidate.query.filter_by(qr_token=token).first_or_404()
+    if candidate.status == "withdrawn":
+        abort(410, description="Ardaygan waxaa laga saaray liiska SSN.")
+    teacher = getattr(current_user, "teacher_profile", None)
+    if teacher and teacher.is_active and teacher.employment_status == "Active":
+        assignment = _active_teacher_ssn_assignment(candidate.exam_id)
+        if not assignment:
+            abort(403, description="Macallinkan looma xilsaarin SSN exam-kan.")
+        return redirect(url_for(
+            "teacher_portal.ssn_result_entry",
+            assignment_id=assignment.id,
+            candidate_id=candidate.id,
+        ))
+
+    subjects = (
+        SsnExamSubject.query
+        .filter_by(exam_id=candidate.exam_id, is_active=True)
+        .order_by(SsnExamSubject.sort_order.asc(), SsnExamSubject.name.asc())
+        .all()
+    )
+    selected_subject = None
+    selected_subject_id = request.args.get("subject_id", type=int)
+    if selected_subject_id:
+        selected_subject = next((item for item in subjects if item.id == selected_subject_id), None)
+    existing_result = (
+        SsnCandidateResult.query
+        .filter_by(candidate_id=candidate.id, subject_id=selected_subject.id)
+        .first()
+        if selected_subject else None
+    )
+    school = candidate.exam_school.school if candidate.exam_school else None
+    payload = {
+        "candidate_id": candidate.id,
+        "candidate_code": candidate.candidate_code,
+        "full_name": candidate.full_name_snapshot,
+        "mother_name": candidate.mother_name_snapshot,
+        "phone": candidate.phone_snapshot,
+        "gender": candidate.gender_snapshot,
+        "school": school.name if school else "-",
+        "level": candidate.level_label,
+        "class": candidate.class_label,
+        "exam_id": candidate.exam_id,
+        "exam_title": candidate.exam.title,
+        "subjects": [
+            {"id": subject.id, "name": subject.name, "max_score": float(subject.max_score)}
+            for subject in subjects
+        ],
+        "selected_subject_id": selected_subject.id if selected_subject else None,
+        "result_status": existing_result.status if existing_result else "not_started",
+    }
+    if request.args.get("format") == "json":
+        return jsonify(payload)
+    return render_template(
+        "ssn_submission/result_candidate.html",
+        candidate=candidate,
+        school=school,
+        subjects=subjects,
+        selected_subject=selected_subject,
+        existing_result=existing_result,
+        scan_url=url_for("ssn_submission.scan_ssn_candidate", token=candidate.qr_token, _external=True),
+    )
+
+
+@ssn_submission_bp.post("/results/scan/candidate/<token>")
+@login_required
+def save_ssn_candidate_result(token):
+    """Save one scanned candidate/subject result as a SSN draft."""
+    _require_ssn_scan_workspace()
+    candidate = SsnExamCandidate.query.filter_by(qr_token=token).first_or_404()
+    if candidate.status == "withdrawn":
+        abort(410, description="Ardaygan waxaa laga saaray liiska SSN.")
+    teacher = getattr(current_user, "teacher_profile", None)
+    if teacher and teacher.is_active and teacher.employment_status == "Active":
+        assignment = _active_teacher_ssn_assignment(candidate.exam_id)
+        if not assignment:
+            abort(403, description="Macallinkan looma xilsaarin SSN exam-kan.")
+        return redirect(url_for(
+            "teacher_portal.ssn_result_entry",
+            assignment_id=assignment.id,
+            candidate_id=candidate.id,
+        ))
+    try:
+        subject_id = int(request.form.get("subject_id"))
+    except (TypeError, ValueError):
+        flash("Dooro maaddada natiijada.", "warning")
+        return redirect(url_for("ssn_submission.scan_ssn_candidate", token=token))
+    subject = SsnExamSubject.query.filter_by(
+        id=subject_id,
+        exam_id=candidate.exam_id,
+        is_active=True,
+    ).first()
+    if not subject:
+        flash("Maaddada la doortay kama tirsana SSN exam-kan.", "warning")
+        return redirect(url_for("ssn_submission.scan_ssn_candidate", token=token))
+
+    existing = SsnCandidateResult.query.filter_by(
+        candidate_id=candidate.id,
+        subject_id=subject.id,
+    ).first()
+    if existing and _ssn_result_phase(existing.status) in {"approved", "locked"}:
+        flash("Natiijadan hore ayaa loo ansixiyey ama loo xiray; wax ka beddel cusub wuxuu u baahan yahay review request.", "warning")
+        return redirect(url_for("ssn_submission.scan_ssn_candidate", token=token, subject_id=subject.id))
+
+    result_state = (request.form.get("result_state") or "present").strip().lower()
+    if result_state not in {"present", "absent", "withheld"}:
+        flash("Xaaladda natiijada lama aqoonsan.", "warning")
+        return redirect(url_for("ssn_submission.scan_ssn_candidate", token=token, subject_id=subject.id))
+
+    points = None
+    if result_state == "present":
+        try:
+            points = Decimal(str(request.form.get("points") or "").strip())
+        except (InvalidOperation, ValueError):
+            flash("Dhibcaha waa inay noqdaan number sax ah.", "warning")
+            return redirect(url_for("ssn_submission.scan_ssn_candidate", token=token, subject_id=subject.id))
+        max_score = Decimal(str(subject.max_score))
+        if not points.is_finite() or points < 0 or points > max_score:
+            flash(f"Dhibcaha waa inay u dhexeeyaan 0 iyo {max_score}. ", "warning")
+            return redirect(url_for("ssn_submission.scan_ssn_candidate", token=token, subject_id=subject.id))
+        points = points.quantize(Decimal("0.01"))
+
+    if not existing:
+        existing = SsnCandidateResult(
+            exam_id=candidate.exam_id,
+            candidate_id=candidate.id,
+            subject_id=subject.id,
+            entered_by_id=current_user.id,
+        )
+        db.session.add(existing)
+    save_mode = (request.form.get("save_mode") or "draft").strip().lower()
+    phase = "submitted" if save_mode == "submit" else "draft"
+    existing.points = points
+    existing.max_score = subject.max_score
+    existing.status = _ssn_result_status(result_state, phase)
+    existing.entered_by_id = current_user.id
+    existing.submitted_at = datetime.utcnow()
+    existing.approved_by_id = None
+    existing.approved_at = None
+    existing.published_at = None
+    _record_ssn_result_audit(
+        candidate.exam,
+        candidate,
+        "submitted_for_review" if phase == "submitted" else "saved_draft",
+        {"candidate_id": candidate.id, "subject_id": subject.id, "points": points, "state": result_state},
+    )
+    db.session.commit()
+    label = {
+        "present": f"{points} / {subject.max_score}",
+        "absent": "Maqan",
+        "withheld": "Withheld",
+    }[result_state]
+    message = "waxaa loo gudbiyey Review" if phase == "submitted" else "waa la kaydiyey Draft"
+    flash(f"Natiijada {candidate.full_name_snapshot} · {subject.name} {message}: {label}.", "success")
+    return redirect(url_for("ssn_submission.scan_ssn_candidate", token=token, subject_id=subject.id))
+
+
+@ssn_exam_bp.get("/<int:exam_id>/results/review")
+@ssn_admin_required
+def ssn_result_review(exam_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    results = (
+        SsnCandidateResult.query
+        .options(
+            selectinload(SsnCandidateResult.change_requests),
+            joinedload(SsnCandidateResult.candidate)
+            .joinedload(SsnExamCandidate.exam_school)
+            .joinedload(SsnExamSchool.school),
+            joinedload(SsnCandidateResult.subject),
+        )
+        .join(SsnExamCandidate, SsnExamCandidate.id == SsnCandidateResult.candidate_id)
+        .join(SsnExamSubject, SsnExamSubject.id == SsnCandidateResult.subject_id)
+        .filter(SsnCandidateResult.exam_id == exam.id)
+        .order_by(SsnCandidateResult.updated_at.desc(), SsnCandidateResult.id.desc())
+        .all()
+    )
+    counts = {phase: sum(1 for item in results if _ssn_result_phase(item.status) == phase) for phase in ("draft", "submitted", "approved", "locked")}
+    review_rows = []
+    for item in results:
+        # The unique candidate/subject row is always the current/latest
+        # version. Older teacher submissions remain visible only inside the
+        # expandable history attached to that current row.
+        history = sorted(
+            list(item.change_requests or []),
+            key=lambda entry: (entry.created_at or datetime.min, entry.id or 0),
+            reverse=True,
+        )
+        phase = _ssn_result_phase(item.status)
+        submission_count = int(item.submission_count or 0)
+        if not submission_count and phase in {"submitted", "approved", "locked"}:
+            submission_count = 1
+        review_rows.append({
+            "result": item,
+            "phase": phase,
+            "kind": _ssn_result_kind(item.status),
+            "submission_count": max(0, submission_count),
+            "submission_limit": 5,
+            "history": history,
+        })
+    return render_template(
+        "admin/ssn_exams/result_review.html",
+        exam=exam,
+        results=results,
+        review_rows=review_rows,
+        counts=counts,
+        integration=SsnCoreIntegration.query.filter_by(ssn_exam_id=exam.id).first(),
+    )
+
+
+@ssn_exam_bp.post("/<int:exam_id>/results/<int:result_id>/reject")
+@ssn_admin_required
+def reject_ssn_result(exam_id, result_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    result = (
+        SsnCandidateResult.query
+        .join(SsnExamCandidate, SsnExamCandidate.id == SsnCandidateResult.candidate_id)
+        .filter(SsnCandidateResult.id == result_id, SsnExamCandidate.exam_id == exam.id)
+        .first_or_404()
+    )
+    if _ssn_result_phase(result.status) != "submitted":
+        flash("Kaliya natiijada Review ku jirta ayaa dib loogu celin karaa Draft.", "warning")
+        return redirect(url_for("ssn_exam.ssn_result_review", exam_id=exam.id))
+    kind = _ssn_result_kind(result.status)
+    result.status = _ssn_result_status(kind, "draft")
+    result.approved_by_id = None
+    result.approved_at = None
+    _record_ssn_result_audit(exam, result.candidate, "returned_to_draft", {"result_id": result.id, "reason": (request.form.get("reason") or "Review dib loogu celiyey").strip()})
+    db.session.commit()
+    flash("Natiijada waxaa dib loogu celiyey Draft si loo saxo.", "success")
+    return redirect(url_for("ssn_exam.ssn_result_review", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/results/<int:result_id>/approve")
+@ssn_admin_required
+def approve_ssn_result(exam_id, result_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    result = (
+        SsnCandidateResult.query
+        .join(SsnExamCandidate, SsnExamCandidate.id == SsnCandidateResult.candidate_id)
+        .filter(SsnCandidateResult.id == result_id, SsnExamCandidate.exam_id == exam.id)
+        .first_or_404()
+    )
+    if _ssn_result_phase(result.status) != "submitted":
+        flash("Natiijada waa inay marka hore ku jirtaa Review.", "warning")
+        return redirect(url_for("ssn_exam.ssn_result_review", exam_id=exam.id))
+    result.status = _ssn_result_status(_ssn_result_kind(result.status), "approved")
+    result.approved_by_id = current_user.id
+    result.approved_at = datetime.utcnow()
+    _record_ssn_result_audit(exam, result.candidate, "approved", {"result_id": result.id, "points": result.points})
+    db.session.commit()
+    flash("Natiijada waa la ansixiyey. Hadda waa diyaar in la publish-gareeyo.", "success")
+    return redirect(url_for("ssn_exam.ssn_result_review", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/results/<int:result_id>/publish-lock")
+@ssn_admin_required
+def publish_lock_ssn_result(exam_id, result_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    result = (
+        SsnCandidateResult.query
+        .join(SsnExamCandidate, SsnExamCandidate.id == SsnCandidateResult.candidate_id)
+        .filter(SsnCandidateResult.id == result_id, SsnExamCandidate.exam_id == exam.id)
+        .first_or_404()
+    )
+    if _ssn_result_phase(result.status) != "approved":
+        flash("Natiijada waa inay marka hore noqotaa Approved.", "warning")
+        return redirect(url_for("ssn_exam.ssn_result_review", exam_id=exam.id))
+    try:
+        _publish_ssn_result_to_core(result)
+    except ValueError as exc:
+        db.session.rollback()
+        flash(f"Publish lama samayn: {exc}", "warning")
+        return redirect(url_for("ssn_exam.ssn_result_review", exam_id=exam.id))
+    result.status = _ssn_result_status(_ssn_result_kind(result.status), "locked")
+    result.published_at = datetime.utcnow()
+    _record_ssn_result_audit(exam, result.candidate, "published_and_locked", {"result_id": result.id, "points": result.points})
+    db.session.commit()
+    flash("Natiijada waa la publish-gareeyey oo la xiray; portalka ardayga ayaa hadda ka akhrinaya core result-ka.", "success")
+    return redirect(url_for("ssn_exam.ssn_result_review", exam_id=exam.id))
+
+
+@ssn_submission_bp.get("/results/scan/<token>/qr")
+@login_required
+def scan_ssn_paper_qr(token):
+    _require_ssn_scan_workspace()
+    paper = SsnCandidatePaper.query.filter_by(qr_token=token).first_or_404()
+    import qrcode
+
+    qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_H, box_size=8, border=2)
+    qr.add_data(url_for("ssn_submission.scan_ssn_paper", token=paper.qr_token, _external=True))
+    qr.make(fit=True)
+    image = qr.make_image(fill_color="#08244f", back_color="white").convert("RGB")
+    output = io.BytesIO()
+    image.save(output, format="PNG")
+    return Response(output.getvalue(), mimetype="image/png", headers={"Cache-Control": "no-store"})
+
+
+@ssn_exam_bp.get("/<int:exam_id>/template.csv")
+@ssn_admin_required
+def admin_template(exam_id):
+    SsnJointExam.query.get_or_404(exam_id)
+    return _template_response()
+
+
+@ssn_submission_bp.post("/submit/logout")
+def submission_logout():
+    session.pop("ssn_school_account_id", None)
+    return redirect(url_for("ssn_submission.submission_login"))

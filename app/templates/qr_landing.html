@@ -5,7 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b1437">
   {% include "partials/site_icons.html" %}
-  <title>TAYSIIR INTERNATIONAL SCHOOL | SULTAAN EMS</title>
+  {% set scan_organization = ssn_context.organization if ssn_context and ssn_context.organization else none %}
+  {% set scan_logo = scan_organization.logo_path if scan_organization and scan_organization.logo_path else settings.logo_path %}
+  {% set scan_brand = scan_organization.name if scan_organization else (settings.school_name or 'TAYSIIR INTERNATIONAL SCHOOL') %}
+  <title>{{ scan_brand }} | SULTAAN EMS</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/qr-landing.css', v='qr-expiry-eat-20261110-2') }}">
   <script src="{{ url_for('static', filename='js/student-photo-protection.js', v='student-photo-protection-20261118-1') }}" defer></script>
 </head>
@@ -31,11 +34,11 @@
       <div class="scanner" aria-hidden="true">
         <span class="corner c-tl"></span><span class="corner c-tr"></span><span class="corner c-bl"></span><span class="corner c-br"></span>
         <div class="logo">
-          <img src="{{ url_for('static', filename='images/qr-landing-school-logo.jpg') }}" alt="Taysiir International School logo">
+          {% if scan_logo %}<img src="{{ asset_url(scan_logo) }}" alt="{{ scan_brand }} logo">{% else %}<i class="fa-solid fa-shield-halved" aria-hidden="true"></i>{% endif %}
         </div>
         <div class="beam"></div>
       </div>
-      <h1>TAYSIIR INTERNATIONAL SCHOOL</h1>
+      <h1>{{ scan_brand }}</h1>
     </header>
 
     <section class="validity-banner validity-{{ id_card_status|lower }}" role="status" aria-live="polite">

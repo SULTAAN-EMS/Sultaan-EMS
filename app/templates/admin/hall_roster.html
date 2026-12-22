@@ -160,6 +160,7 @@
       </div>
     </div>
   </div>
+  {% if ssn_exam_id %}<div class="session-notice" role="status" style="display:flex;align-items:flex-start;gap:9px;margin:0 0 16px;padding:11px 13px;border:1px solid #D8E6FF;border-radius:12px;background:linear-gradient(135deg,#F5F9FF,#FFFFFF);color:#29456D;font-size:12px;line-height:1.45;"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i><span><strong>SSN scope:</strong> Roster-kan wuxuu qaadanayaa oo keliya ardayda SSN exam-kan loo mapped-gareeyey; Seat Mixer-ka la kaydiyey ayaa ah isha hall-ka.</span></div>{% endif %}
 
   <div class="newhall">
     <input id="newHallName" type="text" placeholder="Magaca hall cusub, tusaale: Form Two — Hall B" />
@@ -267,6 +268,7 @@
 
 <script>
 const COLORS=['#24406B','#B8863E','#2F6B4F','#A6402F','#6C4E9E','#2C6C87','#96355E','#0F766E','#7C3AED','#BE123C'];
+const ssnExamId={{ (ssn_exam_id or None)|tojson }};
 function hash(str){let h=0;for(let i=0;i<str.length;i++){h=(h*31+str.charCodeAt(i))>>>0;}return h;}
 function initials(name){return (name||'').split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase();}
 function escapeHtml(value){const node=document.createElement('span');node.textContent=value==null?'':String(value);return node.innerHTML;}
@@ -276,14 +278,16 @@ function selectedExamScope(){
   const select=document.getElementById('selExamType');
   const option=select.options[select.selectedIndex];
   const key=option?.dataset.source==='legacy'?'exam_type_id':'exam_id';
-  return `${key}=${encodeURIComponent(select.value||'')}`;
+  return `${key}=${encodeURIComponent(select.value||'')}${ssnExamId?`&ssn_exam_id=${encodeURIComponent(ssnExamId)}`:''}`;
 }
 function selectedExamPayload(){
   const select=document.getElementById('selExamType');
   const option=select.options[select.selectedIndex];
-  return option?.dataset.source==='legacy'
+  const payload=option?.dataset.source==='legacy'
     ? {exam_type_id:select.value}
     : {exam_id:select.value};
+  if(ssnExamId)payload.ssn_exam_id=ssnExamId;
+  return payload;
 }
 
 const csrfToken=document.querySelector('meta[name="csrf-token"]')?.content||'';
@@ -307,6 +311,7 @@ let loadingMorePool=false;
 let poolSearchTimer=null;
 
 async function rosterPost(url,payload){
+  if(ssnExamId)payload={...payload,ssn_exam_id:ssnExamId};
   const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrfToken},body:JSON.stringify(payload),noLoader:true});
   const data=await res.json();
   if(!res.ok||!data.success) throw new Error(data.error||'Isbeddelka hall roster-ka ma kaydsamin.');
@@ -361,7 +366,7 @@ function persistRosterFilters(){
   try{localStorage.setItem(hallRosterPreferenceKey,JSON.stringify(state));}catch(error){}
   const url=new URL(location.href),params=url.searchParams;
   const setParam=(key,value)=>{if(value)params.set(key,value);else params.delete(key);};
-  params.delete('year_id');params.set('academic_year_id',state.yearId);
+  params.delete('year_id');params.set('academic_year_id',state.yearId);if(ssnExamId)params.set('ssn_exam_id',ssnExamId);
   params.delete('exam_id');params.delete('exam_type_id');
   if(state.examId)params.set(state.examSource==='legacy'?'exam_type_id':'exam_id',state.examId);
   params.delete('hall_id');setParam('exam_hall_id',state.hallId);
@@ -544,7 +549,7 @@ async function loadRosterData({append=false,includeAssigned=true}={}){
   }
   try{
     const offset=append?poolOffset:0;
-    const query=new URLSearchParams({exam_hall_id:hallId,academic_level_id:levelId,academic_class_id:classId,q:qPool,offset:String(offset),limit:String(rosterPageSize),include_assigned:includeAssigned?'1':'0'});
+    const query=new URLSearchParams({exam_hall_id:hallId,academic_level_id:levelId,academic_class_id:classId,q:qPool,offset:String(offset),limit:String(rosterPageSize),include_assigned:includeAssigned?'1':'0'});if(ssnExamId)query.set('ssn_exam_id',ssnExamId);
     const res=await fetch(`/admin/attendance/api/hall-roster-data?${query}`,{signal:controller.signal,cache:'no-store',credentials:'same-origin',noLoader:true});
     const data=await res.json();
     if(requestSequence!==rosterRequestSequence) return;

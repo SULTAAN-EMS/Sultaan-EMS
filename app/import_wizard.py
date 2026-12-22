@@ -204,13 +204,27 @@ def student_template():
     return wb
 
 
-def result_entry_import_template(year_id=None, exam_id=None, level_id=None, class_id=None, section_id=None):
+def result_entry_import_template(
+    year_id=None,
+    exam_id=None,
+    level_id=None,
+    class_id=None,
+    section_id=None,
+    allowed_student_ids=None,
+):
     """Generate an Excel template for result import.
 
     When scope parameters are supplied the sheet is pre-filled with every
     enrolled student in the selected class and the subject columns that
-    belong to that level.  The teacher only needs to enter marks.
+    belong to that level.  The teacher only needs to enter marks.  An explicit
+    allowed id set can narrow the pre-filled rows for an SSN exam without
+    changing the normal Taysiir template.
     """
+    allowed_student_ids = (
+        {int(student_id) for student_id in allowed_student_ids}
+        if allowed_student_ids is not None
+        else None
+    )
     wb = Workbook()
     ws = wb.active
     ws.title = "Result Entry"
@@ -314,6 +328,8 @@ def result_entry_import_template(year_id=None, exam_id=None, level_id=None, clas
             # class is not configured for this year.  Never leak another
             # year's legacy students into a result template.
             query = Student.query.filter(Student.id == -1)
+        if allowed_student_ids is not None:
+            query = query.filter(Student.id.in_(allowed_student_ids))
         students = query.order_by(Student.full_name).all()
 
         locked_fill = PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid")
@@ -1010,13 +1026,23 @@ def process_result_import(
     level_id=None,
     class_id=None,
     section_id=None,
+    allowed_student_ids=None,
 ):
     """Import results against the exact selected academic context.
 
     The optional scope arguments are supplied by the Result Entry page.  The
     no-scope path remains for older integrations, but it still resolves each
     row's student/year placement before accepting a subject mark.
+
+    ``allowed_student_ids`` is an optional hard boundary for an explicit
+    workspace adapter such as SSN.  It is intentionally absent from legacy
+    imports so Taysiir keeps its existing behavior.
     """
+    allowed_student_ids = (
+        {int(student_id) for student_id in allowed_student_ids}
+        if allowed_student_ids is not None
+        else None
+    )
     if hasattr(file, "read"):
         file_obj = io.BytesIO(file.read())
         if hasattr(file, "seek"):
@@ -1184,6 +1210,10 @@ def process_result_import(
                 row_errors.append(f"Row {row_idx}: student_id is required.")
             elif not student_obj:
                 row_errors.append(f"Row {row_idx}: student_id '{student_id}' not found in system.")
+            elif allowed_student_ids is not None and student_obj.id not in allowed_student_ids:
+                row_errors.append(
+                    f"Row {row_idx}: student_id '{student_id}' kuma jiro roster-ka exam-kan SSN."
+                )
 
             placement = (
                 resolve_student_academic_context(student_obj, year_obj.id)

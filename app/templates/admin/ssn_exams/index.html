@@ -1,0 +1,100 @@
+{% extends "admin/base.html" %}
+{% block title %}SSN Joint Examination{% endblock %}
+{% block admin_content %}
+<style>
+  .ssn-shell{max-width:1240px;margin:0 auto;padding:24px 20px 56px;color:#102a43}
+  .ssn-hero{background:linear-gradient(120deg,#071d49,#075985 55%,#0f766e);color:#fff;border-radius:22px;padding:28px;display:flex;justify-content:space-between;gap:24px;align-items:flex-end;box-shadow:0 18px 40px rgba(7,29,73,.18)}
+  .ssn-kicker{letter-spacing:.12em;text-transform:uppercase;font-size:.72rem;font-weight:800;color:#a7f3d0;margin-bottom:8px}
+  .ssn-hero h1{margin:0;font-size:clamp(1.55rem,3vw,2.35rem);color:#fff}
+  .ssn-hero p{max-width:700px;margin:9px 0 0;color:#dbeafe;line-height:1.55}
+  .ssn-badge{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.3);padding:12px 15px;border-radius:16px;white-space:nowrap;font-weight:800}
+  .ssn-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:18px;margin-top:20px;align-items:start}
+  .ssn-panel{background:#fff;border:1px solid #d6e4f0;border-radius:18px;padding:20px;box-shadow:0 9px 28px rgba(15,43,70,.06)}
+  .ssn-panel h2{margin:0 0 5px;font-size:1.12rem;color:#102a43}.ssn-muted{color:#627d98;font-size:.9rem;line-height:1.5}
+  .ssn-form{display:grid;gap:12px}.ssn-form label{display:grid;gap:5px;font-weight:750;font-size:.82rem;color:#243b53}.ssn-form input,.ssn-form textarea,.ssn-form select{width:100%;box-sizing:border-box;border:1px solid #c9d8e6;border-radius:10px;padding:10px 11px;background:#fbfdff;font:inherit;color:#102a43}.ssn-form textarea{min-height:78px;resize:vertical}
+  .ssn-btn{border:0;border-radius:10px;padding:11px 15px;font-weight:800;cursor:pointer;background:#0f766e;color:#fff}.ssn-btn:hover{filter:brightness(1.06)}.ssn-btn.alt{background:#e8f1fb;color:#164e86}.ssn-exam-logo{width:42px;height:42px;object-fit:contain;padding:4px;margin-bottom:8px;border:1px solid #d6e4f0;border-radius:12px;background:#fff}
+  .ssn-cards{display:grid;gap:12px}.ssn-card{border:1px solid #d8e5ef;border-radius:14px;padding:16px;background:linear-gradient(145deg,#fff,#f7fbff);display:flex;justify-content:space-between;gap:16px;align-items:center}.ssn-card h3{margin:0;color:#102a43;font-size:1rem}.ssn-meta{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}.ssn-chip{font-size:.74rem;font-weight:800;padding:5px 8px;border-radius:999px;background:#eaf2fb;color:#285e92}.ssn-chip.green{background:#ddf7ed;color:#047857}.ssn-card a{color:#0f766e;font-weight:850;text-decoration:none;white-space:nowrap}.ssn-card-actions{display:flex;align-items:center;gap:10px;flex-shrink:0}.ssn-icon-btn{width:40px;height:40px;display:inline-grid;place-items:center;border:1px solid transparent;border-radius:12px;cursor:pointer;font-size:1rem;transition:transform .18s ease,box-shadow .18s ease}.ssn-icon-btn:hover{transform:translateY(-1px);box-shadow:0 8px 18px rgba(15,43,70,.14)}.ssn-icon-btn.danger{background:#fff1f2;border-color:#fecdd3;color:#be123c}.ssn-icon-btn.danger:focus-visible{outline:3px solid #fda4af;outline-offset:2px}.ssn-empty{padding:28px 8px;text-align:center;color:#627d98}
+  @media(max-width:850px){.ssn-grid{grid-template-columns:1fr}.ssn-hero{display:block}.ssn-badge{display:inline-flex;margin-top:18px}.ssn-card{align-items:flex-start;flex-direction:column}.ssn-card-actions{align-self:flex-end}.ssn-card a{align-self:flex-end}}
+</style>
+<style>
+  .ssn-dialog{width:min(680px,calc(100vw - 32px));border:0;border-radius:22px;padding:0;color:#102a43;box-shadow:0 26px 80px rgba(7,29,73,.3)}.ssn-dialog::backdrop{background:rgba(7,29,73,.58);backdrop-filter:blur(4px)}.ssn-dialog-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:22px 24px;background:linear-gradient(120deg,#071d49,#075985 58%,#0f766e);color:#fff}.ssn-dialog-head h2{margin:0;color:#fff;font-size:1.2rem}.ssn-dialog-head p{margin:6px 0 0;color:#dbeafe;font-size:.85rem}.ssn-dialog-close{border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;border-radius:10px;width:36px;height:36px;cursor:pointer;font-size:1.1rem}.ssn-dialog-body{padding:24px}.ssn-dialog-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.ssn-dialog-grid .full{grid-column:1 / -1}.ssn-dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}.ssn-dialog-actions .cancel{border:1px solid #c9d8e6;border-radius:10px;padding:11px 15px;background:#fff;color:#285e92;font-weight:800;cursor:pointer}.ssn-edit-btn{background:#eef6ff;border-color:#c9dff3;color:#2563eb}.ssn-create-trigger{display:inline-flex;align-items:center;gap:8px;margin-top:14px}
+  @media(max-width:600px){.ssn-dialog-grid{grid-template-columns:1fr}.ssn-dialog-grid .full{grid-column:auto}.ssn-dialog-body{padding:18px}.ssn-dialog-head{padding:18px}.ssn-dialog-actions{flex-direction:column-reverse}.ssn-dialog-actions button{width:100%}}
+</style>
+<main class="ssn-shell">
+  <section class="ssn-hero">
+    <div><div class="ssn-kicker"><i class="fa-solid fa-shield-halved"></i> SSN · xog gooni ah</div><h1>Imtixaanka Guud ee SSN</h1></div>
+    <div class="ssn-badge"><i class="fa-solid fa-database"></i> Core-ka dugsiga lama taabanayo</div>
+  </section>
+  <div class="ssn-grid">
+    <section class="ssn-panel"><h2><i class="fa-solid fa-layer-group" style="color:#0f766e"></i> Imtixaannada SSN</h2>
+      <div class="ssn-cards">
+        {% for exam in exams %}
+        <article class="ssn-card">
+          <div>
+            {% if exam.organization.logo_path %}<img class="ssn-exam-logo" src="{{ asset_url(exam.organization.logo_path) }}" alt="Logo-ga {{ exam.organization.name }}">{% endif %}
+            <h3>{{ exam.title }}</h3>
+            <div class="ssn-meta">
+              <span class="ssn-chip">{{ exam.academic_year_label or 'Sannad lama dooran' }}</span>
+              <span class="ssn-chip">Dugsi Sare · Form 4</span>
+              <span class="ssn-chip">Dugsi Dhexe · 8aad</span>
+              <span class="ssn-chip green">{{ exam.status|capitalize }}</span>
+              <span class="ssn-chip">{{ school_counts.get(exam.id, 0) }} dugsi · {{ candidate_counts.get(exam.id, 0) }} imtixaan-gale</span>
+            </div>
+          </div>
+          <div class="ssn-card-actions">
+            <a href="{{ url_for('ssn_exam.detail', exam_id=exam.id) }}">Fur <i class="fa-solid fa-arrow-right"></i></a>
+            <button class="ssn-icon-btn ssn-edit-btn edit-exam" type="button" data-edit-url="{{ url_for('ssn_exam.edit_exam', exam_id=exam.id) }}" data-title="{{ exam.title }}" data-year="{{ exam.academic_year_label or '' }}" data-date="{{ exam.official_date.isoformat() if exam.official_date else '' }}" data-level="{{ exam.level_scope }}" data-notes="{{ exam.notes or '' }}" title="Edit SSN exam-kan" aria-label="Edit {{ exam.title }}"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></button>
+            <form method="post" action="{{ url_for('ssn_exam.delete_exam', exam_id=exam.id) }}" data-exam-title="{{ exam.title }}" onsubmit="return confirmSsnExamDelete(this)">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="confirm_name" value="">
+              <button class="ssn-icon-btn danger" type="submit" title="Tirtir SSN exam-kan" aria-label="Tirtir {{ exam.title }}"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
+            </form>
+          </div>
+        </article>
+        {% else %}<div class="ssn-empty"><i class="fa-solid fa-box-open" style="font-size:2rem;color:#9fb3c8"></i><p>Weli SSN exam lama abuurin.</p></div>{% endfor %}
+      </div>
+    </section>
+    <aside class="ssn-panel"><h2><i class="fa-solid fa-plus-circle" style="color:#2563eb"></i> Abuur SSN exam</h2><button class="ssn-btn ssn-create-trigger" type="button" id="openCreateSsnExam"><i class="fa-solid fa-plus"></i> Abuur SSN exam</button></aside>
+  </div>
+</main>
+<dialog class="ssn-dialog" id="createSsnExamDialog" aria-labelledby="createSsnExamTitle">
+  <div class="ssn-dialog-head"><div><h2 id="createSsnExamTitle"><i class="fa-solid fa-sparkles"></i> Abuur SSN exam</h2></div><button class="ssn-dialog-close" type="button" data-close-dialog="createSsnExamDialog" aria-label="Xir dialog-ka">&times;</button></div>
+  <div class="ssn-dialog-body"><form class="ssn-form" method="post" enctype="multipart/form-data" action="{{ url_for('ssn_exam.create_exam') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><div class="ssn-dialog-grid"><label>Magaca imtixaanka<input name="title" placeholder="SSN General Examination 2026" required></label><label>Sannad dugsiyeedka<input name="academic_year_label" placeholder="2026-2027"></label><label>Taariikhda rasmiga ah<input type="date" name="official_date"></label><label class="full">Logo-ga Ururka SSN<input type="file" name="logo" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"><small style="color:#627d98;font-size:.72rem">Logo-kan ururka ayaa ka muuqanaya login-ka iyo portalada dhammaan dugsiyada exam-kan.</small></label><div class="full"><strong style="display:block;font-size:.82rem;color:#243b53;margin-bottom:5px">Heerarka iyo fasallada</strong><div class="ssn-meta"><span class="ssn-chip">Dugsi Sare · Form 4</span><span class="ssn-chip">Dugsi Dhexe · 8aad</span></div></div><label class="full">Qoraal kooban<textarea name="notes" placeholder="Faahfaahinta guddiga ama imtixaanka"></textarea></label></div><div class="ssn-dialog-actions"><button class="cancel" type="button" data-close-dialog="createSsnExamDialog">Ka noqo</button><button class="ssn-btn" type="submit"><i class="fa-solid fa-check"></i> Abuur exam-ka</button></div></form></div>
+</dialog>
+<dialog class="ssn-dialog" id="editSsnExamDialog" aria-labelledby="editSsnExamTitle">
+  <div class="ssn-dialog-head"><div><h2 id="editSsnExamTitle"><i class="fa-solid fa-pen-to-square"></i> Edit SSN exam</h2></div><button class="ssn-dialog-close" type="button" data-close-dialog="editSsnExamDialog" aria-label="Xir dialog-ka">&times;</button></div>
+  <div class="ssn-dialog-body"><form class="ssn-form" method="post" enctype="multipart/form-data" id="editSsnExamForm"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><div class="ssn-dialog-grid"><label>Magaca imtixaanka<input name="title" id="editExamTitle" required></label><label>Sannad dugsiyeedka<input name="academic_year_label" id="editExamYear"></label><label>Taariikhda rasmiga ah<input type="date" name="official_date" id="editExamDate"></label><label class="full">Beddel logo-ga Ururka SSN<input type="file" name="logo" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"><small style="color:#627d98;font-size:.72rem">Logo-kan wuxuu khuseeyaa dhammaan exam-yada iyo dugsiyada ururka.</small></label><div class="full"><strong style="display:block;font-size:.82rem;color:#243b53;margin-bottom:5px">Heerarka iyo fasallada</strong><div class="ssn-meta"><span class="ssn-chip">Dugsi Sare · Form 4</span><span class="ssn-chip">Dugsi Dhexe · 8aad</span></div></div><label class="full">Qoraal kooban<textarea name="notes" id="editExamNotes"></textarea></label></div><div class="ssn-dialog-actions"><button class="cancel" type="button" data-close-dialog="editSsnExamDialog">Ka noqo</button><button class="ssn-btn" type="submit"><i class="fa-solid fa-floppy-disk"></i> Kaydi isbeddelka</button></div></form></div>
+</dialog>
+<script>
+  (function () {
+    const createDialog = document.getElementById('createSsnExamDialog');
+    const editDialog = document.getElementById('editSsnExamDialog');
+    document.getElementById('openCreateSsnExam')?.addEventListener('click', () => createDialog?.showModal());
+    document.querySelectorAll('[data-close-dialog]').forEach((button) => button.addEventListener('click', () => document.getElementById(button.dataset.closeDialog)?.close()));
+    document.querySelectorAll('.edit-exam').forEach((button) => button.addEventListener('click', () => {
+      const form = document.getElementById('editSsnExamForm');
+      form.action = button.dataset.editUrl;
+      document.getElementById('editExamTitle').value = button.dataset.title || '';
+      document.getElementById('editExamYear').value = button.dataset.year || '';
+      document.getElementById('editExamDate').value = button.dataset.date || '';
+      document.getElementById('editExamNotes').value = button.dataset.notes || '';
+      editDialog?.showModal();
+    }));
+    [createDialog, editDialog].forEach((dialog) => dialog?.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); }));
+  })();
+</script>
+<script>
+  function confirmSsnExamDelete(form) {
+    const examTitle = String(form.dataset.examTitle || '').trim();
+    if (!window.confirm('Ma hubtaa inaad tirtirayso SSN exam-kan oo dhan? Ficilkan lama celin karo.')) return false;
+    const entered = window.prompt('Geli magaca exam-ka si loo xaqiijiyo: ' + examTitle);
+    if (entered === null) return false;
+    if (entered.trim() !== examTitle) {
+      window.alert('Magaca exam-ku sax ma aha. Tirtiridda lama fulin.');
+      return false;
+    }
+    form.querySelector('input[name="confirm_name"]').value = entered.trim();
+    return true;
+  }
+</script>
+{% endblock %}

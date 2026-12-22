@@ -1,14 +1,52 @@
 from datetime import datetime, timedelta
 from flask import Blueprint, flash, g, has_request_context, redirect, render_template, request, session, url_for
+from urllib.parse import urlparse
 from sqlalchemy.orm import defer
 from werkzeug.security import check_password_hash
 import functools
 
 from . import db
-from .models import ExamInvigilator, IncidentReportSettings, InvigilatorLoginHistory
+from .models import ExamInvigilator, IdCardIssue, IncidentReportSettings, InvigilatorLoginHistory
+from .ssn_exam_models import SsnCandidateCoreMap, SsnCoreIntegration
 from .services import get_settings
 
 invigilator_bp = Blueprint("invigilator", __name__)
+
+
+def invigilator_login_branding():
+    """Resolve SSN branding when login was requested for an SSN incident report."""
+    settings = get_settings()
+    school_name = settings.get("school_name") if isinstance(settings, dict) else getattr(settings, "school_name", None)
+    logo_path = settings.get("logo_path") if isinstance(settings, dict) else getattr(settings, "logo_path", None)
+    fallback = {
+        "name": school_name or "SULTAAN EMS",
+        "logo_path": logo_path,
+    }
+    next_url = session.get("invigilator_next") or ""
+    path = urlparse(next_url).path
+    marker = "/incident-report/"
+    if marker not in path:
+        return fallback
+    token = path.split(marker, 1)[1].split("/", 1)[0]
+    if not token:
+        return fallback
+    issue = IdCardIssue.query.filter_by(token=token).first()
+    if not issue or not issue.exam_id or not issue.student_id:
+        return fallback
+    integration = SsnCoreIntegration.query.filter_by(core_exam_id=issue.exam_id).first()
+    if not integration or not integration.ssn_exam:
+        return fallback
+    mapping = SsnCandidateCoreMap.query.filter_by(
+        ssn_exam_id=integration.ssn_exam_id,
+        core_student_id=issue.student_id,
+    ).first()
+    if not mapping or not mapping.candidate or not integration.ssn_exam.organization:
+        return fallback
+    organization = integration.ssn_exam.organization
+    return {
+        "name": organization.name or fallback["name"],
+        "logo_path": organization.logo_path or fallback["logo_path"],
+    }
 
 def incident_setting_value(key, default=None):
     return incident_settings_dict().get(key, default)
@@ -265,7 +303,11 @@ def login():
             record_login_history(invigilator, "Failed", failure_reason="Invalid password")
             return redirect(url_for("invigilator.login"), code=303)
     
-    return render_template("invigilator/login.html", settings=get_settings())
+    return render_template(
+        "invigilator/login.html",
+        settings=get_settings(),
+        login_brand=invigilator_login_branding(),
+    )
 
 
 @invigilator_bp.route("/forgot-password", methods=["GET", "POST"])

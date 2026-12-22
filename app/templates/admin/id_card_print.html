@@ -113,7 +113,9 @@
       gap: 4mm;
       page-break-after: always;
     }
-    .card-page:last-child { page-break-after: auto; }
+    /* The controls and notification SVG follow the pages, so :last-child never matches. */
+    .card-page:last-of-type,
+    .card-page.is-last { page-break-after: auto; break-after: auto; }
     .card-slot {
       border: 1.2px dashed #9aa9bd;
       padding: 2mm;
@@ -182,9 +184,12 @@
     .logo-box img { width: 100%; height: 100%; object-fit: cover; }
     .logo-box i { color: var(--id-primary); font-size: 9mm; }
     .school-block {
+      position: relative;
       padding: 1.2mm 2.5mm 0 2.5mm;
+      padding-right: 11mm;
       min-width: 0;
     }
+    .school-block .school-logo { position:absolute; right:1mm; top:1mm; width:8mm; height:8mm; object-fit:contain; border:1px solid #d8e4ef; border-radius:50%; background:#fff; padding:.6mm; }
     .school-block h1 {
       margin: 0;
       color: var(--id-primary);
@@ -482,8 +487,18 @@
     }
     @media print {
       body { margin: 0; }
-      .print-screen-actions, .generation-notices { display: none !important; }
+      .print-screen-actions, .generation-notices, .cn-symbols, .cn-pop { display: none !important; }
       .id-card { box-shadow: none; }
+      /* Keep the print/export view readable when the Font Awesome stylesheet is unavailable. */
+      .print-fallback .id-card .fa-phone::before { content: "☎"; }
+      .print-fallback .id-card .fa-user::before { content: "●"; }
+      .print-fallback .id-card .fa-person-dress::before { content: "♙"; }
+      .print-fallback .id-card .fa-school::before { content: "⌂"; }
+      .print-fallback .id-card .fa-id-card::before { content: "▣"; }
+      .print-fallback .id-card .fa-users::before { content: "♟"; }
+      .print-fallback .id-card .fa-calendar-days::before { content: "▦"; }
+      .print-fallback .id-card .fa-calendar-check::before { content: "☑"; }
+      .print-fallback .id-card .fa-user-graduate::before { content: "♙"; }
     }
   </style>
 </head>
@@ -506,21 +521,35 @@
     {% endif %}
   {% endwith %}
   {% for page in cards|batch(8, none) %}
-    <main class="card-page">
+    <main class="card-page{{ ' is-last' if loop.last else '' }}">
       {% for item in page %}
         {% if item %}
           {% set issue = item.issue %}
           <section class="card-slot">
             <article class="id-card template-{{ settings.id_card_template or 'classic' }}">
+              {% set ssn_meta = item.ssn_meta or {} %}
+              {% set ssn_school = ssn_meta.get('school') %}
+              {% set placement = item.placement or {} %}
+              {% set ssn_candidate = ssn_meta.get('candidate') %}
+              {% set card_name = ssn_candidate.full_name_snapshot if ssn_candidate else issue.student.full_name %}
+              {% set card_mother = ssn_candidate.mother_name_snapshot if ssn_candidate else issue.student.mother_name %}{% set card_phone = ssn_candidate.phone_snapshot if ssn_candidate else issue.student.phone %}
+              {% set card_id = (ssn_candidate.school_student_id or ssn_candidate.candidate_code) if ssn_candidate else issue.student.student_code %}
+              {% set card_photo = ssn_candidate.photo_path_snapshot if ssn_candidate and ssn_candidate.photo_path_snapshot else issue.student.photo_path %}
+              {% set card_class = ssn_candidate.class_label if ssn_candidate else (placement.get('class_name') or '-') %}
+              {% set ssn_organization = ssn_exam.organization if ssn_exam and ssn_exam.organization else None %}
+              {% set card_logo = ssn_organization.logo_path if ssn_organization and ssn_organization.logo_path else settings.logo_path %}
+              {% set card_school_logo = ssn_school.logo_path if ssn_school and ssn_school.logo_path else None %}
+              {% set card_header_name = ssn_organization.name if ssn_organization else (ssn_school.name if ssn_school else settings.school_name) %}
               {% if settings.id_card_watermark %}
                 <div class="watermark"><i class="fa-solid fa-school"></i></div>
               {% endif %}
               <header class="card-head">
                 <div class="logo-box">
-                  {% if settings.logo_path %}<img src="{{ asset_url(settings.logo_path) }}" alt="Logo">{% else %}<i class="fa-solid fa-school"></i>{% endif %}
+                  {% if card_logo %}<img src="{{ asset_url(card_logo) }}" alt="Logo-ga ururka">{% else %}<i class="fa-solid fa-school"></i>{% endif %}
                 </div>
                 <div class="school-block">
-                  <h1>{{ settings.school_name }}</h1>
+                  {% if card_school_logo %}<img class="school-logo" src="{{ asset_url(card_school_logo) }}" alt="Logo-ga {{ ssn_school.name }}">{% endif %}
+                  <h1>{{ card_header_name }}</h1>
                   <strong>{{ issue.exam.name if issue.exam else settings.id_card_exam_type }}</strong>
                 </div>
                 <div class="year-block">
@@ -534,26 +563,31 @@
               <section class="card-body">
                 <div class="photo-column">
                   <div class="photo-frame">
-                    {% if issue.student.photo_path %}<img src="{{ asset_url(issue.student.photo_path) }}" alt="Photo">{% else %}<i class="fa-solid fa-user-graduate"></i>{% endif %}
+                    {% if card_photo %}<img src="{{ asset_url(card_photo) }}" alt="Photo">{% else %}<i class="fa-solid fa-user-graduate"></i>{% endif %}
                   </div>
-                  <div class="phone-tag"><i class="fa-solid fa-phone"></i>{{ issue.student.phone or '-' }}</div>
+                  <div class="phone-tag"><i class="fa-solid fa-phone"></i>{{ card_phone or '-' }}</div>
                 </div>
 
                 <div class="info-column">
                   <div class="info-row name">
                     <div class="info-icon"><i class="fa-solid fa-user"></i></div>
-                    <div><span>MAGACA ARDAYGA</span><strong>{{ issue.student.full_name }}</strong></div>
+                    <div><span>MAGACA ARDAYGA</span><strong>{{ card_name }}</strong></div>
                   </div>
                   <div class="info-row">
                     <div class="info-icon"><i class="fa-solid fa-person-dress"></i></div>
-                    <div><span>MAGACA HOOYADA</span><strong>{{ issue.student.mother_name or '-' }}</strong></div>
+                    <div><span>MAGACA HOOYADA</span><strong>{{ card_mother or '-' }}</strong></div>
                   </div>
-                  {% set placement = item.placement or {} %}
+                  {% if ssn_candidate %}
+                    <div class="info-row">
+                      <div class="info-icon"><i class="fa-solid fa-school"></i></div>
+                      <div><span>DUGSIGA ARDAYGA</span><strong>{{ ssn_school.name if ssn_school else '-' }}</strong></div>
+                    </div>
+                  {% endif %}
                   <div class="info-row compact">
                     <div class="info-icon"><i class="fa-solid fa-id-card"></i></div>
-                    <div><span>TIRATAXANE</span><strong>{{ issue.student.student_code }}</strong></div>
+                    <div><span>TIRATAXANE</span><strong>{{ card_id }}</strong></div>
                     <div class="info-icon"><i class="fa-solid fa-users"></i></div>
-                    <div><span>FASALKA</span><strong>{{ placement.get('class_name') or '-' }}</strong></div>
+                    <div><span>FASALKA</span><strong>{{ card_class }}</strong></div>
                   </div>
                   <div class="info-row compact">
                     <div class="info-icon"><i class="fa-solid fa-calendar-days"></i></div>

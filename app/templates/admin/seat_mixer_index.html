@@ -3,7 +3,7 @@
 
 {% block body_class %}{{ super() }} admin-page-hero-layout{% endblock %}
 {% block extra_head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/seat_mixer.css', v='seat-row-sides-20261016-1') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/seat_mixer.css', v='seat-ssn-sticker-print-20261219-1') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/admin-page-heroes.css') }}">
 {% endblock %}
 
@@ -19,6 +19,7 @@
 
   <div class="sm-shell">
     {{ admin_page_hero('seat') }}
+    {% if ssn_scope %}<div style="display:flex;align-items:center;gap:12px;margin:0 0 14px;padding:12px 15px;border:1px solid {% if ssn_scope.unmapped_count %}#f5c2c7{% else %}#b7e1d6{% endif %};border-left:5px solid {% if ssn_scope.unmapped_count %}#dc3545{% else %}#0f766e{% endif %};border-radius:12px;background:{% if ssn_scope.unmapped_count %}#fff5f5{% else %}linear-gradient(110deg,#ecfdf5,#f7fffd){% endif %};color:{% if ssn_scope.unmapped_count %}#842029{% else %}#065f46{% endif %}"><i class="fa-solid {% if ssn_scope.unmapped_count %}fa-triangle-exclamation{% else %}fa-layer-group{% endif %}" style="font-size:18px"></i><div><strong>SSN scope · {{ ssn_scope.code }}</strong><div style="font-size:12px;color:inherit">{{ ssn_scope.title }} · {{ ssn_scope.candidate_count }}/{{ ssn_scope.candidate_total_count }} imtixaan-gale ayaa core loo map-gareeyey. {% if ssn_scope.unmapped_count %}{{ ssn_scope.unmapped_count }} wali mapping ayey u baahan yihiin; keydinta seat plan-ka waa la ilaalinayaa ilaa la dhammeystiro.{% else %}Seat Mixer-ku xogtan oo keliya ayuu isticmaalaa.{% endif %}</div></div></div>{% endif %}
     <div class="sm-masthead" hidden>
       <div class="sm-kicker"><span class="dot"></span>SEAT MIXER · Anti-Adjacency Engine</div>
       <h1>Seat Mixer — Exam Hall Command Center</h1>
@@ -105,17 +106,17 @@
 
       <!-- Classes to Mix -->
       <div class="sm-card">
-        <h2><span class="ico"><i class="fa-solid fa-users"></i></span>Classes to Mix</h2>
-        <div class="sm-level-block-title">1. Levels (pulled automatically from the system)</div>
+        <h2><span class="ico"><i class="fa-solid fa-users"></i></span>{% if ssn_scope %}Schools / Classes to Mix{% else %}Classes to Mix{% endif %}</h2>
+        <div class="sm-level-block-title">1. {% if ssn_scope %}Schools (SSN participants){% else %}Levels (pulled automatically from the system){% endif %}</div>
         <div class="sm-level-row" id="smLevelRow"></div>
         <div id="smClassesArea" class="sm-classes-scroll"></div>
       </div>
 
       <!-- Action buttons -->
       <div class="sm-actions">
-        <button class="sm-btn primary" id="smGenerateBtn"><i class="fa-solid fa-bolt"></i> Quick Generate</button>
-        <button class="sm-btn strict" id="smOptimizeBtn"><i class="fa-solid fa-brain"></i> Strict Optimizer</button>
-        <button class="sm-btn ghost" id="smScatterBtn"><i class="fa-solid fa-shuffle"></i> Scatter Students</button>
+        <button class="sm-btn primary" id="smGenerateBtn"><i class="fa-solid fa-bolt"></i> Habayn Degdeg ah oo Hufan</button>
+        <button class="sm-btn strict" id="smOptimizeBtn"><i class="fa-solid fa-brain"></i> Hagaaji Shuruudaha Adag</button>
+        <button class="sm-btn ghost" id="smScatterBtn"><i class="fa-solid fa-shuffle"></i> Kala Firdhi Ardayda</button>
         <button class="sm-btn save" id="smSaveBtn"><i class="fa-solid fa-floppy-disk"></i> Save Seat Arrangement</button>
         <button class="sm-btn attendance-sync" id="smAttendanceSyncBtn" type="button" disabled>
           <i class="fa-solid fa-clipboard-check" aria-hidden="true"></i> U gudbi xaadirinta
@@ -171,10 +172,10 @@
     </div>
     <div class="sm-candidate-list" id="smCandidateList"></div>
     <div class="sm-warn-box" id="smHardWarn">
-      <i class="fa-solid fa-triangle-exclamation"></i> This replacement will create a <b>hard violation</b> — two students from the same class at one table. Are you sure you want to proceed?
+      <i class="fa-solid fa-triangle-exclamation"></i> Beddelkan wuxuu dhalinayaa <b>Jebinta Shuruudaha Adag</b> — laba arday oo isku fasal ah ayaa hal miis yeelanaya. Ma hubtaa inaad sii waddo?
       <div class="wbtns">
-        <button class="confirm" id="smWarnConfirm">Yes, proceed</button>
-        <button class="cancel" id="smWarnCancel">No, cancel</button>
+        <button class="confirm" id="smWarnConfirm">Haa, sii wad</button>
+        <button class="cancel" id="smWarnCancel">Maya, jooji</button>
       </div>
     </div>
     <div class="sm-replace-footer"><i class="fa-solid fa-arrow-right-arrow-left"></i> Click any student to swap seats instantly</div>
@@ -198,16 +199,40 @@
 </div>
 
 <div class="sm-modal-overlay hidden" id="smPrintOverlay" role="dialog" aria-modal="true" aria-labelledby="smPrintTitle">
-  <div class="sm-modal-box sm-manage-box">
+  <div class="sm-modal-box sm-manage-box sm-print-modal">
     <button class="sm-modal-close" id="smPrintClose" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
-    <div class="sm-manage-icon"><i class="fa-solid fa-print"></i></div>
-    <h2 id="smPrintTitle">Print seating layout</h2>
-    <p class="sm-manage-copy">Choose the paper orientation. The opened view is the exact browser print preview.</p>
-    <div class="sm-orientation-choice">
-      <label><input type="radio" name="smPrintOrientation" value="landscape" checked><i class="fa-solid fa-table-columns"></i> Landscape</label>
-      <label><input type="radio" name="smPrintOrientation" value="portrait"><i class="fa-solid fa-rectangle-portrait"></i> Portrait</label>
+    <div class="sm-print-hero-icon"><i class="fa-solid fa-file-pdf"></i></div>
+    <div class="sm-print-eyebrow"><i class="fa-solid fa-shield-halved"></i> SSN · DOCUMENT CENTER</div>
+    <h2 id="smPrintTitle">{% if ssn_exam_id %}Daabacaadda SSN{% else %}Print seating layout{% endif %}</h2>
+    <p class="sm-manage-copy">Dooro nooca dokumentiga iyo jihada warqadda. Muuqaalka la furayo waa daabacaadda rasmiga ah.</p>
+    {% if ssn_exam_id %}
+    <div class="sm-print-section">
+      <div class="sm-print-section-heading"><i class="fa-solid fa-file-lines"></i><div><strong>Dokumentiga</strong><small>Dooro warqadda aad rabto</small></div></div>
+      <div class="sm-print-choice-grid">
+        <label class="sm-print-choice"><input type="radio" name="smPrintDocument" value="seating" checked><span class="sm-print-choice-icon"><i class="fa-solid fa-table-cells-large"></i></span><span class="sm-print-choice-copy"><strong>Qorshaha Fadhiga</strong><small>Halls, kuraas iyo ardayda</small></span><span class="sm-print-choice-check"><i class="fa-solid fa-check"></i></span></label>
+        <label class="sm-print-choice"><input type="radio" name="smPrintDocument" value="student_list"><span class="sm-print-choice-icon list"><i class="fa-solid fa-list-ol"></i></span><span class="sm-print-choice-copy"><strong>Liiska Ardayda</strong><small>Liiska xogta imtixaan-galayaasha</small></span><span class="sm-print-choice-check"><i class="fa-solid fa-check"></i></span></label>
+        <label class="sm-print-choice"><input type="radio" name="smPrintDocument" value="attendance"><span class="sm-print-choice-icon attendance"><i class="fa-solid fa-clipboard-check"></i></span><span class="sm-print-choice-copy"><strong>Xaadirka Fasal Imtixaan</strong><small>Liiska xaadirinta iyo saxeexa ardayga</small></span><span class="sm-print-choice-check"><i class="fa-solid fa-check"></i></span></label>
+        <label class="sm-print-choice"><input type="radio" name="smPrintDocument" value="stickers"><span class="sm-print-choice-icon sticker"><i class="fa-solid fa-tags"></i></span><span class="sm-print-choice-copy"><strong>Daabac Stickers</strong><small>Seat Mixer · QR · xogta ardayga</small></span><span class="sm-print-choice-check"><i class="fa-solid fa-check"></i></span></label>
+      </div>
     </div>
-    <div class="sm-manage-actions"><button class="sm-btn ghost" id="smPrintCancel">Cancel</button><button class="sm-btn save" id="smPrintConfirm">Open print preview</button></div>
+    {% endif %}
+    <div class="sm-print-section sm-print-orientation-section">
+      <div class="sm-print-section-heading"><i class="fa-solid fa-arrows-left-right-to-line"></i><div><strong>Jihada warqadda</strong><small>Dooro cabbirka ku habboon</small></div></div>
+      <div class="sm-print-choice-grid">
+        <label class="sm-print-choice"><input type="radio" name="smPrintOrientation" value="landscape" checked><span class="sm-print-choice-icon wide"><i class="fa-solid fa-table-columns"></i></span><span class="sm-print-choice-copy"><strong>Ballaaran</strong><small>Landscape · jiif</small></span><span class="sm-print-choice-check"><i class="fa-solid fa-check"></i></span></label>
+        <label class="sm-print-choice"><input type="radio" name="smPrintOrientation" value="portrait"><span class="sm-print-choice-icon tall"><i class="fa-solid fa-file-lines"></i></span><span class="sm-print-choice-copy"><strong>Taagan</strong><small>Portrait · taagan</small></span><span class="sm-print-choice-check"><i class="fa-solid fa-check"></i></span></label>
+      </div>
+    </div>
+    {% if ssn_exam_id %}
+    <div class="sm-print-fields hidden" id="smAttendanceFields">
+      <div class="sm-print-section-heading"><i class="fa-solid fa-pen-to-square"></i><div><strong>Faahfaahinta xaadirinta</strong><small>Ku qor xogta ka muuqanaysa warqadda</small></div></div>
+      <div class="sm-print-fields-grid">
+        <label class="sm-print-field"><span><i class="fa-solid fa-book-open"></i> Maadada</span><input id="smPrintSubject" type="text" placeholder="Tusaale: Xisaab" autocomplete="off"></label>
+        <label class="sm-print-field"><span><i class="fa-solid fa-calendar-days"></i> Taariikhda</span><input id="smPrintDate" type="date"></label>
+      </div>
+    </div>
+    {% endif %}
+    <div class="sm-print-actions"><button class="sm-btn ghost" id="smPrintCancel"><i class="fa-solid fa-arrow-left"></i> Ka laabo</button><button class="sm-btn save" id="smPrintConfirm"><i class="fa-solid fa-print"></i> Fur daabacaadda</button></div>
   </div>
 </div>
 
@@ -266,7 +291,7 @@
   </div>
 </div>
 
-<script src="{{ url_for('static', filename='js/seat_mixer.js', v='seat-session-scope-20261204-2') }}"></script>
+<script src="{{ url_for('static', filename='js/seat_mixer.js', v='seat-ssn-sticker-print-20261219-1') }}"></script>
 <script>
 window.SM_init({
   halls: {{ halls|tojson }},
@@ -278,6 +303,7 @@ window.SM_init({
   examScope: {{ exam_scope|tojson }},
   sessions: {{ sessions|tojson }},
   sessionId: {{ session_id|tojson }},
+  ssnExamId: {{ ssn_exam_id|tojson }},
   levelsByYear: {{ levels_by_year|tojson }},
   classPalette: {{ class_palette|tojson }},
   schoolName: {{ school_name|tojson }},
