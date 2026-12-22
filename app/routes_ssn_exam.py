@@ -1331,27 +1331,74 @@ def delete_candidate(exam_id, candidate_id):
         return redirect(url_for("ssn_exam.candidate_registry", exam_id=exam.id))
 
     candidate_name = candidate.full_name_snapshot
-    core_map = SsnCandidateCoreMap.query.filter_by(
-        ssn_exam_id=exam.id,
-        candidate_id=candidate.id,
-    ).first()
-    if core_map:
-        db.session.delete(core_map)
-
-    SsnAdmissionCard.query.filter_by(exam_id=exam.id, candidate_id=candidate.id).delete(synchronize_session=False)
-    SsnSeatAssignment.query.filter_by(exam_id=exam.id, candidate_id=candidate.id).delete(synchronize_session=False)
-    result_ids = [row.id for row in SsnCandidateResult.query.filter_by(candidate_id=candidate.id).all()]
-    if result_ids:
-        SsnResultChangeRequest.query.filter(SsnResultChangeRequest.result_id.in_(result_ids)).delete(synchronize_session=False)
-    SsnCandidateResult.query.filter_by(candidate_id=candidate.id).delete(synchronize_session=False)
-    SsnCandidatePaper.query.filter_by(candidate_id=candidate.id).delete(synchronize_session=False)
-    db.session.delete(candidate)
+    _delete_ssn_candidate_snapshot(candidate)
     db.session.commit()
     flash(
         f"Imtixaan-galaha {candidate_name} waa la tirtiray SSN exam-kan oo keliya. Student-ka core ee Taysiir lama tirtirin.",
         "success",
     )
     return redirect(url_for("ssn_exam.candidate_registry", exam_id=exam.id))
+
+
+def _delete_ssn_candidate_snapshot(candidate):
+    """Remove one SSN-owned candidate graph, never the linked core Student.
+
+    Reference codes intentionally stay in the no-reuse ledger. This keeps a
+    deleted sticker code from being silently assigned to a future candidate.
+    """
+    result_ids = [row.id for row in SsnCandidateResult.query.filter_by(candidate_id=candidate.id).all()]
+    if result_ids:
+        SsnResultChangeRequest.query.filter(
+            SsnResultChangeRequest.result_id.in_(result_ids)
+        ).delete(synchronize_session=False)
+    SsnCandidateCoreMap.query.filter_by(
+        ssn_exam_id=candidate.exam_id,
+        candidate_id=candidate.id,
+    ).delete(synchronize_session=False)
+    SsnAdmissionCard.query.filter_by(
+        exam_id=candidate.exam_id,
+        candidate_id=candidate.id,
+    ).delete(synchronize_session=False)
+    SsnSeatAssignment.query.filter_by(
+        exam_id=candidate.exam_id,
+        candidate_id=candidate.id,
+    ).delete(synchronize_session=False)
+    SsnCandidateResult.query.filter_by(candidate_id=candidate.id).delete(synchronize_session=False)
+    SsnCandidatePaper.query.filter_by(candidate_id=candidate.id).delete(synchronize_session=False)
+    db.session.delete(candidate)
+
+
+@ssn_exam_bp.post("/<int:exam_id>/schools/<int:exam_school_id>/candidates/delete")
+@ssn_admin_required
+def delete_school_candidates(exam_id, exam_school_id):
+    """Permanently remove all SSN snapshots submitted by one school.
+
+    The school membership and login remain available for a clean re-upload;
+    Taysiir Students and the permanent reference-code ledger are untouched.
+    """
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    membership = SsnExamSchool.query.filter_by(
+        id=exam_school_id,
+        exam_id=exam.id,
+    ).first_or_404()
+    expected = (membership.school.name or "").strip().casefold()
+    confirmation = " ".join((request.form.get("confirm_name") or "").split()).casefold()
+    if confirmation != expected:
+        flash("Tirtiridda lama fulin: geli magaca dugsiga si sax ah.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+    candidates = list(
+        SsnExamCandidate.query.filter_by(exam_school_id=membership.id).all()
+    )
+    for candidate in candidates:
+        _delete_ssn_candidate_snapshot(candidate)
+    db.session.commit()
+    flash(
+        f"{len(candidates)} imtixaan-gale oo ka tirsanaa {membership.school.name} "
+        "si joogto ah ayaa looga tirtiray SSN exam-kan. Student-yada Taysiir lama taaban.",
+        "success",
+    )
+    return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
 
 
 @ssn_exam_bp.post("/<int:exam_id>/candidates/registry/issue-cards")

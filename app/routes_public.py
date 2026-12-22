@@ -995,19 +995,26 @@ def result():
 
 @public_bp.route("/ssn/student-result/<path:candidate_code>")
 def ssn_student_result(candidate_code):
-    """Read-only SSN result portal, keyed by the SSN school-facing ID."""
+    """Read-only SSN result portal, keyed by the SSN school-facing ID.
+
+    The SSN portal is intentionally backed by the isolated candidate snapshot.
+    A core Student mapping is useful for grade-scale/photo enrichment, but it
+    must not block an SSN candidate from reading a published SSN result.
+    """
     candidate = _ssn_portal_candidate(candidate_code) or abort(404)
+    context = _ssn_student_portal_context(candidate)
     mapping = SsnCandidateCoreMap.query.filter_by(
         ssn_exam_id=candidate.exam_id,
         candidate_id=candidate.id,
     ).first()
-    if not mapping or not mapping.core_student:
-        abort(404, description="SSN ardaygan wali core identity looma diyaarin.")
-    context = _ssn_student_portal_context(candidate)
-    context["student_photo_url"] = _protected_student_photo_url(
-        mapping.core_student,
-        context="portal",
-        variant="portal_thumbnail",
+    context["student_photo_url"] = (
+        _protected_student_photo_url(
+            mapping.core_student,
+            context="portal",
+            variant="portal_thumbnail",
+        )
+        if mapping and mapping.core_student
+        else None
     )
     context["settings"] = get_settings()
     return render_template("ssn_student_result.html", **context)
@@ -1016,12 +1023,6 @@ def ssn_student_result(candidate_code):
 @public_bp.route("/ssn/student-result/<path:candidate_code>/api")
 def ssn_student_result_api(candidate_code):
     candidate = _ssn_portal_candidate(candidate_code) or abort(404)
-    mapping = SsnCandidateCoreMap.query.filter_by(
-        ssn_exam_id=candidate.exam_id,
-        candidate_id=candidate.id,
-    ).first()
-    if not mapping or not mapping.core_student:
-        abort(404, description="SSN ardaygan wali core identity looma diyaarin.")
     context = _ssn_student_portal_context(candidate)
     return jsonify({
         "ok": True,
@@ -1054,12 +1055,14 @@ def ssn_student_result_pdf(candidate_code):
         ssn_exam_id=candidate.exam_id,
         candidate_id=candidate.id,
     ).first()
-    if not mapping or not mapping.core_student:
-        abort(404)
-    context["student_photo_url"] = _protected_student_photo_url(
-        mapping.core_student,
-        context="portal",
-        variant="portal_thumbnail",
+    context["student_photo_url"] = (
+        _protected_student_photo_url(
+            mapping.core_student,
+            context="portal",
+            variant="portal_thumbnail",
+        )
+        if mapping and mapping.core_student
+        else None
     )
     context["settings"] = get_settings()
     context["pdf_mode"] = True
