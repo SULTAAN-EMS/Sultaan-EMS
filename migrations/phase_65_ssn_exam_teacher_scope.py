@@ -75,10 +75,17 @@ def _alter_server_table(connection):
     connection.execute(text("ALTER TABLE ssn_teacher_assignments ALTER COLUMN ssn_subject_id DROP NOT NULL"))
     connection.execute(text("ALTER TABLE ssn_teacher_assignments ALTER COLUMN academic_year_level_id DROP NOT NULL"))
     connection.execute(text("ALTER TABLE ssn_teacher_assignments DROP CONSTRAINT IF EXISTS uq_ssn_teacher_assignment_scope"))
-    connection.execute(text(
-        "ALTER TABLE ssn_teacher_assignments ADD CONSTRAINT uq_ssn_teacher_assignment_exam "
-        "UNIQUE (exam_id, teacher_id)"
-    ))
+    # A previous deployment can have created the target constraint before the
+    # schema_migrations marker was recorded. Treat that state as already done.
+    existing_constraints = {
+        item.get("name")
+        for item in inspect(connection).get_unique_constraints("ssn_teacher_assignments")
+    }
+    if "uq_ssn_teacher_assignment_exam" not in existing_constraints:
+        connection.execute(text(
+            "ALTER TABLE ssn_teacher_assignments ADD CONSTRAINT uq_ssn_teacher_assignment_exam "
+            "UNIQUE (exam_id, teacher_id)"
+        ))
 
 
 def upgrade():
