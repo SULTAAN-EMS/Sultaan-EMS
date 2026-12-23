@@ -1598,7 +1598,7 @@ def resolve_ssn_id_card_scope(filters, strict=False):
         .join(SsnExamCandidate, SsnExamCandidate.id == SsnCandidateCoreMap.candidate_id)
         .join(SsnSchool, SsnSchool.id == SsnExamCandidate.school_id)
         .filter(SsnCandidateCoreMap.ssn_exam_id == ssn_exam_id)
-        .filter(SsnExamCandidate.status != "withdrawn")
+        .filter(SsnExamCandidate.status.notin_(("withdrawn", "deleted")))
         .all()
     )
     candidate_by_student = {

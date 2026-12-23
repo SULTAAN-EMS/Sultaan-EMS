@@ -97,7 +97,7 @@ def resolve_ssn_scope(ssn_exam_id, core_exam_id, academic_year_id):
         .join(SsnSchool, SsnSchool.id == SsnExamCandidate.school_id)
         .filter(
             SsnCandidateCoreMap.ssn_exam_id == ssn_exam_id,
-            SsnExamCandidate.status != "withdrawn",
+            SsnExamCandidate.status.notin_(("withdrawn", "deleted")),
         )
         .all()
     )
@@ -107,7 +107,7 @@ def resolve_ssn_scope(ssn_exam_id, core_exam_id, academic_year_id):
         for row in db.session.query(SsnExamCandidate.id)
         .filter(
             SsnExamCandidate.exam_id == ssn_exam_id,
-            SsnExamCandidate.status != "withdrawn",
+            SsnExamCandidate.status.notin_(("withdrawn", "deleted")),
         )
         .all()
     }
@@ -173,7 +173,7 @@ def ssn_candidate_meta_for_students(ssn_exam_id, student_ids):
         .filter(
             SsnCandidateCoreMap.ssn_exam_id == ssn_exam_id,
             SsnCandidateCoreMap.core_student_id.in_(set(student_ids)),
-            SsnExamCandidate.status != "withdrawn",
+            SsnExamCandidate.status.notin_(("withdrawn", "deleted")),
         )
         .all()
     )
@@ -2864,7 +2864,7 @@ def print_arrangement():
             .filter(
                 SsnCandidateCoreMap.ssn_exam_id == requested_ssn_exam_id,
                 SsnCandidateCoreMap.core_student_id.in_(student_ids or [-1]),
-                SsnExamCandidate.status != "withdrawn",
+                SsnExamCandidate.status.notin_(("withdrawn", "deleted")),
             )
             .all()
         )

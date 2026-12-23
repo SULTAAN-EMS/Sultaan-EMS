@@ -786,7 +786,7 @@ def issue_ssn_papers(exam_id):
     subjects = SsnExamSubject.query.filter_by(exam_id=exam.id, is_active=True).all()
     candidates = SsnExamCandidate.query.filter(
         SsnExamCandidate.exam_id == exam.id,
-        SsnExamCandidate.status != "withdrawn",
+        SsnExamCandidate.status.notin_(("withdrawn", "deleted")),
     ).all()
     if not subjects:
         flash("Marka hore ku dar ugu yaraan hal maado.", "warning")
@@ -1254,7 +1254,7 @@ def candidate_registry(exam_id):
             SsnExamCandidate.candidate_code.ilike(like),
             SsnExamCandidate.external_reference.ilike(like),
         ))
-    if status in {"active", "verified", "withdrawn"}:
+    if status in {"active", "verified", "withdrawn", "deleted"}:
         candidates_query = candidates_query.filter_by(status=status)
     if school_id:
         candidates_query = candidates_query.filter_by(school_id=school_id)
@@ -1358,7 +1358,7 @@ def regenerate_reference_codes(exam_id):
         SsnExamCandidate.query
         .filter(
             SsnExamCandidate.exam_id == exam.id,
-            SsnExamCandidate.status != "withdrawn",
+            SsnExamCandidate.status.notin_(("withdrawn", "deleted")),
         )
         .order_by(SsnExamCandidate.id)
         .all()
@@ -1398,11 +1398,29 @@ def delete_candidate(exam_id, candidate_id):
         flash("Tirtiridda lama fulin: geli koodhka imtixaan-galaha si sax ah.", "warning")
         return redirect(url_for("ssn_exam.candidate_registry", exam_id=exam.id))
 
+    if candidate.status == "deleted":
+        flash(f"{candidate.full_name_snapshot} hore ayaa loogu calaamadeeyey inuu tirtiran yahay.", "info")
+        return redirect(url_for("ssn_exam.candidate_registry", exam_id=exam.id))
+
     candidate_name = candidate.full_name_snapshot
-    _delete_ssn_candidate_snapshot(candidate)
-    db.session.commit()
+    try:
+        candidate.status = "deleted"
+        _record_ssn_candidate_change_audit(
+            exam,
+            candidate,
+            "candidate_soft_deleted",
+            {"candidate_code": candidate.candidate_code, "candidate_name": candidate_name},
+        )
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        flash(
+            f"Tirtiridda {candidate_name} way fashilantay; wax xog ah lama beddelin. Mar kale isku day.",
+            "danger",
+        )
+        return redirect(url_for("ssn_exam.candidate_registry", exam_id=exam.id))
     flash(
-        f"Imtixaan-galaha {candidate_name} waa la tirtiray SSN exam-kan oo keliya. Student-ka core ee Taysiir lama tirtirin.",
+        f"{candidate_name} waa la tirtiray oo waxaa lagu calaamadeeyey Deleted gudaha SSN. Student-ka core ee Taysiir lama tirtirin.",
         "success",
     )
     return redirect(url_for("ssn_exam.candidate_registry", exam_id=exam.id))
@@ -1612,7 +1630,10 @@ def reject_candidate_change_request(exam_id, request_id):
 def issue_candidate_cards(exam_id):
     exam = SsnJointExam.query.get_or_404(exam_id)
     selected_ids = {int(value) for value in request.form.getlist("candidate_ids") if str(value).isdigit()}
-    candidates_query = SsnExamCandidate.query.filter(SsnExamCandidate.exam_id == exam.id, SsnExamCandidate.status != "withdrawn")
+    candidates_query = SsnExamCandidate.query.filter(
+        SsnExamCandidate.exam_id == exam.id,
+        SsnExamCandidate.status.notin_(("withdrawn", "deleted")),
+    )
     issue_all = request.form.get("issue_all") == "1"
     if issue_all:
         selected_ids = set()
@@ -1642,7 +1663,7 @@ def print_candidate_cards(exam_id):
     issue_all = request.form.get("issue_all") == "1"
     candidates_query = SsnExamCandidate.query.filter(
         SsnExamCandidate.exam_id == exam.id,
-        SsnExamCandidate.status != "withdrawn",
+        SsnExamCandidate.status.notin_(("withdrawn", "deleted")),
     )
     if not issue_all:
         if not selected_ids:
@@ -1978,7 +1999,7 @@ def edit_submission_candidate(candidate_id):
     candidate = SsnExamCandidate.query.filter_by(
         id=candidate_id,
         exam_school_id=membership.id,
-    ).first_or_404()
+    ).filter(SsnExamCandidate.status != "deleted").first_or_404()
     full_name = (request.form.get("full_name") or "").strip()
     mother_name = (request.form.get("mother_name") or "").strip()
     phone = (request.form.get("phone") or "").strip()
@@ -2158,7 +2179,7 @@ def submission_template_xlsx():
 def verify_candidate(token):
     candidate = SsnExamCandidate.query.filter(
         SsnExamCandidate.qr_token == token,
-        SsnExamCandidate.status != "withdrawn",
+        SsnExamCandidate.status.notin_(("withdrawn", "deleted")),
     ).first()
     card = SsnAdmissionCard.query.filter_by(candidate_id=candidate.id).first() if candidate else None
     valid = bool(candidate and card and card.status != "revoked")

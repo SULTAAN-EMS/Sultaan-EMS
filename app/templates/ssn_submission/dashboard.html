@@ -6,6 +6,11 @@
   <title>SSN · Waaxda Xubnaha SSN</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/all.min.css') }}">
   <style>
+    .candidate-card.is-deleted { opacity: .48; filter: grayscale(.2); border-style: dashed; background: #f5f7fa; }
+    .candidate-card.is-deleted:hover { transform: none; border-color: #c5d0db; box-shadow: none; }
+    .candidate-card.is-deleted .avatar { filter: grayscale(1); }
+    .chip.status.deleted { color: #64748b; background: #e2e8f0; }
+    .deleted-student-note { display: inline-flex; align-items: center; gap: 5px; margin-top: 7px; color: #64748b; font-size: .68rem; font-weight: 850; }
     :root {
       --navy: #071f49;
       --navy-2: #0b3a68;
@@ -311,7 +316,7 @@
         <div class="panel-head"><div class="panel-title"><span class="panel-icon"><i class="fa-solid fa-address-card" aria-hidden="true"></i></span><div><h2>Liiska imtixaan-galayaasha</h2></div></div><span class="panel-badge"><i class="fa-solid fa-shield-check" aria-hidden="true"></i> SSN only</span></div>
         {% macro candidate_card(candidate) %}
           {% set level_display = 'Dugsi Sare' if candidate.level_label in ['Dugsi Sare', 'Form 4'] else 'Dugsi Dhexe' if candidate.level_label in ['Dugsi Dhexe', 'Grade 8', '8aad'] else candidate.level_label %}
-          <article class="candidate-card">
+          <article class="candidate-card{% if candidate.status == 'deleted' %} is-deleted{% endif %}">
             <span class="avatar" aria-hidden="true">{% if candidate.photo_path_snapshot %}<img src="{{ asset_url(candidate.photo_path_snapshot) }}" alt="Sawirka {{ candidate.full_name_snapshot }}">{% else %}{{ candidate.full_name_snapshot[:1].upper() }}{% endif %}</span>
             <div class="candidate-main">
               <p class="candidate-name">{{ candidate.full_name_snapshot }}</p>
@@ -321,7 +326,7 @@
               {% if candidate.external_reference %}<p class="candidate-ref"><i class="fa-solid fa-link" aria-hidden="true"></i> {{ candidate.external_reference }}</p>{% endif %}
               <div class="candidate-meta"><span class="chip level"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> {{ level_display }}</span><span class="chip"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i> {{ candidate.class_label }}</span>{% if candidate.gender_snapshot == 'Male' %}<span class="chip"><i class="fa-solid fa-person" aria-hidden="true"></i> Wiil</span>{% elif candidate.gender_snapshot == 'Female' %}<span class="chip"><i class="fa-solid fa-person-dress" aria-hidden="true"></i> Gabar</span>{% endif %}</div>
             </div>
-            <div class="candidate-action"><span class="chip status"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> {{ candidate.status|capitalize }}</span>{% if candidate.id in pending_change_ids %}<span class="chip status pending"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> Change Request</span>{% else %}<button class="candidate-edit-button" type="button" data-edit-candidate data-edit-action="{{ url_for('ssn_submission.edit_submission_candidate', candidate_id=candidate.id) }}" data-full-name="{{ candidate.full_name_snapshot }}" data-mother-name="{{ candidate.mother_name_snapshot or '' }}" data-phone="{{ candidate.phone_snapshot or '' }}" data-gender="{{ candidate.gender_snapshot or '' }}" data-level="{{ candidate.level_label }}" data-class="{{ candidate.class_label }}" data-photo="{{ asset_url(candidate.photo_path_snapshot) if candidate.photo_path_snapshot else '' }}" title="Wax ka beddel xogta ardayga"><i class="fa-solid fa-pen" aria-hidden="true"></i><span>Edit</span></button>{% endif %}</div>
+            <div class="candidate-action"><span class="chip status{% if candidate.status == 'deleted' %} deleted{% endif %}"><i class="fa-solid {% if candidate.status == 'deleted' %}fa-trash-can{% else %}fa-circle-check{% endif %}" aria-hidden="true"></i> {% if candidate.status == 'deleted' %}La tirtiray{% else %}{{ candidate.status|capitalize }}{% endif %}</span>{% if candidate.status == 'deleted' %}<span class="deleted-student-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> SSN record la tirtiray</span>{% elif candidate.id in pending_change_ids %}<span class="chip status pending"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> Change Request</span>{% else %}<button class="candidate-edit-button" type="button" data-edit-candidate data-edit-action="{{ url_for('ssn_submission.edit_submission_candidate', candidate_id=candidate.id) }}" data-full-name="{{ candidate.full_name_snapshot }}" data-mother-name="{{ candidate.mother_name_snapshot or '' }}" data-phone="{{ candidate.phone_snapshot or '' }}" data-gender="{{ candidate.gender_snapshot or '' }}" data-level="{{ candidate.level_label }}" data-class="{{ candidate.class_label }}" data-photo="{{ asset_url(candidate.photo_path_snapshot) if candidate.photo_path_snapshot else '' }}" title="Wax ka beddel xogta ardayga"><i class="fa-solid fa-pen" aria-hidden="true"></i><span>Edit</span></button>{% endif %}</div>
           </article>
         {% endmacro %}
         <div class="candidate-list">

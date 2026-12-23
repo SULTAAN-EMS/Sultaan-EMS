@@ -90,7 +90,8 @@ def _ssn_portal_candidate(code):
             db.or_(
                 db.func.upper(SsnExamCandidate.school_student_id) == normalized,
                 db.func.upper(SsnExamCandidate.candidate_code) == normalized,
-            )
+            ),
+            SsnExamCandidate.status.notin_(("withdrawn", "deleted")),
         )
         .order_by(SsnExamCandidate.id.desc())
         .first()
@@ -106,7 +107,7 @@ def _ssn_student_portal_top10(candidate):
         SsnExamCandidate.query
         .filter(
             SsnExamCandidate.exam_id == candidate.exam_id,
-            SsnExamCandidate.status != "withdrawn",
+            SsnExamCandidate.status.notin_(("withdrawn", "deleted")),
             SsnExamCandidate.level_label == candidate.level_label,
             SsnExamCandidate.class_label == candidate.class_label,
         )

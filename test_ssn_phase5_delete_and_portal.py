@@ -173,6 +173,42 @@ class SsnPhase5DeleteAndPortalTests(unittest.TestCase):
             SsnCandidateReferenceCode.query.filter_by(reference_code=code).first()
         )
 
+    def test_admin_candidate_delete_keeps_a_faded_ssn_tombstone(self):
+        candidate = self._candidate()
+        admin = User(
+            username="ssn-delete-admin",
+            full_name="SSN Delete Admin",
+            role="super_admin",
+            is_active=True,
+        )
+        admin.set_password("safe-delete-password")
+        db.session.add(admin)
+        db.session.commit()
+
+        client = self.app.test_client()
+        login_response = client.post(
+            "/admin/login",
+            data={"username": admin.username, "password": "safe-delete-password"},
+            follow_redirects=False,
+        )
+        self.assertEqual(login_response.status_code, 302)
+        with client.session_transaction() as session:
+            session[WORKSPACE_SESSION_KEY] = WORKSPACE_SSN
+
+        response = client.post(
+            f"/admin/ssn-exams/{candidate.exam_id}/candidates/{candidate.id}/delete",
+            data={"confirm_code": candidate.candidate_code},
+            follow_redirects=False,
+        )
+        self.assertEqual(response.status_code, 302)
+        db.session.expire_all()
+        deleted = db.session.get(SsnExamCandidate, candidate.id)
+        self.assertIsNotNone(deleted)
+        self.assertEqual(deleted.status, "deleted")
+        self.assertIsNotNone(
+            SsnCandidateReferenceCode.query.filter_by(reference_code=candidate.candidate_code).first()
+        )
+
     def test_school_edit_waits_for_admin_and_approval_propagates_snapshot(self):
         candidate = self._candidate()
         account = SsnSchoolAccount(

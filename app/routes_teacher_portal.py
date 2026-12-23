@@ -587,7 +587,7 @@ def _ssn_teacher_candidates_for(assignment):
         SsnExamCandidate.query
         .filter(
             SsnExamCandidate.exam_id == assignment.exam_id,
-            SsnExamCandidate.status != "withdrawn",
+            SsnExamCandidate.status.notin_(("withdrawn", "deleted")),
         )
     )
     return query.order_by(SsnExamCandidate.full_name_snapshot.asc(), SsnExamCandidate.id.asc()).all()
@@ -1333,20 +1333,20 @@ def ssn_result_entry():
         candidate = SsnExamCandidate.query.filter_by(
             id=candidate_id,
             exam_id=assignment.exam_id,
-        ).filter(SsnExamCandidate.status != "withdrawn").first()
+        ).filter(SsnExamCandidate.status.notin_(("withdrawn", "deleted"))).first()
         if not candidate:
             lookup_error = "Ardaygaas kuma jiro SSN exam-kan."
     elif assignment and qr_token:
         candidate = SsnExamCandidate.query.filter_by(
             qr_token=qr_token,
             exam_id=assignment.exam_id,
-        ).filter(SsnExamCandidate.status != "withdrawn").first()
+        ).filter(SsnExamCandidate.status.notin_(("withdrawn", "deleted"))).first()
         if not candidate:
             lookup_error = "QR-gaasi kuma xirna imtixaan-gale SSN-kan."
     elif assignment and candidate_code:
         candidate = SsnExamCandidate.query.filter(
             SsnExamCandidate.exam_id == assignment.exam_id,
-            SsnExamCandidate.status != "withdrawn",
+            SsnExamCandidate.status.notin_(("withdrawn", "deleted")),
             db.or_(
                 SsnExamCandidate.candidate_code.ilike(candidate_code),
                 SsnExamCandidate.full_name_snapshot.ilike(f"%{candidate_code}%"),
@@ -1446,7 +1446,7 @@ def ssn_result_entry_save():
     candidate = SsnExamCandidate.query.filter_by(
         id=candidate_id,
         exam_id=assignment.exam_id,
-    ).filter(SsnExamCandidate.status != "withdrawn").first() if candidate_id else None
+    ).filter(SsnExamCandidate.status.notin_(("withdrawn", "deleted"))).first() if candidate_id else None
     if not candidate:
         flash("Marka hore QR scan garee ama geli SSN ID-ga ardayga.", "warning")
         return redirect(url_for("teacher_portal.ssn_result_entry", assignment_id=assignment.id))

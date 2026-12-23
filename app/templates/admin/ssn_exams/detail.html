@@ -2,6 +2,30 @@
 {% block title %}{{ exam.title }} · SSN{% endblock %}
 {% block admin_content %}
 <style>
+  .ssn-candidate-card.is-deleted { opacity: .52; filter: grayscale(.18); border-style: dashed; background: #f5f7fa; }
+  .ssn-candidate-card.is-deleted:hover { transform: none; border-color: #c5d0db; box-shadow: none; }
+  .ssn-candidate-card.is-deleted .ssn-candidate-photo { filter: grayscale(1); }
+  .ssn-candidate-admin-action { display: inline-grid; place-items: center; width: 29px; height: 29px; margin-left: 8px; border: 1px solid #fecdd3; border-radius: 8px; color: #be123c; background: #fff1f2; cursor: pointer; }
+  .ssn-candidate-admin-action:hover { color: #fff; background: #be123c; }
+  .ssn-candidate-delete-dialog { width: min(500px, calc(100vw - 28px)); padding: 0; overflow: hidden; border: 0; border-radius: 22px; color: #102a43; box-shadow: 0 28px 90px rgba(8, 36, 79, .28); }
+  .ssn-candidate-delete-dialog::backdrop { background: rgba(8, 36, 79, .56); backdrop-filter: blur(4px); }
+  .ssn-candidate-delete-head { padding: 21px 23px 17px; color: #fff; background: linear-gradient(135deg, #7f1d1d, #be123c); }
+  .ssn-candidate-delete-head h2 { margin: 0; color: #fff; font-size: 1.05rem; }
+  .ssn-candidate-delete-head p { margin: 4px 0 0; color: #ffe4e6; font-size: .75rem; }
+  .ssn-candidate-delete-body { padding: 19px 23px 23px; }
+  .ssn-candidate-delete-person { padding: 11px 12px; border: 1px solid #fecaca; border-radius: 12px; background: #fff8f8; }
+  .ssn-candidate-delete-person strong { display: block; color: #102a43; font-size: .8rem; }
+  .ssn-candidate-delete-person small { display: block; margin-top: 3px; color: #991b1b; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .68rem; font-weight: 850; }
+  .ssn-candidate-delete-dialog label { display: grid; gap: 6px; margin-top: 14px; color: #7f1d1d; font-size: .72rem; font-weight: 900; }
+  .ssn-candidate-delete-dialog input { box-sizing: border-box; width: 100%; border: 1px solid #fca5a5; border-radius: 10px; padding: 10px 11px; color: #102a43; font: inherit; text-transform: uppercase; }
+  .ssn-candidate-delete-dialog input:focus { outline: 3px solid #fee2e2; border-color: #dc2626; }
+  .ssn-candidate-delete-note { display: flex; gap: 8px; margin-top: 11px; padding: 10px 11px; border: 1px solid #f3d69a; border-radius: 11px; color: #8a5a12; background: #fffbeb; font-size: .7rem; line-height: 1.45; }
+  .ssn-candidate-delete-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 16px; }
+  .ssn-candidate-delete-actions button { border: 0; border-radius: 9px; padding: 9px 12px; font: inherit; font-size: .72rem; font-weight: 900; cursor: pointer; }
+  .ssn-candidate-delete-cancel { color: #315e88; background: #eef5fb; }
+  .ssn-candidate-delete-submit { color: #fff; background: #be123c; }
+</style>
+<style>
   .ssn-page{width:100%;max-width:none;box-sizing:border-box;margin:0;padding:26px clamp(16px,2vw,30px) 64px;color:#102a43}
   .ssn-hero{position:relative;overflow:hidden;display:flex;justify-content:space-between;gap:32px;align-items:flex-end;padding:30px 34px;border-radius:24px;background:linear-gradient(118deg,#071d49 0%,#0b4168 58%,#0f766e 100%);color:#fff;box-shadow:0 18px 42px rgba(7,29,73,.18)}
   .ssn-hero:after{content:"";position:absolute;width:260px;height:260px;right:-72px;top:-125px;border:1px solid rgba(255,255,255,.16);border-radius:50%;box-shadow:0 0 0 28px rgba(255,255,255,.035),0 0 0 58px rgba(255,255,255,.025)}
@@ -426,6 +450,23 @@
     <div class="ssn-panel-header"><div class="ssn-panel-title"><i class="fa-solid fa-users"></i><div><h2><span class="ssn-candidate-head-icon"><i class="fa-solid fa-id-card-clip"></i></span>Xogta imtixaan-galayaasha</h2><p>Dugsi kasta, kadib heer kasta, si gaar ah ayaa loo habeeyey</p></div></div><span class="ssn-chip">{{ candidates|length }} imtixaan-gale</span></div>{% if candidates %}{% macro candidate_tile(candidate) %}<article class="ssn-candidate-card"><span class="ssn-candidate-photo">{% if candidate.photo_path_snapshot %}<img src="{{ asset_url(candidate.photo_path_snapshot) }}" alt="Sawirka {{ candidate.full_name_snapshot }}">{% else %}{{ candidate.full_name_snapshot[:1].upper() }}{% endif %}</span><div class="ssn-candidate-card-body"><strong class="ssn-candidate-card-name">{{ candidate.full_name_snapshot }}</strong>{% if candidate.mother_name_snapshot %}<span class="ssn-candidate-card-mother"><i class="fa-solid fa-person-dress" aria-hidden="true"></i> Hooyo: {{ candidate.mother_name_snapshot }}</span>{% endif %}{% if candidate.phone_snapshot %}<span class="ssn-candidate-card-phone"><i class="fa-solid fa-phone" aria-hidden="true"></i> {{ candidate.phone_snapshot }}</span>{% endif %}<span class="ssn-candidate-card-id"><i class="fa-solid fa-fingerprint"></i>{{ candidate.school_student_id or candidate.candidate_code }}</span><div class="ssn-candidate-card-meta"><span class="ssn-chip class"><i class="fa-solid fa-table-cells-large"></i>{{ candidate.class_label }}</span>{% if candidate.gender_snapshot == 'Male' %}<span class="ssn-chip"><i class="fa-solid fa-person"></i> Wiil</span>{% elif candidate.gender_snapshot == 'Female' %}<span class="ssn-chip"><i class="fa-solid fa-person-dress"></i> Gabar</span>{% endif %}</div><div class="ssn-candidate-card-status">{% if candidate.status == 'verified' %}<span class="ssn-chip green"><i class="fa-solid fa-circle-check"></i> Verified</span>{% elif candidate.status == 'withdrawn' %}<span class="ssn-chip" style="color:#9a3412;background:#ffedd5"><i class="fa-solid fa-ban"></i> Withdrawn</span>{% else %}<span class="ssn-chip"><i class="fa-solid fa-clock"></i> Active</span>{% endif %}<small class="ssn-candidate-card-source">{% if candidate.source_type == 'copied' %}<i class="fa-solid fa-copy"></i> La koobiyeeyey{% else %}<i class="fa-solid fa-file-import"></i> Dibadda{% endif %}</small></div></div></article>{% endmacro %}<div class="ssn-candidate-school-groups">{% for group in school_candidate_groups %}<section class="ssn-candidate-school-group"><div class="ssn-candidate-school-head"><div class="ssn-candidate-school-brand">{% if group.membership.school.logo_path %}<img class="ssn-school-logo" src="{{ asset_url(group.membership.school.logo_path) }}" alt="Logo-ga {{ group.membership.school.name }}">{% else %}<span class="ssn-school-fallback"><i class="fa-solid fa-school"></i></span>{% endif %}<div><strong>{{ group.membership.school.name }}</strong><small>{{ group.membership.school.code }} · Membership-ka exam-kan</small></div></div><span class="ssn-candidate-school-total"><i class="fa-solid fa-users"></i>{{ group.candidates|length }} arday</span></div><div class="ssn-candidate-school-stats"><span class="ssn-chip level"><i class="fa-solid fa-graduation-cap"></i> Form 4: {{ group.stats.form4_total }}</span><span class="ssn-chip class"><i class="fa-solid fa-book-open"></i> 8aad: {{ group.stats.grade8_total }}</span><span class="ssn-chip"><i class="fa-solid fa-person"></i> Wiilal: {{ group.stats.form4_boys + group.stats.grade8_boys }}</span><span class="ssn-chip"><i class="fa-solid fa-person-dress"></i> Gabdho: {{ group.stats.form4_girls + group.stats.grade8_girls }}</span></div><div class="ssn-candidate-level-groups"><section class="ssn-candidate-level-group form4"><div class="ssn-candidate-level-head"><div class="ssn-candidate-level-title"><span class="ssn-candidate-level-icon"><i class="fa-solid fa-graduation-cap"></i></span><div><strong>Dugsi Sare · Form 4</strong><small>Imtixaan-galayaasha heerkan</small></div></div><span class="ssn-candidate-level-count">{{ group.form4_candidates|length }} arday</span></div>{% if group.form4_candidates %}<div class="ssn-candidate-grid">{% for candidate in group.form4_candidates %}{{ candidate_tile(candidate) }}{% endfor %}</div>{% else %}<div class="ssn-candidate-level-empty">Weli Form 4 arday laguma darin dugsigan.</div>{% endif %}</section><section class="ssn-candidate-level-group grade8"><div class="ssn-candidate-level-head"><div class="ssn-candidate-level-title"><span class="ssn-candidate-level-icon"><i class="fa-solid fa-book-open"></i></span><div><strong>Dugsi Dhexe · 8aad</strong><small>Imtixaan-galayaasha heerkan</small></div></div><span class="ssn-candidate-level-count">{{ group.grade8_candidates|length }} arday</span></div>{% if group.grade8_candidates %}<div class="ssn-candidate-grid">{% for candidate in group.grade8_candidates %}{{ candidate_tile(candidate) }}{% endfor %}</div>{% else %}<div class="ssn-candidate-level-empty">Weli 8aad arday laguma darin dugsigan.</div>{% endif %}</section>{% if group.other_candidates %}<section class="ssn-candidate-level-group"><div class="ssn-candidate-level-head"><div class="ssn-candidate-level-title"><span class="ssn-candidate-level-icon"><i class="fa-solid fa-circle-question"></i></span><div><strong>Xog kale</strong><small>Heer aan weli la aqoonsan</small></div></div><span class="ssn-candidate-level-count">{{ group.other_candidates|length }} arday</span></div><div class="ssn-candidate-grid">{% for candidate in group.other_candidates %}{{ candidate_tile(candidate) }}{% endfor %}</div></section>{% endif %}</div></section>{% endfor %}</div>{% else %}<div class="ssn-empty"><i class="fa-solid fa-users-slash"></i><p>Weli imtixaan-gale lama hayo.</p></div>{% endif %}
   </section>
 
+  <div id="ssn-candidate-delete-records" hidden>
+    {% for candidate in candidates %}
+      <span data-candidate-delete-record data-candidate-code="{{ candidate.candidate_code }}" data-school-id="{{ candidate.school_student_id or '' }}" data-status="{{ candidate.status }}" data-name="{{ candidate.full_name_snapshot }}" data-delete-url="{{ url_for('ssn_exam.delete_candidate', exam_id=exam.id, candidate_id=candidate.id) }}"></span>
+    {% endfor %}
+  </div>
+  <dialog class="ssn-candidate-delete-dialog" id="ssnCandidateDeleteDialog" aria-labelledby="ssnCandidateDeleteTitle">
+    <div class="ssn-candidate-delete-head"><h2 id="ssnCandidateDeleteTitle"><i class="fa-solid fa-trash-can"></i> Tirtir imtixaan-gale</h2><p>Ardayga waxaa laga joojinayaa shaqooyinka SSN, balse record-kiisa taariikhiga ah wuu sii muuqanayaa.</p></div>
+    <div class="ssn-candidate-delete-body">
+      <div class="ssn-candidate-delete-person"><strong id="ssnCandidateDeleteName">Ardayga</strong><small id="ssnCandidateDeleteCode">SSN</small></div>
+      <form method="post" id="ssnCandidateDeleteForm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label for="ssnCandidateDeleteCodeInput">Geli code-ka si aad u xaqiijiso<input id="ssnCandidateDeleteCodeInput" name="confirm_code" required autocomplete="off"></label>
+        <div class="ssn-candidate-delete-note"><i class="fa-solid fa-circle-info"></i><span>Portalka dugsiga wuxuu ku muujin doonaa ardaygan mid cirroobay oo leh calaamadda <strong>La tirtiray</strong>.</span></div>
+        <div class="ssn-candidate-delete-actions"><button class="ssn-candidate-delete-cancel" type="button" data-close-candidate-delete>Ka noqo</button><button class="ssn-candidate-delete-submit" type="submit"><i class="fa-solid fa-trash-can"></i> Xaqiiji tirtiridda</button></div>
+      </form>
+    </div>
+  </dialog>
   <details class="ssn-panel ssn-danger" aria-label="Tirtir SSN exam-ka">
     <summary><i class="fa-solid fa-trash-can"></i> Tirtir xogta SSN exam-kan</summary>
     <p>Waxay tirtiraysaa snapshot-yada imtixaan-galayaasha, dugsiyada exam-kan ku xiran, submission logins, papers, results, halls, seats iyo SSN mappings. <strong>Taysiir core Students iyo xogtooda lama tirtirayo.</strong></p>
@@ -436,6 +477,61 @@
     </form>
   </details>
 </main>
+<script>
+(function () {
+  const records = Array.from(document.querySelectorAll("[data-candidate-delete-record]"));
+  const dialog = document.getElementById("ssnCandidateDeleteDialog");
+  const form = document.getElementById("ssnCandidateDeleteForm");
+  const name = document.getElementById("ssnCandidateDeleteName");
+  const code = document.getElementById("ssnCandidateDeleteCode");
+  const codeInput = document.getElementById("ssnCandidateDeleteCodeInput");
+  const byIdentity = (card) => {
+    const text = card.querySelector(".ssn-candidate-card-id")?.textContent || "";
+    return records.find((record) => {
+      const candidateCode = record.dataset.candidateCode || "";
+      const schoolId = record.dataset.schoolId || "";
+      return (candidateCode && text.includes(candidateCode)) || (schoolId && text.includes(schoolId));
+    });
+  };
+  const openDelete = (record) => {
+    if (!dialog || !form || !record) return;
+    form.action = record.dataset.deleteUrl || "";
+    name.textContent = record.dataset.name || "Ardayga";
+    code.textContent = record.dataset.candidateCode || "SSN";
+    codeInput.value = "";
+    dialog.showModal();
+    codeInput.focus();
+  };
+  document.querySelectorAll(".ssn-candidate-card").forEach((card) => {
+    const record = byIdentity(card);
+    if (!record) return;
+    if (record.dataset.status === "deleted") {
+      card.classList.add("is-deleted");
+      const status = card.querySelector(".ssn-candidate-card-status");
+      if (status) {
+        const source = status.querySelector(".ssn-candidate-card-source");
+        status.textContent = "";
+        status.insertAdjacentHTML("beforeend", '<span class="ssn-chip" style="color:#64748b;background:#e2e8f0"><i class="fa-solid fa-trash-can"></i> La tirtiray</span>');
+        if (source) status.appendChild(source);
+      }
+      return;
+    }
+    const body = card.querySelector(".ssn-candidate-card-body");
+    if (!body) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ssn-candidate-admin-action";
+    button.title = "Tirtir imtixaan-galahan";
+    button.setAttribute("aria-label", "Tirtir " + (record.dataset.name || "imtixaan-gale"));
+    button.innerHTML = '<i class="fa-solid fa-trash-can" aria-hidden="true"></i>';
+    button.addEventListener("click", () => openDelete(record));
+    const cardName = body.querySelector(".ssn-candidate-card-name");
+    if (cardName) cardName.appendChild(button);
+  });
+  document.querySelectorAll("[data-close-candidate-delete]").forEach((button) => button.addEventListener("click", () => dialog?.close()));
+  dialog?.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+})();
+</script>
 <script>
 (function () {
   function closeDialog(id) {
