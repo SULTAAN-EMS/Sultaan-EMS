@@ -5,9 +5,12 @@ import io
 import re
 import unicodedata
 from dataclasses import dataclass
+from pathlib import Path
+from urllib.request import urlopen
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.comments import Comment
+from openpyxl.drawing.image import Image as ExcelImage
 from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Protection, Side
 from openpyxl.worksheet.datavalidation import DataValidation
@@ -314,7 +317,47 @@ def import_candidate_rows(*, exam, exam_school, rows, source_type, imported_by_i
     return batch
 
 
-def create_ssn_candidate_template():
+def _template_logo_bytes(logo_path):
+    """Read a local or remote SSN logo for embedding into the workbook."""
+    if not logo_path:
+        return None
+    value = str(logo_path).strip().replace("\\", "/")
+    try:
+        if value.startswith(("http://", "https://")):
+            return urlopen(value, timeout=5).read()
+        from flask import current_app
+
+        static_root = Path(current_app.static_folder)
+        if value.startswith("/uploads/"):
+            path = static_root / value.lstrip("/")
+        elif value.startswith("/static/"):
+            path = static_root / value[len("/static/"):]
+        elif value.startswith("uploads/"):
+            path = static_root / value
+        else:
+            path = static_root / value.lstrip("/")
+        return path.read_bytes()
+    except Exception:
+        return None
+
+
+def _add_template_logo(sheet, logo_path):
+    payload = _template_logo_bytes(logo_path)
+    if not payload:
+        return False
+    try:
+        image = ExcelImage(io.BytesIO(payload))
+        max_size = 42
+        scale = min(max_size / max(image.width, 1), max_size / max(image.height, 1))
+        image.width = max(1, int(image.width * scale))
+        image.height = max(1, int(image.height * scale))
+        sheet.add_image(image, "A1")
+        return True
+    except Exception:
+        return False
+
+
+def create_ssn_candidate_template(*, organization_name=None, organization_logo_path=None, school_name=None, exam_title=None):
     """Build the polished, dropdown-driven SSN candidate workbook."""
     workbook = Workbook()
     sheet = workbook.active
@@ -344,28 +387,38 @@ def create_ssn_candidate_template():
 
     sheet.sheet_view.showGridLines = False
     sheet.sheet_view.zoomScale = 90
-    sheet.merge_cells("A1:F1")
-    sheet["A1"] = "SSN · DIIWAANGELINTA ARDAYDA"
-    sheet["A1"].font = Font(name="Aptos Display", size=18, bold=True, color=white)
+    sheet["A1"] = "SSN"
+    sheet["A1"].font = Font(name="Aptos Display", size=14, bold=True, color=white)
     sheet["A1"].fill = title_fill
-    sheet["A1"].alignment = Alignment(horizontal="left", vertical="center")
-    sheet.row_dimensions[1].height = 34
+    sheet["A1"].alignment = Alignment(horizontal="center", vertical="center")
+    sheet["A1"].border = border
+    sheet.merge_cells("B1:F1")
+    sheet["B1"] = (organization_name or "SSN · Midowga Imtixaanka Dhexe").upper()
+    sheet["B1"].font = Font(name="Aptos Display", size=16, bold=True, color=white)
+    sheet["B1"].fill = title_fill
+    sheet["B1"].alignment = Alignment(horizontal="left", vertical="center")
+    _add_template_logo(sheet, organization_logo_path)
+    sheet.row_dimensions[1].height = 46
     sheet.merge_cells("A2:F2")
-    sheet["A2"] = "Excel-kan waxaa loogu talagalay hal dugsi. Level iyo Class ka dooro dropdown-ka; ID-ga SSN system-ka ayaa si automatic ah u sameynaya."
+    sheet["A2"] = "SSN · DIIWAANGELINTA ARDAYDA"
     sheet["A2"].font = Font(name="Aptos", size=10, color=white, italic=True)
     sheet["A2"].fill = subtitle_fill
-    sheet["A2"].alignment = Alignment(wrap_text=True, vertical="center")
+    sheet["A2"].alignment = Alignment(horizontal="center", vertical="center")
     sheet.row_dimensions[2].height = 29
     sheet.merge_cells("A3:F3")
-    sheet["A3"] = "Qasab: Magaca ardayga 4+ magac · Magaca hooyada 3+ magac · Teleefan · Jinsi · Level · Class"
+    school_display = school_name or "Dugsiga: waxaa lagu dooranayaa marka file-ka la upload-gareynayo"
+    exam_display = f" · {exam_title}" if exam_title else ""
+    sheet["A3"] = f"{school_display}{exam_display}"
     sheet["A3"].font = Font(name="Aptos", size=10, bold=True, color=ink)
     sheet["A3"].fill = soft_fill
-    sheet["A3"].alignment = Alignment(wrap_text=True, vertical="center")
+    sheet["A3"].alignment = Alignment(horizontal="center", wrap_text=True, vertical="center")
     sheet.row_dimensions[3].height = 25
     sheet.merge_cells("A4:F4")
-    sheet["A4"] = "Tusaale iyo sharaxaad dheeraad ah waxaad ka heli kartaa tabs-ka Tilmaamaha iyo Tusaale."
+    sheet["A4"] = "Xog waajib ah: Magaca ardayga ugu yaraan 4 magac · Magaca hooyada ugu yaraan 3 magac · Teleefan · Jinsi · Level · Class"
     sheet["A4"].font = Font(name="Aptos", size=9, color=muted, italic=True)
-    sheet["A4"].alignment = Alignment(vertical="center")
+    sheet["A4"].alignment = Alignment(horizontal="center", wrap_text=True, vertical="center")
+    sheet["A4"].fill = soft_fill
+    sheet.row_dimensions[4].height = 28
     headers = ["Magaca Ardayga", "Magaca Hooyada", "Teleefanka", "Jinsiga", "Level", "Class / Fasalka"]
     for column, value in enumerate(headers, start=1):
         cell = sheet.cell(row=5, column=column, value=value)
@@ -385,7 +438,7 @@ def create_ssn_candidate_template():
     for coordinate, text in comments.items():
         sheet[coordinate].comment = Comment(text, "SSN")
 
-    widths = {"A": 31, "B": 28, "C": 20, "D": 14, "E": 20, "F": 20}
+    widths = {"A": 42, "B": 38, "C": 20, "D": 14, "E": 20, "F": 22}
     for column, width in widths.items():
         sheet.column_dimensions[column].width = width
     for row in range(6, MAX_IMPORT_ROWS + 6):
@@ -394,7 +447,7 @@ def create_ssn_candidate_template():
             cell.border = border
             cell.fill = input_fill if row % 2 else PatternFill("solid", fgColor="F5FAFD")
             cell.font = Font(name="Aptos", size=10, color=ink)
-            cell.alignment = Alignment(vertical="center", wrap_text=False)
+            cell.alignment = Alignment(vertical="center", wrap_text=column in {1, 2})
             cell.protection = Protection(locked=False)
         sheet.row_dimensions[row].height = 22
     sheet.freeze_panes = "A6"
@@ -477,11 +530,11 @@ def create_ssn_candidate_template():
     instruction_rows = [
         (4, "1", "Hal file dugsi kasta", "File-kan waxaa isticmaala hal school account oo keliya. School-ka waxaa system-ku ka qaadanayaa login-ka, sidaas darteed school kale lama dhex gelin karo."),
         (5, "2", "Level iyo Class", "Level ka dooro Dugsi Sare ama Dugsi Dhexe. Class-ka wuxuu si automatic ah ugu xirmayaa Form 4 ama 8aad. Form 4 iyo 8aad ma aha Level."),
-        (6, "3", "Magacyada", "Magaca ardayga geli ugu yaraan 4 magac; magaca hooyada ugu yaraan 3 magac. System-ku wuxuu nadiifinayaa spacing-ka iyo xarafka koowaad."),
+        (6, "3", "Magacyada", "4+ iyo 3+ waa ugu yaraan, ma aha tiro go'an. Magacyo ka badan waa la aqbalayaa; ha ku darin magac aan ka muuqan xogta rasmiga ah."),
         (7, "4", "Teleefanka", "Qaabab kala duwan waa la aqbalayaa, sida +252 61..., 25261..., 061... ama 61.... System-ku wuxuu u kaydinayaa qaab nadiif ah."),
         (8, "5", "ID-ga SSN", "ID ha ku qorin Excel-ka. SSN + prefix-ka school-ka + serial-ka guud waxaa si ammaan ah u sameynaya database-ka."),
         (9, "6", "Sawirka ardayga", "Sawirrada Excel-ka laguma darin. Upload-ka kadib waxaad sawir ku dari kartaa arday kasta ama waxaad isticmaali kartaa bulk photo upload."),
-        (10, "7", "Kahor upload", "Ka saar tusaalooyinka haddii aad sheet-ka Tusaale wax ka soo guurisay. Sheet-ka Ardayda SSN wuxuu ku bilaabmaa rows madhan oo diyaarsan."),
+        (10, "7", "Kahor upload", "Upload-ku wuxuu akhriyaa tab-ka Ardayda SSN oo keliya. Tab-ka Tusaale waa sharaxaad gooni ah, rows madhanna lama kaydinayo."),
     ]
     for row, number, title, body in instruction_rows:
         instructions.cell(row=row, column=2, value=number).font = Font(name="Aptos", size=11, bold=True, color=teal)
@@ -524,7 +577,7 @@ def create_ssn_candidate_template():
             cell.fill = mint_fill if row_number % 2 else soft_fill
             cell.border = border
             cell.font = Font(name="Aptos", size=10, color=ink)
-            cell.alignment = Alignment(vertical="center")
+            cell.alignment = Alignment(vertical="center", wrap_text=column in {1, 2})
     for column, width in widths.items():
         examples.column_dimensions[column].width = width
     examples.freeze_panes = "A5"

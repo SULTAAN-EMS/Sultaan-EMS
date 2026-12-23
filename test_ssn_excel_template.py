@@ -1,6 +1,8 @@
 import io
 import unittest
+from pathlib import Path
 
+from flask import Flask
 from openpyxl import load_workbook
 from werkzeug.datastructures import FileStorage
 
@@ -52,6 +54,25 @@ class SsnExcelTemplateTests(unittest.TestCase):
         self.assertEqual(result.rows[0]["level_label"], "Dugsi Sare")
         self.assertEqual(result.rows[0]["class_label"], "Form 4")
         self.assertEqual(result.rows[0]["phone"], "+252 61 0000000")
+
+    def test_template_embeds_organization_logo_and_school_identity(self):
+        app = Flask(
+            __name__,
+            static_folder=str(Path(__file__).resolve().parent / "app" / "static"),
+        )
+        with app.app_context():
+            payload = create_ssn_candidate_template(
+                organization_name="Somalia Schools Network",
+                organization_logo_path="/images/sultaan-ems-owner-logo-sample.jpg",
+                school_name="Dugsiga SOS",
+                exam_title="Imtixaanka Dhexe ee SSN",
+            ).getvalue()
+
+        workbook = load_workbook(io.BytesIO(payload))
+        sheet = workbook["Ardayda SSN"]
+        self.assertIn("SOMALIA SCHOOLS NETWORK", sheet["B1"].value)
+        self.assertIn("Dugsiga SOS", sheet["A3"].value)
+        self.assertEqual(len(sheet._images), 1)
 
     def test_mismatched_level_and_class_is_rejected(self):
         workbook = load_workbook(

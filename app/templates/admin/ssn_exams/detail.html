@@ -311,9 +311,9 @@
     <div class="ssn-dialog-body">
       <form class="ssn-form" method="post" enctype="multipart/form-data" action="{{ url_for('ssn_exam.admin_import_candidates', exam_id=exam.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <label>Dugsiga<select name="exam_school_id" required><option value="">Dooro dugsiga</option>{% for membership in schools %}<option value="{{ membership.id }}">{{ membership.school.name }}</option>{% endfor %}</select></label>
+        <label>Dugsiga<select name="exam_school_id" id="ssnAdminImportSchool" required><option value="">Dooro dugsiga</option>{% for membership in schools %}<option value="{{ membership.id }}">{{ membership.school.name }}</option>{% endfor %}</select></label>
         <label>File-ka ardayda<input type="file" name="candidate_file" accept=".csv,.xlsx" required></label>
-        <a class="ssn-template" href="{{ url_for('ssn_exam.admin_template_xlsx', exam_id=exam.id) }}"><i class="fa-solid fa-file-excel"></i> Soo dejiso Excel template-ka SSN</a>
+        <a class="ssn-template" id="ssnAdminTemplateLink" data-template-base="{{ url_for('ssn_exam.admin_template_xlsx', exam_id=exam.id) }}" href="{{ url_for('ssn_exam.admin_template_xlsx', exam_id=exam.id) }}"><i class="fa-solid fa-file-excel"></i> Soo dejiso Excel template-ka SSN</a>
         <div class="ssn-dialog-actions"><button class="ssn-btn secondary" type="button" data-close-dialog="importCandidatesDialog">Jooji</button><button class="ssn-btn" type="submit"><i class="fa-solid fa-upload"></i> Import CSV/XLSX</button></div>
       </form>
     </div>
@@ -495,6 +495,15 @@
     }
     adminCandidateLevel.addEventListener("change", syncAdminCandidateClasses);
     syncAdminCandidateClasses();
+  }
+  var adminImportSchool = document.getElementById("ssnAdminImportSchool");
+  var adminTemplateLink = document.getElementById("ssnAdminTemplateLink");
+  if (adminImportSchool && adminTemplateLink) {
+    adminImportSchool.addEventListener("change", function () {
+      var url = new URL(adminTemplateLink.dataset.templateBase, window.location.origin);
+      if (adminImportSchool.value) url.searchParams.set("school_id", adminImportSchool.value);
+      adminTemplateLink.href = url.toString();
+    });
   }
   document.querySelectorAll("dialog.ssn-dialog").forEach(function (dialog) {
     dialog.addEventListener("click", function (event) {

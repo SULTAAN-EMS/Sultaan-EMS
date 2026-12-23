@@ -2022,9 +2022,16 @@ def _csv_template_response():
     )
 
 
-def _xlsx_template_response():
+def _xlsx_template_response(*, organization=None, school_name=None, exam_title=None):
+    organization_name = getattr(organization, "name", None) or "SSN · Midowga Imtixaanka Dhexe"
+    organization_logo_path = getattr(organization, "logo_path", None)
     return Response(
-        create_ssn_candidate_template().getvalue(),
+        create_ssn_candidate_template(
+            organization_name=organization_name,
+            organization_logo_path=organization_logo_path,
+            school_name=school_name,
+            exam_title=exam_title,
+        ).getvalue(),
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": "attachment; filename=ssn-candidate-template.xlsx"},
     )
@@ -2037,7 +2044,15 @@ def submission_template():
 
 @ssn_submission_bp.get("/submit/template.xlsx")
 def submission_template_xlsx():
-    return _xlsx_template_response()
+    account = _submission_account()
+    if not account:
+        return _xlsx_template_response()
+    membership = account.exam_school
+    return _xlsx_template_response(
+        organization=membership.exam.organization,
+        school_name=membership.school.name,
+        exam_title=membership.exam.title,
+    )
 
 
 @ssn_submission_bp.get("/verify/<token>")
@@ -2538,8 +2553,20 @@ def admin_template(exam_id):
 @ssn_exam_bp.get("/<int:exam_id>/template.xlsx")
 @ssn_admin_required
 def admin_template_xlsx(exam_id):
-    SsnJointExam.query.get_or_404(exam_id)
-    return _xlsx_template_response()
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    school_name = None
+    raw_school_id = (request.args.get("school_id") or "").strip()
+    if raw_school_id.isdigit():
+        membership = SsnExamSchool.query.filter_by(
+            id=int(raw_school_id),
+            exam_id=exam.id,
+        ).first()
+        school_name = membership.school.name if membership else None
+    return _xlsx_template_response(
+        organization=exam.organization,
+        school_name=school_name,
+        exam_title=exam.title,
+    )
 
 
 @ssn_submission_bp.post("/submit/logout")
