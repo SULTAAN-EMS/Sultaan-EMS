@@ -297,7 +297,7 @@
       <form class="ssn-form" method="post" action="{{ url_for('ssn_exam.add_candidate', exam_id=exam.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label>Dugsiga<select name="exam_school_id" required>{% for membership in schools %}<option value="{{ membership.id }}">{{ membership.school.name }}</option>{% else %}<option value="">Marka hore ku dar dugsi</option>{% endfor %}</select></label>
-        <div class="ssn-form-grid"><label>Student code<input name="source_student_code" placeholder="TIS001"></label><label>External reference<input name="external_reference" placeholder="DUGSI-0001"></label><label class="wide">Magaca imtixaan-galaha<input name="full_name" placeholder="Magaca oo buuxa"></label><label>Heerka<input name="level_label" placeholder="Form 4 ama Grade 8" required></label><label>Fasalka<input name="class_label" placeholder="Form 4 A / Grade 8 B" required></label><label>Jinsiga<select name="gender"><option value="">Dooro jinsiga</option><option value="Male">Wiil</option><option value="Female">Gabar</option></select></label><label class="wide">Section<input name="section_label" placeholder="A"></label></div>
+        <div class="ssn-form-grid"><label>Student code<input name="source_student_code" placeholder="TIS001"></label><label>External reference<input name="external_reference" placeholder="DUGSI-0001"></label><label class="wide">Magaca imtixaan-galaha<input name="full_name" placeholder="Magaca oo buuxa"></label><label>Heerka<select name="level_label" id="ssnAdminCandidateLevel" required><option value="">Dooro heerka</option><option value="Dugsi Sare">Dugsi Sare</option><option value="Dugsi Dhexe">Dugsi Dhexe</option></select></label><label>Fasalka<select name="class_label" id="ssnAdminCandidateClass" required><option value="">Marka hore dooro heerka</option>{% for option in class_options %}<option value="{{ option.label }}" data-scope="{{ option.scope }}">{{ option.label }}</option>{% endfor %}</select></label><label>Jinsiga<select name="gender"><option value="">Dooro jinsiga</option><option value="Male">Wiil</option><option value="Female">Gabar</option></select></label><label class="wide">Section<input name="section_label" placeholder="A"></label></div>
         <div class="ssn-dialog-actions"><button class="ssn-btn secondary" type="button" data-close-dialog="addCandidateDialog">Jooji</button><button class="ssn-btn" type="submit"><i class="fa-solid fa-user-plus"></i> Samee xogta</button></div>
       </form>
     </div>
@@ -313,7 +313,7 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label>Dugsiga<select name="exam_school_id" required><option value="">Dooro dugsiga</option>{% for membership in schools %}<option value="{{ membership.id }}">{{ membership.school.name }}</option>{% endfor %}</select></label>
         <label>File-ka ardayda<input type="file" name="candidate_file" accept=".csv,.xlsx" required></label>
-        <a class="ssn-template" href="{{ url_for('ssn_exam.admin_template', exam_id=exam.id) }}"><i class="fa-solid fa-download"></i> Soo dejiso CSV template</a>
+        <a class="ssn-template" href="{{ url_for('ssn_exam.admin_template_xlsx', exam_id=exam.id) }}"><i class="fa-solid fa-file-excel"></i> Soo dejiso Excel template-ka SSN</a>
         <div class="ssn-dialog-actions"><button class="ssn-btn secondary" type="button" data-close-dialog="importCandidatesDialog">Jooji</button><button class="ssn-btn" type="submit"><i class="fa-solid fa-upload"></i> Import CSV/XLSX</button></div>
       </form>
     </div>
@@ -481,6 +481,21 @@
       button.setAttribute("aria-label", isVisible ? "Muuji password-ka" : "Qari password-ka");
     });
   });
+  var adminCandidateLevel = document.getElementById("ssnAdminCandidateLevel");
+  var adminCandidateClass = document.getElementById("ssnAdminCandidateClass");
+  if (adminCandidateLevel && adminCandidateClass) {
+    var allClassOptions = Array.from(adminCandidateClass.options).slice(1);
+    function syncAdminCandidateClasses() {
+      var selectedLevel = adminCandidateLevel.value;
+      adminCandidateClass.innerHTML = "<option value=''>Dooro fasalka</option>";
+      allClassOptions.forEach(function (option) {
+        if (option.dataset.scope === selectedLevel) adminCandidateClass.appendChild(option.cloneNode(true));
+      });
+      adminCandidateClass.disabled = !selectedLevel;
+    }
+    adminCandidateLevel.addEventListener("change", syncAdminCandidateClasses);
+    syncAdminCandidateClasses();
+  }
   document.querySelectorAll("dialog.ssn-dialog").forEach(function (dialog) {
     dialog.addEventListener("click", function (event) {
       if (event.target === dialog) dialog.close();

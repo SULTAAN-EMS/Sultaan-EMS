@@ -180,7 +180,7 @@ class SsnPhase5DeleteAndPortalTests(unittest.TestCase):
                 "mother_name": "Aamina Xasan Cabdi",
                 "phone": "+252 61 0000000",
                 "gender": "Female",
-                "level_label": "Grade 8",
+                "level_label": "Dugsi Dhexe",
                 "class_label": "8aad",
             },
             follow_redirects=False,
@@ -214,7 +214,7 @@ class SsnPhase5DeleteAndPortalTests(unittest.TestCase):
         db.session.expire_all()
         updated = db.session.get(SsnExamCandidate, candidate.id)
         self.assertEqual(updated.full_name_snapshot, "Magac Cusub Ardayga Tijaabo")
-        self.assertEqual(updated.level_label, "Grade 8")
+        self.assertEqual(updated.level_label, "Dugsi Dhexe")
         self.assertEqual(updated.class_label, "8aad")
         self.assertEqual(updated.gender_snapshot, "Female")
         self.assertEqual(SsnSeatAssignment.query.filter_by(candidate_id=candidate.id).count(), 0)

@@ -52,7 +52,7 @@ from .ssn_exam_models import (
     SsnTeacherAssignment,
 )
 from .ssn_exam_service import _new_candidate_code, _reference_code_config, _reference_code_matches_config, copy_student_snapshot, create_external_snapshot, issue_admission_card, migrate_legacy_school_student_ids, prepare_core_roster, preview_next_school_student_id, sync_copied_candidate_maps
-from .ssn_import import import_candidate_rows, parse_candidate_file, validate_against_exam, validate_candidate_fields
+from .ssn_import import create_ssn_candidate_template, import_candidate_rows, is_middle_level, is_secondary_level, parse_candidate_file, validate_against_exam, validate_candidate_fields
 from .security import ALLOWED_PHOTOS, allowed_file
 from .workspace_context import WORKSPACE_SESSION_KEY, WORKSPACE_SSN, current_workspace
 
@@ -411,10 +411,9 @@ def detail(exam_id):
     for exam_school_id, level_label, gender, count in grouped_levels:
         stats = school_stats.setdefault(exam_school_id, empty_school_stats.copy())
         stats["total"] += count
-        normalized_level = (level_label or "").strip().casefold()
-        if "form 4" in normalized_level or "dugsi sare" in normalized_level:
+        if is_secondary_level(level_label):
             level_key = "form4"
-        elif "grade 8" in normalized_level or "8aad" in normalized_level or "dugsi dhexe" in normalized_level:
+        elif is_middle_level(level_label):
             level_key = "grade8"
         else:
             continue
@@ -522,9 +521,9 @@ def detail(exam_id):
         {
             "membership": membership,
             "candidates": [candidate for candidate in candidates if candidate.exam_school_id == membership.id],
-            "form4_candidates": [candidate for candidate in candidates if candidate.exam_school_id == membership.id and candidate.level_label == "Form 4"],
-            "grade8_candidates": [candidate for candidate in candidates if candidate.exam_school_id == membership.id and candidate.level_label in {"Grade 8", "8aad"}],
-            "other_candidates": [candidate for candidate in candidates if candidate.exam_school_id == membership.id and candidate.level_label not in {"Form 4", "Grade 8", "8aad"}],
+            "form4_candidates": [candidate for candidate in candidates if candidate.exam_school_id == membership.id and is_secondary_level(candidate.level_label)],
+            "grade8_candidates": [candidate for candidate in candidates if candidate.exam_school_id == membership.id and is_middle_level(candidate.level_label)],
+            "other_candidates": [candidate for candidate in candidates if candidate.exam_school_id == membership.id and not is_secondary_level(candidate.level_label) and not is_middle_level(candidate.level_label)],
             "stats": school_stats.get(membership.id, empty_school_stats.copy()),
         }
         for membership in schools
@@ -553,6 +552,7 @@ def detail(exam_id):
         unmapped_count=unmapped_count,
         organization=exam.organization,
         legacy_candidate_count=legacy_candidate_count,
+        class_options=_ssn_submission_class_options(),
     )
 
 
@@ -1150,7 +1150,7 @@ def add_candidate(exam_id):
         flash("Imtixaan-galaha lama kaydin: " + ", ".join(structural_errors or field_errors), "warning")
         return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
     if not level_label or not class_label:
-        flash("Heerka (Form 4/Grade 8) iyo fasalku waa qasab.", "warning")
+        flash("Heerka (Dugsi Sare/Dugsi Dhexe) iyo fasalku waa qasab.", "warning")
         return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
     if not source_code and not candidate_fields.get("gender"):
         flash("Arday dibadda ah wuxuu u baahan yahay jinsiga: dooro Wiil ama Gabar.", "warning")
@@ -1717,7 +1717,7 @@ def _apply_candidate_change_snapshot(candidate, snapshot):
 
 
 def _ssn_submission_class_options():
-    """Return the active Form 4/Grade 8 class labels configured by admin."""
+    """Return active SSN classes with a separate Level scope."""
     rows = (
         AcademicClass.query
         .filter_by(is_active=True)
@@ -1732,10 +1732,10 @@ def _ssn_submission_class_options():
         if not label:
             continue
         if "form 4" in normalized or "form four" in normalized or "4aad" in normalized:
-            scope = "Form 4"
+            scope = "Dugsi Sare"
             display_label = "Form 4" if normalized in {"form 4", "form four", "4aad"} else label
         elif "grade 8" in normalized or "8aad" in normalized or "class 8" in normalized:
-            scope = "Grade 8"
+            scope = "Dugsi Dhexe"
             display_label = "8aad" if normalized in {"grade 8", "8aad", "class 8"} else label
         else:
             continue
@@ -1744,10 +1744,10 @@ def _ssn_submission_class_options():
             continue
         seen.add(key)
         options.append({"label": display_label, "scope": scope})
-    if not any(item["scope"] == "Form 4" for item in options):
-        options.append({"label": "Form 4", "scope": "Form 4"})
-    if not any(item["scope"] == "Grade 8" for item in options):
-        options.append({"label": "8aad", "scope": "Grade 8"})
+    if not any(item["scope"] == "Dugsi Sare" for item in options):
+        options.append({"label": "Form 4", "scope": "Dugsi Sare"})
+    if not any(item["scope"] == "Dugsi Dhexe" for item in options):
+        options.append({"label": "8aad", "scope": "Dugsi Dhexe"})
     return options
 
 
@@ -1804,8 +1804,8 @@ def dashboard():
         )
         .all()
     } if candidates else set()
-    form4_candidates = [candidate for candidate in candidates if candidate.level_label == "Form 4"]
-    grade8_candidates = [candidate for candidate in candidates if candidate.level_label in {"Grade 8", "8aad"}]
+    form4_candidates = [candidate for candidate in candidates if is_secondary_level(candidate.level_label)]
+    grade8_candidates = [candidate for candidate in candidates if is_middle_level(candidate.level_label)]
     other_candidates = [candidate for candidate in candidates if candidate not in form4_candidates and candidate not in grade8_candidates]
     return render_template(
         "ssn_submission/dashboard.html",
@@ -1989,7 +1989,7 @@ def import_submission_candidates():
         return redirect(url_for("ssn_submission.submission_login"))
     membership = account.exam_school
     uploaded = request.files.get("candidate_file")
-    result = parse_candidate_file(uploaded, require_mother_name=True) if uploaded else None
+    result = parse_candidate_file(uploaded, require_mother_name=True, require_phone=True) if uploaded else None
     errors = list(result.errors if result else ["File lama dooran."])
     if not errors:
         errors.extend(validate_against_exam(membership.exam, result.rows))
@@ -2013,8 +2013,8 @@ def import_submission_candidates():
     return redirect(url_for("ssn_submission.dashboard"))
 
 
-def _template_response():
-    body = "full_name,mother_name,phone,external_reference,gender,level_label,class_label,section_label\nExample Student Name Here,Mother Name Here,+252 61 0000000,SOS-0001,Female,Grade 8,Grade 8 A,A\n"
+def _csv_template_response():
+    body = "full_name,mother_name,phone,external_reference,gender,level_label,class_label,section_label\nExample Student Name Here,Mother Name Here,+252 61 0000000,,Female,Dugsi Dhexe,8aad,A\n"
     return Response(
         body,
         mimetype="text/csv",
@@ -2022,9 +2022,22 @@ def _template_response():
     )
 
 
+def _xlsx_template_response():
+    return Response(
+        create_ssn_candidate_template().getvalue(),
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": "attachment; filename=ssn-candidate-template.xlsx"},
+    )
+
+
 @ssn_submission_bp.get("/submit/template.csv")
 def submission_template():
-    return _template_response()
+    return _csv_template_response()
+
+
+@ssn_submission_bp.get("/submit/template.xlsx")
+def submission_template_xlsx():
+    return _xlsx_template_response()
 
 
 @ssn_submission_bp.get("/verify/<token>")
@@ -2519,7 +2532,14 @@ def scan_ssn_paper_qr(token):
 @ssn_admin_required
 def admin_template(exam_id):
     SsnJointExam.query.get_or_404(exam_id)
-    return _template_response()
+    return _csv_template_response()
+
+
+@ssn_exam_bp.get("/<int:exam_id>/template.xlsx")
+@ssn_admin_required
+def admin_template_xlsx(exam_id):
+    SsnJointExam.query.get_or_404(exam_id)
+    return _xlsx_template_response()
 
 
 @ssn_submission_bp.post("/submit/logout")

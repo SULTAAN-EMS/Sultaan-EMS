@@ -6,7 +6,12 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
+from openpyxl.comments import Comment
+from openpyxl.formatting.rule import FormulaRule
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Protection, Side
+from openpyxl.worksheet.datavalidation import DataValidation
+from openpyxl.workbook.defined_name import DefinedName
 
 from . import db
 from .ssn_exam_models import SsnCandidateImportBatch, SsnExamCandidate
@@ -17,13 +22,17 @@ MAX_IMPORT_BYTES = 5 * 1024 * 1024
 MAX_IMPORT_ROWS = 2000
 # SSN exams may include any number of participating schools.
 MAX_SCHOOLS_PER_EXAM = None
+SSN_LEVEL_SECONDARY = "Dugsi Sare"
+SSN_LEVEL_MIDDLE = "Dugsi Dhexe"
+SSN_CLASS_FORM4 = "Form 4"
+SSN_CLASS_GRADE8 = "8aad"
 HEADER_ALIASES = {
     "full_name": {"full_name", "name", "student_name", "magac", "magaca", "magaca_ardayga", "student"},
     "mother_name": {"mother_name", "mother", "mother_full_name", "magaca_hooyada", "hooyo"},
     "phone": {"phone", "phone_number", "mobile", "mobile_number", "telefoon", "teleefan", "teleefanka", "lambarka_telefoonka"},
     "external_reference": {"reference", "external_reference", "student_code", "student_id", "id", "id_number", "lambar", "lambarka"},
     "level_label": {"level", "level_label", "heer", "heerka", "stage"},
-    "class_label": {"class", "class_name", "class_label", "fasal", "fasalka", "fasalka_ardayga"},
+    "class_label": {"class", "class_name", "class_label", "class_fasal", "class_fasalka", "fasal", "fasalka", "fasalka_ardayga"},
     "section_label": {"section", "section_label", "qeyb", "qayb", "qeybta"},
     "gender": {"gender", "sex", "jinsi", "jinsiga", "wiil_gabar"},
 }
@@ -38,7 +47,8 @@ class ImportResult:
 def _normalise_header(value):
     value = unicodedata.normalize("NFKD", str(value or "")).encode("ascii", "ignore").decode("ascii")
     value = value.strip().lower().replace("-", "_").replace("/", "_")
-    return re.sub(r"[^a-z0-9_]+", "_", value).strip("_")
+    value = re.sub(r"[^a-z0-9_]+", "_", value)
+    return re.sub(r"_+", "_", value).strip("_")
 
 
 def _headers(fieldnames):
@@ -57,13 +67,60 @@ def _cell(row, index):
     return str(row[index] or "").strip()
 
 
+def _compact_label(value):
+    value = unicodedata.normalize("NFKD", str(value or "")).encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^a-z0-9]+", " ", value.casefold()).strip()
+
+
+def _class_scope(value):
+    """Return the SSN level and canonical class represented by a class value."""
+    compact = _compact_label(value)
+    if re.search(r"\bform\s*(4|four)\b|\bf\s*\.?\s*4\b|\b12\s*aad\b|\bgrade\s*12\b", compact):
+        return SSN_LEVEL_SECONDARY, SSN_CLASS_FORM4
+    if re.search(r"\bgrade\s*8\b|\b8\s*aad\b|\bclass\s*8\b|\bg\s*8\b", compact):
+        return SSN_LEVEL_MIDDLE, SSN_CLASS_GRADE8
+    return None, None
+
+
+def normalise_level_class(level, class_label):
+    """Keep SSN level and class as two separate canonical values.
+
+    Legacy files sometimes put ``Form 4`` or ``Grade 8`` in the level column;
+    those values are accepted only as compatibility aliases and are moved to
+    their correct level/class pair.
+    """
+    raw_level = str(level or "").strip()
+    raw_class = str(class_label or "").strip()
+    level_token = _compact_label(raw_level)
+    if level_token in {"dugsi sare", "secondary", "senior secondary", "high school"}:
+        level_from_value = SSN_LEVEL_SECONDARY
+    elif level_token in {"dugsi dhexe", "dugsi dhexe dhexe", "primary", "middle school", "intermediate"}:
+        level_from_value = SSN_LEVEL_MIDDLE
+    else:
+        level_from_value, _ = _class_scope(raw_level)
+
+    class_from_value_level, canonical_class = _class_scope(raw_class)
+    if not level_from_value:
+        level_from_value = class_from_value_level
+    if not canonical_class:
+        return None, None
+    if level_from_value != class_from_value_level:
+        return None, None
+    return level_from_value, canonical_class
+
+
+def is_secondary_level(value):
+    return _compact_label(value) in {"dugsi sare", "secondary", "senior secondary", "high school", "form 4"}
+
+
+def is_middle_level(value):
+    return _compact_label(value) in {"dugsi dhexe", "primary", "middle school", "intermediate", "grade 8", "8aad"}
+
+
 def _allowed_level(level, class_label):
-    value = f"{level} {class_label}".lower().replace("-", " ")
-    if re.search(r"\bform\s*4\b|\b4aad\b|\bgrade\s*12\b", value):
-        return "Form 4"
-    if re.search(r"\bgrade\s*8\b|\b8aad\b|\bclass\s*8\b", value):
-        return "Grade 8"
-    return None
+    """Compatibility wrapper used by older SSN callers."""
+    canonical_level, _canonical_class = normalise_level_class(level, class_label)
+    return canonical_level
 
 
 def _normalise_gender(value):
@@ -73,6 +130,23 @@ def _normalise_gender(value):
     if normalized in {"female", "f", "girl", "girls", "gabar", "gabdho", "dhedig"}:
         return "Female"
     return None
+
+
+def normalise_phone(value):
+    """Accept common Somali phone formats while preserving other international numbers."""
+    raw = str(value or "").strip()
+    digits = re.sub(r"\D+", "", raw)
+    if not digits:
+        return ""
+    if digits.startswith("00"):
+        digits = digits[2:]
+    if digits.startswith("252"):
+        digits = digits[3:]
+    if digits.startswith("0"):
+        digits = digits[1:]
+    if len(digits) == 9:
+        return f"+252 {digits[:2]} {digits[2:]}"
+    return f"+{digits}" if raw.startswith("+") else digits
 
 
 def normalise_person_name(value):
@@ -103,9 +177,9 @@ def validate_candidate_fields(*, full_name, external_reference, level_label, cla
         errors.append("magaca hooyadu waa inuu ka koobnaadaa ugu yaraan 3 magac")
     if not class_label:
         errors.append("fasal ma leh")
-    canonical_level = _allowed_level(level_label, class_label)
+    canonical_level, canonical_class = normalise_level_class(level_label, class_label)
     if not canonical_level:
-        errors.append("heerku ma aha Form 4 ama Grade 8")
+        errors.append("Heerka iyo fasalku ma waafaqaan: Dugsi Sare → Form 4, Dugsi Dhexe → 8aad")
     if raw_gender and not normalized_gender:
         errors.append("jinsigu waa inuu noqdaa Wiil ama Gabar")
     if len(full_name) > 220 or len(mother_name) > 220 or len(external_reference) > 100 or len(class_label) > 100:
@@ -115,13 +189,13 @@ def validate_candidate_fields(*, full_name, external_reference, level_label, cla
         "mother_name": mother_name,
         "external_reference": external_reference,
         "level_label": canonical_level or level_label,
-        "class_label": class_label,
+        "class_label": canonical_class or class_label,
         "section_label": section_label,
         "gender": normalized_gender,
     }, errors
 
 
-def parse_candidate_file(file_storage, *, require_mother_name=False):
+def parse_candidate_file(file_storage, *, require_mother_name=False, require_phone=False):
     filename = (file_storage.filename or "").strip()
     extension = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
     if extension not in {"csv", "xlsx"}:
@@ -140,23 +214,39 @@ def parse_candidate_file(file_storage, *, require_mother_name=False):
         return ImportResult([], ["File-ka lama akhrin karin. Hubi in CSV/XLSX-ku sax yahay."])
     if not data or not data[0]:
         return ImportResult([], ["File-ku waa madhan yahay."])
-    field_map = _headers(data[0])
+    header_index = None
+    field_map = {}
+    for index, header_row in enumerate(data[:12]):
+        candidate_map = _headers(header_row)
+        if {"full_name", "gender", "level_label", "class_label"}.issubset(candidate_map):
+            header_index = index
+            field_map = candidate_map
+            break
+    if header_index is None:
+        field_map = _headers(data[0])
     required = {"full_name", "gender", "level_label", "class_label"}
     if require_mother_name:
         required.add("mother_name")
+    if require_phone:
+        required.add("phone")
     missing = sorted(required - set(field_map))
     if missing:
         return ImportResult([], ["Columns-ka ka maqan: " + ", ".join(missing) + "."])
-    if len(data) - 1 > MAX_IMPORT_ROWS:
+    data_start = header_index + 1 if header_index is not None else 1
+    populated_rows = [
+        row for row in data[data_start:]
+        if any(str(value or "").strip() for value in row)
+    ]
+    if len(populated_rows) > MAX_IMPORT_ROWS:
         return ImportResult([], [f"File-ku wuxuu ka badan yahay {MAX_IMPORT_ROWS} arday."])
 
     rows, errors, seen = [], [], set()
-    for row_number, row in enumerate(data[1:], start=2):
+    for row_number, row in enumerate(data[(header_index + 1 if header_index is not None else 1):], start=(header_index + 2 if header_index is not None else 2)):
         if not any(str(value or "").strip() for value in row):
             continue
         full_name = normalise_person_name(_cell(row, field_map.get("full_name")))
         mother_name = normalise_person_name(_cell(row, field_map.get("mother_name")))
-        phone = _cell(row, field_map.get("phone"))
+        phone = normalise_phone(_cell(row, field_map.get("phone")))
         reference = _cell(row, field_map.get("external_reference"))
         level = _cell(row, field_map.get("level_label"))
         class_label = _cell(row, field_map.get("class_label"))
@@ -173,13 +263,15 @@ def parse_candidate_file(file_storage, *, require_mother_name=False):
                 row_errors.append("magaca hooyada ma leh")
         elif len(mother_name.split()) < 3:
             row_errors.append("magaca hooyadu waa inuu ka koobnaadaa ugu yaraan 3 magac")
+        if require_phone and not phone:
+            row_errors.append("teleefanka ma leh")
         if not class_label:
             row_errors.append("fasal ma leh")
         if not normalized_gender:
             row_errors.append("jinsigu waa inuu noqdaa Wiil ama Gabar")
-        canonical_level = _allowed_level(level, class_label)
+        canonical_level, canonical_class = normalise_level_class(level, class_label)
         if not canonical_level:
-            row_errors.append("heerku ma aha Form 4 ama Grade 8")
+            row_errors.append("Heerka iyo fasalku ma waafaqaan: Dugsi Sare → Form 4, Dugsi Dhexe → 8aad")
         reference_key = reference.casefold()
         if reference_key and reference_key in seen:
             row_errors.append("reference-ku file-ka ayuu ku soo noqday")
@@ -190,7 +282,7 @@ def parse_candidate_file(file_storage, *, require_mother_name=False):
         if row_errors:
             errors.append(f"Row {row_number}: " + "; ".join(row_errors))
             continue
-        rows.append({"full_name": full_name, "mother_name": mother_name, "phone": phone, "external_reference": reference, "level_label": canonical_level, "class_label": class_label, "section_label": section, "gender": normalized_gender})
+        rows.append({"full_name": full_name, "mother_name": mother_name, "phone": phone, "external_reference": reference, "level_label": canonical_level, "class_label": canonical_class, "section_label": section, "gender": normalized_gender})
     if not rows and not errors:
         errors.append("File-ku ma laha rows arday oo la akhrin karo.")
     return ImportResult(rows, errors)
@@ -221,3 +313,226 @@ def import_candidate_rows(*, exam, exam_school, rows, source_type, imported_by_i
         candidate.import_batch_id = batch.id
     batch.status = "imported"
     return batch
+
+
+def create_ssn_candidate_template():
+    """Build the polished, dropdown-driven SSN candidate workbook."""
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Ardayda SSN"
+    instructions = workbook.create_sheet("Tilmaamaha")
+    examples = workbook.create_sheet("Tusaale")
+    lists = workbook.create_sheet("Lists")
+
+    navy = "0B2E59"
+    teal = "0F8B83"
+    sky = "EAF4FB"
+    mint = "E8F8F3"
+    gold = "FFF5D9"
+    ink = "102A43"
+    muted = "627D98"
+    line = "C9DCE8"
+    white = "FFFFFF"
+    thin = Side(style="thin", color=line)
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+    header_fill = PatternFill("solid", fgColor=navy)
+    title_fill = PatternFill("solid", fgColor=navy)
+    subtitle_fill = PatternFill("solid", fgColor=teal)
+    soft_fill = PatternFill("solid", fgColor=sky)
+    mint_fill = PatternFill("solid", fgColor=mint)
+    input_fill = PatternFill("solid", fgColor="FBFEFF")
+    warning_fill = PatternFill("solid", fgColor=gold)
+
+    sheet.sheet_view.showGridLines = False
+    sheet.sheet_view.zoomScale = 90
+    sheet.merge_cells("A1:G1")
+    sheet["A1"] = "SSN · DIIWAANGELINTA ARDAYDA"
+    sheet["A1"].font = Font(name="Aptos Display", size=18, bold=True, color=white)
+    sheet["A1"].fill = title_fill
+    sheet["A1"].alignment = Alignment(horizontal="left", vertical="center")
+    sheet.row_dimensions[1].height = 34
+    sheet.merge_cells("A2:G2")
+    sheet["A2"] = "Excel-kan waxaa loogu talagalay hal dugsi. Level iyo Class ka dooro dropdown-ka; ID-ga SSN system-ka ayaa si automatic ah u sameynaya."
+    sheet["A2"].font = Font(name="Aptos", size=10, color=white, italic=True)
+    sheet["A2"].fill = subtitle_fill
+    sheet["A2"].alignment = Alignment(wrap_text=True, vertical="center")
+    sheet.row_dimensions[2].height = 29
+    sheet.merge_cells("A3:G3")
+    sheet["A3"] = "Qasab: Magaca ardayga 4+ magac · Magaca hooyada 3+ magac · Teleefan · Jinsi · Level · Class"
+    sheet["A3"].font = Font(name="Aptos", size=10, bold=True, color=ink)
+    sheet["A3"].fill = soft_fill
+    sheet["A3"].alignment = Alignment(wrap_text=True, vertical="center")
+    sheet.row_dimensions[3].height = 25
+    sheet.merge_cells("A4:G4")
+    sheet["A4"] = "Tusaale iyo sharaxaad dheeraad ah waxaad ka heli kartaa tabs-ka Tilmaamaha iyo Tusaale."
+    sheet["A4"].font = Font(name="Aptos", size=9, color=muted, italic=True)
+    sheet["A4"].alignment = Alignment(vertical="center")
+    headers = ["Magaca Ardayga", "Magaca Hooyada", "Teleefanka", "Jinsiga", "Level", "Class / Fasalka", "Qaybta"]
+    for column, value in enumerate(headers, start=1):
+        cell = sheet.cell(row=5, column=column, value=value)
+        cell.font = Font(name="Aptos", size=10, bold=True, color=white)
+        cell.fill = header_fill
+        cell.border = border
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    sheet.row_dimensions[5].height = 31
+    comments = {
+        "A5": "Magaca oo buuxa. Ugu yaraan 4 magac.",
+        "B5": "Magaca hooyada. Ugu yaraan 3 magac.",
+        "C5": "Tusaale: +252 61 0000000, 0610000000 ama 610000000.",
+        "D5": "Ka dooro Wiil ama Gabar.",
+        "E5": "Tani waa LEVEL, ma aha fasal. Ka dooro Dugsi Sare ama Dugsi Dhexe.",
+        "F5": "Tani waa CLASS/FASAL. Doorashadu waxay ku xiran tahay Level-ka.",
+        "G5": "Ikhtiyaari: A, B ama qaybta kale ee dugsiga.",
+    }
+    for coordinate, text in comments.items():
+        sheet[coordinate].comment = Comment(text, "SSN")
+
+    widths = {"A": 31, "B": 28, "C": 20, "D": 14, "E": 20, "F": 20, "G": 14}
+    for column, width in widths.items():
+        sheet.column_dimensions[column].width = width
+    for row in range(6, MAX_IMPORT_ROWS + 6):
+        for column in range(1, 8):
+            cell = sheet.cell(row=row, column=column)
+            cell.border = border
+            cell.fill = input_fill if row % 2 else PatternFill("solid", fgColor="F5FAFD")
+            cell.font = Font(name="Aptos", size=10, color=ink)
+            cell.alignment = Alignment(vertical="center", wrap_text=False)
+            cell.protection = Protection(locked=False)
+        sheet.row_dimensions[row].height = 22
+    sheet.freeze_panes = "A6"
+    sheet.auto_filter.ref = f"A5:G{MAX_IMPORT_ROWS + 5}"
+    sheet.print_title_rows = "1:5"
+    sheet.sheet_properties.pageSetUpPr.fitToPage = True
+    sheet.page_setup.fitToWidth = 1
+    sheet.page_setup.fitToHeight = 0
+    sheet.page_setup.orientation = "landscape"
+    sheet.conditional_formatting.add(
+        f"A6:G{MAX_IMPORT_ROWS + 5}",
+        FormulaRule(
+            formula=['AND(COUNTA($A6:$G6)>0,OR($A6="",$B6="",$C6="",$D6="",$E6="",$F6=""))'],
+            fill=PatternFill("solid", fgColor="FFF0F0"),
+        ),
+    )
+
+    lists["A1"] = "Jinsiga"
+    lists["A2"] = "Wiil"
+    lists["A3"] = "Gabar"
+    lists["B1"] = "Level"
+    lists["B2"] = SSN_LEVEL_SECONDARY
+    lists["B3"] = SSN_LEVEL_MIDDLE
+    lists["C1"] = "Dugsi Sare Classes"
+    lists["C2"] = SSN_CLASS_FORM4
+    lists["D1"] = "Dugsi Dhexe Classes"
+    lists["D2"] = SSN_CLASS_GRADE8
+    for row in lists.iter_rows(min_row=1, max_row=3, min_col=1, max_col=4):
+        for cell in row:
+            cell.font = Font(name="Aptos", size=10, bold=cell.row == 1, color=ink)
+            cell.border = border
+    lists.sheet_state = "hidden"
+
+    def add_name(name, reference):
+        defined = DefinedName(name, attr_text=reference)
+        try:
+            workbook.defined_names.add(defined)
+        except AttributeError:
+            workbook.defined_names.append(defined)
+
+    add_name("SSNGenderOptions", "'Lists'!$A$2:$A$3")
+    add_name("SSNLevelOptions", "'Lists'!$B$2:$B$3")
+    add_name("SSNSecondaryClasses", "'Lists'!$C$2:$C$2")
+    add_name("SSNMiddleClasses", "'Lists'!$D$2:$D$2")
+
+    gender_validation = DataValidation(type="list", formula1="=SSNGenderOptions", allow_blank=False)
+    level_validation = DataValidation(type="list", formula1="=SSNLevelOptions", allow_blank=False)
+    class_validation = DataValidation(
+        type="list",
+        formula1='=INDIRECT(IF($E6="Dugsi Sare","SSNSecondaryClasses","SSNMiddleClasses"))',
+        allow_blank=False,
+    )
+    for validation, title, message in (
+        (gender_validation, "Jinsi", "Ka dooro Wiil ama Gabar."),
+        (level_validation, "Level", "Ka dooro Dugsi Sare ama Dugsi Dhexe."),
+        (class_validation, "Class / Fasalka", "Class-ku wuxuu ku xiran yahay Level-ka."),
+    ):
+        validation.errorTitle = title
+        validation.error = message
+        validation.promptTitle = title
+        validation.prompt = message
+        validation.showErrorMessage = True
+        validation.showInputMessage = True
+        validation.errorStyle = "stop"
+        sheet.add_data_validation(validation)
+    gender_validation.add(f"D6:D{MAX_IMPORT_ROWS + 5}")
+    level_validation.add(f"E6:E{MAX_IMPORT_ROWS + 5}")
+    class_validation.add(f"F6:F{MAX_IMPORT_ROWS + 5}")
+
+    instructions.sheet_view.showGridLines = False
+    instructions.column_dimensions["A"].width = 5
+    instructions.column_dimensions["B"].width = 30
+    instructions.column_dimensions["C"].width = 88
+    instructions.merge_cells("B2:C2")
+    instructions["B2"] = "SSN · Tilmaamaha Excel-ka"
+    instructions["B2"].font = Font(name="Aptos Display", size=18, bold=True, color=white)
+    instructions["B2"].fill = title_fill
+    instructions["B2"].alignment = Alignment(vertical="center")
+    instructions.row_dimensions[2].height = 35
+    instruction_rows = [
+        (4, "1", "Hal file dugsi kasta", "File-kan waxaa isticmaala hal school account oo keliya. School-ka waxaa system-ku ka qaadanayaa login-ka, sidaas darteed school kale lama dhex gelin karo."),
+        (5, "2", "Level iyo Class", "Level ka dooro Dugsi Sare ama Dugsi Dhexe. Class-ka wuxuu si automatic ah ugu xirmayaa Form 4 ama 8aad. Form 4 iyo 8aad ma aha Level."),
+        (6, "3", "Magacyada", "Magaca ardayga geli ugu yaraan 4 magac; magaca hooyada ugu yaraan 3 magac. System-ku wuxuu nadiifinayaa spacing-ka iyo xarafka koowaad."),
+        (7, "4", "Teleefanka", "Qaabab kala duwan waa la aqbalayaa, sida +252 61..., 25261..., 061... ama 61.... System-ku wuxuu u kaydinayaa qaab nadiif ah."),
+        (8, "5", "ID-ga SSN", "ID ha ku qorin Excel-ka. SSN + prefix-ka school-ka + serial-ka guud waxaa si ammaan ah u sameynaya database-ka."),
+        (9, "6", "Sawirka ardayga", "Sawirrada Excel-ka laguma darin. Upload-ka kadib waxaad sawir ku dari kartaa arday kasta ama waxaad isticmaali kartaa bulk photo upload."),
+        (10, "7", "Kahor upload", "Ka saar tusaalooyinka haddii aad sheet-ka Tusaale wax ka soo guurisay. Sheet-ka Ardayda SSN wuxuu ku bilaabmaa rows madhan oo diyaarsan."),
+    ]
+    for row, number, title, body in instruction_rows:
+        instructions.cell(row=row, column=2, value=number).font = Font(name="Aptos", size=11, bold=True, color=teal)
+        instructions.cell(row=row, column=3, value=f"{title}: {body}")
+        instructions.cell(row=row, column=3).font = Font(name="Aptos", size=10, color=ink)
+        instructions.cell(row=row, column=3).alignment = Alignment(wrap_text=True, vertical="top")
+        instructions.cell(row=row, column=3).border = border
+        instructions.row_dimensions[row].height = 42
+    instructions.merge_cells("B13:C13")
+    instructions["B13"] = "Xogta rasmiga ah ee ID-ga iyo serial-ka waxaa go'aaminaya SSN system-ka, ma aha Excel row number-ka."
+    instructions["B13"].fill = warning_fill
+    instructions["B13"].font = Font(name="Aptos", size=10, bold=True, color=ink)
+    instructions["B13"].alignment = Alignment(wrap_text=True, vertical="center")
+    instructions.row_dimensions[13].height = 32
+
+    examples.sheet_view.showGridLines = False
+    examples.sheet_view.zoomScale = 90
+    examples.merge_cells("A1:G1")
+    examples["A1"] = "SSN · Tusaale xog sax ah"
+    examples["A1"].font = Font(name="Aptos Display", size=16, bold=True, color=white)
+    examples["A1"].fill = title_fill
+    examples.merge_cells("A2:G2")
+    examples["A2"] = "Tusaalahan waa reference kaliya; xogta ardayda geli sheet-ka Ardayda SSN."
+    examples["A2"].font = Font(name="Aptos", size=10, italic=True, color=muted)
+    examples["A2"].alignment = Alignment(wrap_text=True)
+    example_headers = headers
+    for column, value in enumerate(example_headers, start=1):
+        cell = examples.cell(row=4, column=column, value=value)
+        cell.font = Font(name="Aptos", size=10, bold=True, color=white)
+        cell.fill = header_fill
+        cell.border = border
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    example_rows = [
+        ["Cabdiraxmaan Cabdiraxiim Maxamed Maxamuud", "Aamina Xasan Cabdi", "+252 61 0000000", "Wiil", "Dugsi Sare", "Form 4", "A"],
+        ["Hodan Maxamed Axmed Cismaan", "Faadumo Cali Daahir", "0610000000", "Gabar", "Dugsi Dhexe", "8aad", "B"],
+    ]
+    for row_number, values in enumerate(example_rows, start=5):
+        for column, value in enumerate(values, start=1):
+            cell = examples.cell(row=row_number, column=column, value=value)
+            cell.fill = mint_fill if row_number % 2 else soft_fill
+            cell.border = border
+            cell.font = Font(name="Aptos", size=10, color=ink)
+            cell.alignment = Alignment(vertical="center")
+    for column, width in widths.items():
+        examples.column_dimensions[column].width = width
+    examples.freeze_panes = "A5"
+    examples.auto_filter.ref = "A4:G6"
+
+    output = io.BytesIO()
+    workbook.save(output)
+    output.seek(0)
+    return output

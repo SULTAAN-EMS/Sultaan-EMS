@@ -163,11 +163,11 @@
 <body>
   {% set stats = namespace(form4=0, form4_male=0, form4_female=0, grade8=0, grade8_male=0, grade8_female=0) %}
   {% for candidate in candidates %}
-    {% if candidate.level_label == 'Form 4' %}
+    {% if candidate.level_label in ['Dugsi Sare', 'Form 4'] %}
       {% set stats.form4 = stats.form4 + 1 %}
       {% if candidate.gender_snapshot == 'Male' %}{% set stats.form4_male = stats.form4_male + 1 %}{% elif candidate.gender_snapshot == 'Female' %}{% set stats.form4_female = stats.form4_female + 1 %}{% endif %}
     {% endif %}
-    {% if candidate.level_label in ['Grade 8', '8aad'] %}
+    {% if candidate.level_label in ['Dugsi Dhexe', 'Grade 8', '8aad'] %}
       {% set stats.grade8 = stats.grade8 + 1 %}
       {% if candidate.gender_snapshot == 'Male' %}{% set stats.grade8_male = stats.grade8_male + 1 %}{% elif candidate.gender_snapshot == 'Female' %}{% set stats.grade8_female = stats.grade8_female + 1 %}{% endif %}
     {% endif %}
@@ -255,7 +255,7 @@
           <div class="edit-field full"><label for="editMotherName"><i class="fa-solid fa-person-dress" aria-hidden="true"></i> Magaca Hooyada <span class="required-mark" aria-hidden="true">*</span></label><span class="control name-control"><i class="fa-solid fa-heart" aria-hidden="true"></i><input id="editMotherName" name="mother_name" required><span id="editMotherStatus" class="name-status" role="status" aria-live="polite"><span id="editMotherStatusMark" class="name-status-mark" aria-hidden="true">×</span><span id="editMotherStatusText">Geli 3 magac</span></span></span></div>
           <div class="edit-field"><label for="editPhone"><i class="fa-solid fa-phone" aria-hidden="true"></i> Teleefanka <span class="required-mark" aria-hidden="true">*</span></label><span class="control"><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i><input id="editPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="Tusaale +252 61 0000000" required></span></div>
           <div class="edit-field"><label for="editGender"><i class="fa-solid fa-venus-mars" aria-hidden="true"></i> Jinsiga <span class="required-mark" aria-hidden="true">*</span></label><span class="control"><i class="fa-solid fa-person-half-dress" aria-hidden="true"></i><select id="editGender" name="gender" required><option value="">Dooro jinsiga</option><option value="Male">Wiil</option><option value="Female">Gabar</option></select></span></div>
-          <div class="edit-field"><label for="editLevel"><i class="fa-solid fa-graduation-cap" aria-hidden="true"></i> Heerka <span class="required-mark" aria-hidden="true">*</span></label><span class="control"><i class="fa-solid fa-school" aria-hidden="true"></i><select id="editLevel" name="level_label" required><option value="">Dooro heerka</option><option value="Form 4">Dugsi Sare</option><option value="Grade 8">Dugsi Dhexe</option></select></span></div>
+          <div class="edit-field"><label for="editLevel"><i class="fa-solid fa-graduation-cap" aria-hidden="true"></i> Heerka <span class="required-mark" aria-hidden="true">*</span></label><span class="control"><i class="fa-solid fa-school" aria-hidden="true"></i><select id="editLevel" name="level_label" required><option value="">Dooro heerka</option><option value="Dugsi Sare">Dugsi Sare</option><option value="Dugsi Dhexe">Dugsi Dhexe</option></select></span></div>
           <div class="edit-field"><label for="editClass"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i> Fasalka <span class="required-mark" aria-hidden="true">*</span></label><span class="control"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><select id="editClass" name="class_label" required disabled><option value="">Marka hore dooro heerka</option>{% for option in class_options %}<option value="{{ option.label }}" data-scope="{{ option.scope }}">{{ option.label }}</option>{% endfor %}</select></span></div>
           <div class="edit-field full"><label for="editPhoto"><i class="fa-solid fa-camera" aria-hidden="true"></i> Sawirka ardayga <span class="required-mark" aria-hidden="true">*</span></label><label class="photo-drop edit-photo-drop" for="editPhoto" id="editPhotoDrop"><span class="photo-preview" id="editPhotoPreview"><i class="fa-solid fa-image" aria-hidden="true"></i><img id="editPhotoPreviewImage" alt="Preview-ga sawirka ardayga"></span><span class="photo-copy"><strong>Dooro sawir cusub</strong><span id="editPhotoFileName">Sawirka hadda jira ayaa la ilaalinayaa</span></span><input id="editPhoto" class="photo-input" name="photo" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"></label></div>
         </div>
@@ -280,7 +280,7 @@
           <div class="field"><label for="phone"><i class="fa-solid fa-phone" aria-hidden="true"></i> Teleefanka <span class="required-mark" aria-hidden="true">*</span></label><span class="control"><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="Tusaale +252 61 0000000" required></span></div>
           <div class="field"><label for="schoolStudentIdPreview"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> ID-ga SSN (auto)</label><span class="control auto-id-control"><i class="fa-solid fa-fingerprint" aria-hidden="true"></i><input id="schoolStudentIdPreview" value="" data-next-id="{{ next_school_student_id }}" placeholder="Qor magaca ardayga" readonly aria-live="polite"></span><small class="auto-id-note">ID-gu wuxuu si rasmi ah u xaqiijinayaa marka la kaydiyo.</small></div>
           <div class="field"><label for="gender"><i class="fa-solid fa-venus-mars" aria-hidden="true"></i> Jinsiga <span class="required-mark" aria-hidden="true">*</span></label><span class="control"><i class="fa-solid fa-person-half-dress" aria-hidden="true"></i><select id="gender" name="gender" required><option value="">Dooro jinsiga</option><option value="Male">Wiil</option><option value="Female">Gabar</option></select></span></div>
-          <div class="field"><label for="levelLabel"><i class="fa-solid fa-graduation-cap" aria-hidden="true"></i> Heerka <span class="required-mark" aria-hidden="true">*</span></label><span class="control"><i class="fa-solid fa-school" aria-hidden="true"></i><select id="levelLabel" name="level_label" required><option value="">Dooro heerka</option><option value="Form 4">Dugsi Sare</option><option value="Grade 8">Dugsi Dhexe</option></select></span></div>
+          <div class="field"><label for="levelLabel"><i class="fa-solid fa-graduation-cap" aria-hidden="true"></i> Heerka <span class="required-mark" aria-hidden="true">*</span></label><span class="control"><i class="fa-solid fa-school" aria-hidden="true"></i><select id="levelLabel" name="level_label" required><option value="">Dooro heerka</option><option value="Dugsi Sare">Dugsi Sare</option><option value="Dugsi Dhexe">Dugsi Dhexe</option></select></span></div>
           <div class="field"><label for="classLabel"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i> Fasalka <span class="required-mark" aria-hidden="true">*</span></label><span class="control"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><select id="classLabel" name="class_label" required disabled><option value="">Marka hore dooro heerka</option>{% for option in class_options %}<option value="{{ option.label }}" data-scope="{{ option.scope }}">{{ option.label }}</option>{% endfor %}</select></span></div>
           <div class="field photo-field"><label for="photo"><i class="fa-solid fa-camera" aria-hidden="true"></i> Sawirka ardayga <span class="required-mark" aria-hidden="true">*</span></label><label class="photo-drop" for="photo" id="photoDrop"><span class="photo-preview" id="photoPreview"><i class="fa-solid fa-image" aria-hidden="true"></i><img id="photoPreviewImage" alt="Preview-ga sawirka ardayga"></span><span class="photo-copy"><strong>Dooro sawirka ardayga</strong><span id="photoFileName">JPG, PNG ama WEBP · riix si aad u doorato</span></span><input id="photo" class="photo-input" name="photo" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" required></label></div>
           <button class="primary-btn candidate-submit" type="submit"><i class="fa-solid fa-user-check" aria-hidden="true"></i> Kaydi imtixaan-gale</button>
@@ -293,14 +293,14 @@
             <input class="file-input" type="file" name="candidate_file" accept=".csv,.xlsx" required>
             <button class="secondary-btn" type="submit"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Import ardayda</button>
           </form>
-          <a class="template-link" href="{{ url_for('ssn_submission.submission_template') }}"><i class="fa-solid fa-download" aria-hidden="true"></i> Soo dejiso CSV template</a>
+          <a class="template-link" href="{{ url_for('ssn_submission.submission_template_xlsx') }}"><i class="fa-solid fa-file-excel" aria-hidden="true"></i> Soo dejiso Excel template-ka SSN</a>
         </div>
       </section>
 
       <section class="panel candidate-panel">
         <div class="panel-head"><div class="panel-title"><span class="panel-icon"><i class="fa-solid fa-address-card" aria-hidden="true"></i></span><div><h2>Liiska imtixaan-galayaasha</h2></div></div><span class="panel-badge"><i class="fa-solid fa-shield-check" aria-hidden="true"></i> SSN only</span></div>
         {% macro candidate_card(candidate) %}
-          {% set level_display = 'Dugsi Sare' if candidate.level_label == 'Form 4' else 'Dugsi Dhexe' if candidate.level_label in ['Grade 8', '8aad'] else candidate.level_label %}
+          {% set level_display = 'Dugsi Sare' if candidate.level_label in ['Dugsi Sare', 'Form 4'] else 'Dugsi Dhexe' if candidate.level_label in ['Dugsi Dhexe', 'Grade 8', '8aad'] else candidate.level_label %}
           <article class="candidate-card">
             <span class="avatar" aria-hidden="true">{% if candidate.photo_path_snapshot %}<img src="{{ asset_url(candidate.photo_path_snapshot) }}" alt="Sawirka {{ candidate.full_name_snapshot }}">{% else %}{{ candidate.full_name_snapshot[:1].upper() }}{% endif %}</span>
             <div class="candidate-main">
@@ -528,7 +528,8 @@
         editMotherName.value = button.dataset.motherName || "";
         editPhone.value = button.dataset.phone || "";
         editGender.value = button.dataset.gender || "";
-        editLevel.value = button.dataset.level || "";
+        const rawLevel = button.dataset.level || "";
+        editLevel.value = rawLevel === "Form 4" ? "Dugsi Sare" : (rawLevel === "Grade 8" || rawLevel === "8aad" ? "Dugsi Dhexe" : rawLevel);
         syncEditClasses();
         editClass.value = button.dataset.class || "";
         setEditPhotoPreview(button.dataset.photo || "", "Sawirka hadda jira");

@@ -15,7 +15,8 @@ class SsnPhase2PolicyTests(unittest.TestCase):
             class_label="Form 4 A",
         )
         self.assertEqual(errors, [])
-        self.assertEqual(row["level_label"], "Form 4")
+        self.assertEqual(row["level_label"], "Dugsi Sare")
+        self.assertEqual(row["class_label"], "Form 4")
 
     def test_grade_eight_is_canonicalised(self):
         row, errors = validate_candidate_fields(
@@ -25,7 +26,8 @@ class SsnPhase2PolicyTests(unittest.TestCase):
             class_label="Grade 8 B",
         )
         self.assertEqual(errors, [])
-        self.assertEqual(row["level_label"], "Grade 8")
+        self.assertEqual(row["level_label"], "Dugsi Dhexe")
+        self.assertEqual(row["class_label"], "8aad")
 
     def test_non_certifying_level_is_rejected(self):
         _row, errors = validate_candidate_fields(
@@ -34,7 +36,7 @@ class SsnPhase2PolicyTests(unittest.TestCase):
             level_label="Dugsi Hoose",
             class_label="Grade 5 A",
         )
-        self.assertIn("heerku ma aha Form 4 ama Grade 8", errors)
+        self.assertTrue(any(error.startswith("Heerka iyo fasalku ma waafaqaan") for error in errors))
 
     def test_name_is_normalised_and_requires_four_parts(self):
         row, errors = validate_candidate_fields(
