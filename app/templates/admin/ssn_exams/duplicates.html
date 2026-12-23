@@ -1,0 +1,90 @@
+{% extends "admin/base.html" %}
+{% block title %}Duplicates Data · {{ exam.title }}{% endblock %}
+{% block admin_content %}
+<style>
+  .dup-page{max-width:1450px;margin:0 auto;padding:26px 24px 68px;color:#102a43}
+  .dup-hero{position:relative;overflow:hidden;display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding:28px 30px;border-radius:24px;color:#fff;background:linear-gradient(120deg,#071d49,#164e63 60%,#9a3412);box-shadow:0 18px 42px rgba(7,29,73,.18)}
+  .dup-hero:after{content:"";position:absolute;right:-74px;top:-125px;width:270px;height:270px;border:1px solid rgba(255,255,255,.18);border-radius:50%;box-shadow:0 0 0 28px rgba(255,255,255,.04),0 0 0 58px rgba(255,255,255,.025)}
+  .dup-hero-content{position:relative;z-index:1}.dup-back{display:inline-flex;align-items:center;gap:8px;margin-bottom:15px;color:#d1fae5;text-decoration:none;font-size:.82rem;font-weight:850}.dup-kicker{display:flex;align-items:center;gap:8px;color:#fed7aa;font-size:.72rem;font-weight:900;letter-spacing:.11em;text-transform:uppercase}.dup-hero h1{margin:10px 0 7px;color:#fff;font-size:clamp(1.55rem,3vw,2.45rem);line-height:1.1}.dup-hero p{margin:0;color:#e0f2fe;font-size:.9rem}.dup-hero-badge{position:relative;z-index:1;display:grid;gap:6px;min-width:210px;padding:16px 18px;border:1px solid rgba(255,255,255,.25);border-radius:17px;background:rgba(255,255,255,.1);backdrop-filter:blur(8px)}.dup-hero-badge small{color:#fed7aa;font-size:.68rem;font-weight:850;text-transform:uppercase;letter-spacing:.08em}.dup-hero-badge strong{color:#fff;font-size:1.15rem}
+  .dup-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin:16px 0}.dup-stat{display:flex;align-items:center;gap:12px;min-height:76px;padding:14px 16px;border:1px solid #d7e5ef;border-radius:16px;background:#fff;box-shadow:0 8px 22px rgba(15,43,70,.05)}.dup-stat-icon{display:grid;place-items:center;width:42px;height:42px;flex:0 0 42px;border-radius:13px;font-size:1.05rem}.dup-stat-icon.red{color:#b91c1c;background:#fee2e2}.dup-stat-icon.amber{color:#a16207;background:#fff4d6}.dup-stat-icon.blue{color:#2563eb;background:#e8f1ff}.dup-stat-icon.green{color:#047857;background:#ddf7ed}.dup-stat small{display:block;color:#627d98;font-size:.7rem;font-weight:850}.dup-stat strong{display:block;margin-top:3px;color:#102a43;font-size:1.06rem}
+  .dup-notice{display:flex;align-items:flex-start;gap:10px;margin-bottom:16px;padding:13px 15px;border:1px solid #b9d8ed;border-left:4px solid #2563eb;border-radius:14px;color:#24577c;background:#f4fbff;font-size:.79rem;line-height:1.5}.dup-notice i{margin-top:2px;color:#2563eb}.dup-notice strong{color:#164e86}
+  .dup-list{display:grid;gap:15px}.dup-group{overflow:hidden;border:1px solid #d7e5ef;border-radius:19px;background:#fff;box-shadow:0 9px 28px rgba(15,43,70,.055)}.dup-group.exact{border-color:#f3c0c0}.dup-group.suspicious{border-color:#efd59a}.dup-group-head{display:flex;align-items:flex-start;justify-content:space-between;gap:15px;padding:16px 18px;border-bottom:1px solid #e6eef5;background:linear-gradient(120deg,#fbfdff,#f7fbff)}.dup-group.exact .dup-group-head{background:linear-gradient(120deg,#fff8f8,#fff)}.dup-group.suspicious .dup-group-head{background:linear-gradient(120deg,#fffaf0,#fff)}.dup-group-title{display:flex;align-items:flex-start;gap:11px;min-width:0}.dup-group-icon{display:grid;place-items:center;width:38px;height:38px;flex:0 0 38px;border-radius:12px;color:#b91c1c;background:#fee2e2}.dup-group.suspicious .dup-group-icon{color:#a16207;background:#fff1c2}.dup-group-title h2{margin:0;color:#102a43;font-size:.98rem}.dup-group-title p{margin:5px 0 0;color:#627d98;font-size:.76rem;line-height:1.4}.dup-badge{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;padding:7px 10px;border-radius:999px;color:#991b1b;background:#fee2e2;font-size:.66rem;font-weight:950;letter-spacing:.03em}.dup-group.suspicious .dup-badge{color:#92400e;background:#fef3c7}.dup-score{display:inline-flex;margin-left:6px;color:#627d98;font-size:.66rem;font-weight:850}
+  .dup-members{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:14px 18px}.dup-member{display:grid;grid-template-columns:auto minmax(0,1fr);gap:11px;min-width:0;padding:12px;border:1px solid #dbe7f0;border-radius:15px;background:#fbfdff}.dup-member-photo{display:grid;place-items:center;width:58px;height:58px;overflow:hidden;border:2px solid #d7e7f2;border-radius:16px;color:#1769d1;background:linear-gradient(135deg,#e5efff,#e4faf2);font-size:1.1rem;font-weight:950}.dup-member-photo img{width:100%;height:100%;object-fit:cover}.dup-member-body{min-width:0}.dup-member-name{display:block;overflow-wrap:anywhere;color:#102a43;font-size:.82rem;font-weight:950}.dup-line{display:flex;align-items:center;gap:5px;margin-top:4px;overflow-wrap:anywhere;color:#627d98;font-size:.68rem;font-weight:750}.dup-line i{width:13px;color:#2563eb;text-align:center}.dup-line.mother i{color:#d97706}.dup-line.phone i{color:#0f766e}.dup-code{display:inline-flex;align-items:center;gap:5px;margin-top:6px;color:#075985;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.66rem;font-weight:900}.dup-code i{font-family:inherit;color:#2563eb}.dup-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.dup-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 7px;border-radius:8px;color:#315e88;background:#eef6ff;font-size:.62rem;font-weight:850}.dup-chip.school{color:#047857;background:#e9fbf3}.dup-member-action{grid-column:1 / -1;display:flex;justify-content:flex-end;margin-top:3px;padding-top:9px;border-top:1px solid #e6eef5}.dup-delete{width:100%}.dup-delete summary{display:flex;align-items:center;justify-content:flex-end;gap:6px;color:#b91c1c;font-size:.68rem;font-weight:900;cursor:pointer;list-style:none}.dup-delete summary::-webkit-details-marker{display:none}.dup-delete[open] summary{margin-bottom:9px}.dup-delete-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end;padding:10px;border:1px solid #fecaca;border-radius:11px;background:#fff8f8}.dup-delete-form label{display:grid;gap:5px;color:#7f1d1d;font-size:.64rem;font-weight:900}.dup-delete-form input{box-sizing:border-box;width:100%;border:1px solid #fca5a5;border-radius:8px;padding:8px 9px;color:#102a43;background:#fff;font:inherit}.dup-delete-form input:focus{outline:3px solid #fee2e2;border-color:#dc2626}.dup-delete-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;border:0;border-radius:9px;padding:8px 11px;color:#fff;background:#b91c1c;font:inherit;font-size:.68rem;font-weight:900;cursor:pointer}.dup-delete-btn:hover{background:#991b1b}
+  .dup-empty{padding:65px 20px;border:1px solid #c7e7df;border-radius:18px;color:#047857;background:linear-gradient(135deg,#f2fffb,#fff);text-align:center}.dup-empty i{display:block;margin-bottom:12px;font-size:2.2rem}.dup-empty strong{display:block;font-size:1rem}.dup-empty span{display:block;margin-top:5px;color:#627d98;font-size:.78rem}.dup-footer-note{margin-top:14px;color:#627d98;font-size:.72rem;line-height:1.5}.dup-footer-note i{color:#0f766e}
+  @media(max-width:900px){.dup-hero{display:block}.dup-hero-badge{margin-top:18px;min-width:0}.dup-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.dup-members{grid-template-columns:1fr}}
+  @media(max-width:600px){.dup-page{padding:16px 12px 42px}.dup-hero{padding:22px}.dup-stats{grid-template-columns:1fr 1fr;gap:9px}.dup-stat{min-height:68px;padding:11px}.dup-stat-icon{width:36px;height:36px;flex-basis:36px}.dup-group-head{display:block;padding:14px}.dup-badge{margin-top:11px}.dup-members{padding:11px}.dup-delete-form{grid-template-columns:1fr}.dup-delete-btn{width:100%}}
+</style>
+
+<main class="dup-page">
+  <section class="dup-hero">
+    <div class="dup-hero-content">
+      <a class="dup-back" href="{{ url_for('ssn_exam.detail', exam_id=exam.id) }}"><i class="fa-solid fa-arrow-left"></i> Ku noqo SSN exam-ka</a>
+      <div class="dup-kicker"><i class="fa-solid fa-shield-halved"></i> SSN data integrity</div>
+      <h1>Duplicates Data</h1>
+      <p>{{ exam.title }} · Baadh, xaqiiji, kadib si ammaan ah u tirtir xogta soo noqnoqotay.</p>
+    </div>
+    <div class="dup-hero-badge"><small>Exam scope</small><strong><i class="fa-solid fa-users"></i> {{ candidate_count }} imtixaan-gale</strong></div>
+  </section>
+
+  <section class="dup-stats" aria-label="Duplicate summary">
+    <div class="dup-stat"><span class="dup-stat-icon red"><i class="fa-solid fa-copy"></i></span><div><small>Duplicate dhab ah</small><strong>{{ exact_count }}</strong></div></div>
+    <div class="dup-stat"><span class="dup-stat-icon amber"><i class="fa-solid fa-triangle-exclamation"></i></span><div><small>Shaki / review</small><strong>{{ suspicious_count }}</strong></div></div>
+    <div class="dup-stat"><span class="dup-stat-icon blue"><i class="fa-solid fa-user-shield"></i></span><div><small>Arday la calaamadeeyey</small><strong>{{ flagged_candidate_count }}</strong></div></div>
+    <div class="dup-stat"><span class="dup-stat-icon green"><i class="fa-solid fa-database"></i></span><div><small>Xogta la baaray</small><strong>{{ candidate_count }}</strong></div></div>
+  </section>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="ssn-flashes" style="margin-bottom:16px">
+        {% for category, message in messages %}<div class="ssn-flash {{ category }}"><i class="fa-solid {% if category == 'success' %}fa-circle-check{% else %}fa-triangle-exclamation{% endif %}"></i><span>{{ message }}</span></div>{% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <div class="dup-notice"><i class="fa-solid fa-circle-info"></i><div><strong>Nidaamku waa soo-jeedin, ma aha go'aan otomaatig ah.</strong> Duplicate dhab ah wuxuu ku salaysan yahay isku xogta dugsiga; xogta shaki leh adiga ayaa marka hore hubinaya. Tirtiriddu waxay saameynaysaa SSN exam-kan oo keliya, Student-ka Taysiir lama tirtirayo.</div></div>
+
+  {% if groups %}
+    <section class="dup-list" aria-label="Duplicate candidates">
+      {% for group in groups %}
+        <article class="dup-group {{ group.kind }}">
+          <header class="dup-group-head">
+            <div class="dup-group-title">
+              <span class="dup-group-icon"><i class="fa-solid {% if group.kind == 'exact' %}fa-copy{% else %}fa-magnifying-glass{% endif %}"></i></span>
+              <div><h2>{{ group.members|length }} xogood oo isugu dhow</h2><p>{{ group.reason }} {% if group.schools|length > 1 %}Dugsiyo: {{ group.schools|join(' · ') }}{% else %}Dugsi: {{ group.schools[0] }}{% endif %}</p></div>
+            </div>
+            <div><span class="dup-badge"><i class="fa-solid {% if group.kind == 'exact' %}fa-circle-xmark{% else %}fa-eye{% endif %}"></i>{% if group.kind == 'exact' %}DUPLICATE DHAB AH{% else %}DIB U EEG{% endif %}</span><span class="dup-score">{{ group.score }}%</span></div>
+          </header>
+          <div class="dup-members">
+            {% for candidate in group.members %}
+              <article class="dup-member">
+                <span class="dup-member-photo">{% if candidate.photo_path_snapshot %}<img src="{{ asset_url(candidate.photo_path_snapshot) }}" alt="Sawirka {{ candidate.full_name_snapshot }}">{% else %}{{ candidate.full_name_snapshot[:1].upper() }}{% endif %}</span>
+                <div class="dup-member-body">
+                  <strong class="dup-member-name">{{ candidate.full_name_snapshot }}</strong>
+                  {% if candidate.mother_name_snapshot %}<span class="dup-line mother"><i class="fa-solid fa-person-dress"></i> {{ candidate.mother_name_snapshot }}</span>{% endif %}
+                  {% if candidate.phone_snapshot %}<span class="dup-line phone"><i class="fa-solid fa-phone"></i> {{ candidate.phone_snapshot }}</span>{% endif %}
+                  <span class="dup-code"><i class="fa-solid fa-fingerprint"></i>{{ candidate.school_student_id or '-' }} · {{ candidate.candidate_code }}</span>
+                  <div class="dup-meta"><span class="dup-chip school"><i class="fa-solid fa-school"></i>{{ candidate.exam_school.school.name }}</span><span class="dup-chip"><i class="fa-solid fa-layer-group"></i>{{ candidate.level_label }} · {{ candidate.class_label }}</span>{% if candidate.gender_snapshot %}<span class="dup-chip"><i class="fa-solid fa-venus-mars"></i>{{ 'Wiil' if candidate.gender_snapshot == 'Male' else 'Gabar' if candidate.gender_snapshot == 'Female' else candidate.gender_snapshot }}</span>{% endif %}</div>
+                </div>
+                <div class="dup-member-action">
+                  <details class="dup-delete">
+                    <summary><i class="fa-solid fa-trash-can"></i> Tirtir si joogto ah</summary>
+                    <form class="dup-delete-form" method="post" action="{{ url_for('ssn_exam.delete_duplicate_candidate', exam_id=exam.id, candidate_id=candidate.id) }}" onsubmit="return confirm('Ma hubtaa? Xogtan SSN, seat, paper, card iyo result si joogto ah ayaa loo tirtirayaa. Student-ka Taysiir lama taabanayo.');">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <label>Geli code-ka <input name="confirm_code" placeholder="{{ candidate.candidate_code }}" autocomplete="off" required></label>
+                      <label>Qor TIRTIR <input name="confirm_action" placeholder="TIRTIR" autocomplete="off" required></label>
+                      <button class="dup-delete-btn" type="submit"><i class="fa-solid fa-trash-can"></i> Tirtir</button>
+                    </form>
+                  </details>
+                </div>
+              </article>
+            {% endfor %}
+          </div>
+        </article>
+      {% endfor %}
+    </section>
+    <p class="dup-footer-note"><i class="fa-solid fa-lock"></i> Reference-code ledger-ka lama tirtiro, si code hore aan mar kale loo siin. Delete-ku wuxuu nadiifiyaa snapshot-ka SSN iyo dhammaan xiriirradiisa SSN.</p>
+  {% else %}
+    <div class="dup-empty"><i class="fa-solid fa-shield-check"></i><strong>Duplicate lama helin</strong><span>Xogta {{ candidate_count }} imtixaan-gale waa la baaray, wax soo noqnoqday ama shaki leh lama helin.</span></div>
+  {% endif %}
+</main>
+{% endblock %}

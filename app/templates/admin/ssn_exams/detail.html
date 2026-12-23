@@ -45,12 +45,12 @@
   @media(max-width:1050px){.ssn-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ssn-workspace{grid-template-columns:1fr}}
   @media(max-width:650px){.ssn-page{padding:16px 12px 42px}.ssn-hero{display:block;padding:22px}.ssn-hero-status{margin-top:20px;min-width:0}.ssn-stat-grid{grid-template-columns:1fr 1fr;gap:9px}.ssn-stat{min-height:68px;padding:12px}.ssn-stat-icon{width:36px;height:36px}.ssn-panel{padding:15px}.ssn-form-grid{grid-template-columns:1fr}.ssn-form-grid .wide{grid-column:auto}.ssn-danger-form label{min-width:100%;width:100%}.ssn-danger-form .ssn-btn{width:100%}.ssn-item-edit span{display:none}}
   @media(max-width:650px){.ssn-candidate-school-head{align-items:flex-start;padding:13px}.ssn-candidate-school-total{font-size:.62rem;padding:6px 8px}.ssn-candidate-school-stats{padding-left:13px;padding-right:13px}.ssn-candidate-grid{grid-template-columns:1fr;padding:10px 13px 13px}}
-  .ssn-action-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:16px 0}
+  .ssn-action-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:16px 0}
   .ssn-action-card{display:flex;align-items:center;gap:13px;min-height:86px;width:100%;box-sizing:border-box;padding:16px 17px;border:1px solid #d7e5ef;border-radius:16px;background:#fff;box-shadow:0 9px 26px rgba(15,43,70,.06);text-align:left;cursor:pointer;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
   .ssn-action-card:hover{transform:translateY(-2px);border-color:#8fb9d0;box-shadow:0 14px 30px rgba(15,43,70,.12)}
   .ssn-action-card:focus-visible{outline:3px solid #99f6e4;outline-offset:3px}
   .ssn-action-card strong{display:block;color:#102a43;font-size:.96rem}.ssn-action-card small{display:block;margin-top:4px;color:#627d98;font-size:.76rem}
-  .ssn-action-icon{width:43px;height:43px;display:grid;place-items:center;flex:0 0 43px;border-radius:13px;font-size:1.05rem}.ssn-action-card.blue .ssn-action-icon{background:#e5efff;color:#2563eb}.ssn-action-card.purple .ssn-action-icon{background:#f0eaff;color:#7c3aed}.ssn-action-card.amber .ssn-action-icon{background:#fff3d6;color:#b45309}.ssn-action-arrow{margin-left:auto;color:#8aa4bd;font-size:.82rem}
+  .ssn-action-icon{width:43px;height:43px;display:grid;place-items:center;flex:0 0 43px;border-radius:13px;font-size:1.05rem}.ssn-action-card.blue .ssn-action-icon{background:#e5efff;color:#2563eb}.ssn-action-card.purple .ssn-action-icon{background:#f0eaff;color:#7c3aed}.ssn-action-card.amber .ssn-action-icon{background:#fff3d6;color:#b45309}.ssn-action-card.red .ssn-action-icon{background:#fff0f0;color:#b91c1c}.ssn-action-arrow{margin-left:auto;color:#8aa4bd;font-size:.82rem}
   .ssn-dialog{width:min(680px,calc(100vw - 32px));max-height:calc(100vh - 32px);padding:0;border:0;border-radius:22px;background:#fff;color:#102a43;box-shadow:0 30px 80px rgba(7,29,73,.3)}.ssn-dialog::backdrop{background:rgba(7,29,73,.54);backdrop-filter:blur(4px)}
   .ssn-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:22px 24px 16px;background:linear-gradient(135deg,#f5fbff,#f6fffd);border-bottom:1px solid #e1ebf3}.ssn-dialog-title{display:flex;align-items:flex-start;gap:12px}.ssn-dialog-title .ssn-action-icon{width:40px;height:40px;flex-basis:40px}.ssn-dialog-title h2{margin:0;color:#102a43;font-size:1.1rem}.ssn-dialog-title p{margin:4px 0 0;color:#627d98;font-size:.78rem;line-height:1.4}
   .ssn-dialog-close{display:grid;place-items:center;width:34px;height:34px;border:1px solid #d5e3ee;border-radius:10px;background:#fff;color:#486581;cursor:pointer}.ssn-dialog-close:hover{background:#eff6ff;color:#102a43}.ssn-dialog-body{padding:20px 24px 24px;overflow:auto}.ssn-dialog-actions{display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap;margin-top:18px}.ssn-memberships{margin-bottom:16px}.ssn-memberships .ssn-list{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -281,6 +281,11 @@
       <span><strong>Import arday badan</strong><small>CSV ama XLSX ku soo geli</small></span>
       <i class="fa-solid fa-arrow-up-right-from-square ssn-action-arrow"></i>
     </button>
+    <a class="ssn-action-card red" href="{{ url_for('ssn_exam.duplicates', exam_id=exam.id) }}">
+      <span class="ssn-action-icon"><i class="fa-solid fa-copy"></i></span>
+      <span><strong>Duplicates Data</strong><small>Baadh xogta soo noqnoqotay ama shaki leh</small></span>
+      <i class="fa-solid fa-arrow-up-right-from-square ssn-action-arrow"></i>
+    </a>
   </section>
 
   <dialog class="ssn-dialog" id="addSchoolDialog" aria-labelledby="addSchoolTitle">

@@ -54,6 +54,7 @@ from .ssn_exam_models import (
 )
 from .ssn_exam_service import _new_candidate_code, _reference_code_config, _reference_code_matches_config, copy_student_snapshot, create_external_snapshot, issue_admission_card, migrate_legacy_school_student_ids, prepare_core_roster, preview_next_school_student_id, sync_copied_candidate_maps
 from .ssn_import import create_ssn_candidate_template, import_candidate_rows, is_middle_level, is_secondary_level, parse_candidate_file, validate_against_exam, validate_candidate_fields
+from .ssn_duplicates import find_candidate_duplicate_groups
 from .security import ALLOWED_PHOTOS, allowed_file
 from .workspace_context import WORKSPACE_SESSION_KEY, WORKSPACE_SSN, current_workspace
 
@@ -554,6 +555,32 @@ def detail(exam_id):
         organization=exam.organization,
         legacy_candidate_count=legacy_candidate_count,
         class_options=_ssn_submission_class_options(),
+    )
+
+
+@ssn_exam_bp.get("/<int:exam_id>/duplicates")
+@ssn_admin_required
+def duplicates(exam_id):
+    """Show exact and suspicious duplicate candidates for one SSN exam."""
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    candidates = (
+        SsnExamCandidate.query
+        .filter_by(exam_id=exam.id)
+        .options(
+            joinedload(SsnExamCandidate.exam_school).joinedload(SsnExamSchool.school),
+        )
+        .order_by(SsnExamCandidate.full_name_snapshot.asc(), SsnExamCandidate.id.asc())
+        .all()
+    )
+    groups = find_candidate_duplicate_groups(candidates)
+    return render_template(
+        "admin/ssn_exams/duplicates.html",
+        exam=exam,
+        groups=groups,
+        candidate_count=len(candidates),
+        exact_count=sum(1 for group in groups if group["kind"] == "exact"),
+        suspicious_count=sum(1 for group in groups if group["kind"] == "suspicious"),
+        flagged_candidate_count=len({member.id for group in groups for member in group["members"]}),
     )
 
 
@@ -1407,6 +1434,37 @@ def _delete_ssn_candidate_snapshot(candidate):
     SsnCandidateResult.query.filter_by(candidate_id=candidate.id).delete(synchronize_session=False)
     SsnCandidatePaper.query.filter_by(candidate_id=candidate.id).delete(synchronize_session=False)
     db.session.delete(candidate)
+
+
+@ssn_exam_bp.post("/<int:exam_id>/duplicates/<int:candidate_id>/delete")
+@ssn_admin_required
+def delete_duplicate_candidate(exam_id, candidate_id):
+    """Permanently remove one flagged SSN candidate and its SSN-owned graph."""
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    candidate = SsnExamCandidate.query.filter_by(id=candidate_id, exam_id=exam.id).first_or_404()
+    expected_code = (candidate.candidate_code or "").strip().upper()
+    supplied_code = (request.form.get("confirm_code") or "").strip().upper()
+    confirm_action = (request.form.get("confirm_action") or "").strip().upper()
+    if supplied_code != expected_code or confirm_action != "TIRTIR":
+        flash("Tirtiridda lama fulin: geli code-ka saxda ah iyo TIRTIR.", "warning")
+        return redirect(url_for("ssn_exam.duplicates", exam_id=exam.id))
+
+    candidate_name = candidate.full_name_snapshot
+    candidate_code = candidate.candidate_code
+    _record_ssn_candidate_change_audit(
+        exam,
+        candidate,
+        "candidate_permanently_deleted_from_duplicates",
+        {"candidate_code": candidate_code, "candidate_name": candidate_name},
+    )
+    _delete_ssn_candidate_snapshot(candidate)
+    db.session.commit()
+    flash(
+        f"{candidate_name} ({candidate_code}) si joogto ah ayaa looga tirtiray SSN. "
+        "Student-ka Taysiir iyo reference-code ledger-ka lama taaban.",
+        "success",
+    )
+    return redirect(url_for("ssn_exam.duplicates", exam_id=exam.id))
 
 
 @ssn_exam_bp.post("/<int:exam_id>/schools/<int:exam_school_id>/candidates/delete")
