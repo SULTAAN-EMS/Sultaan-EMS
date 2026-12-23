@@ -1451,14 +1451,22 @@ def delete_duplicate_candidate(exam_id, candidate_id):
 
     candidate_name = candidate.full_name_snapshot
     candidate_code = candidate.candidate_code
-    _record_ssn_candidate_change_audit(
-        exam,
-        candidate,
-        "candidate_permanently_deleted_from_duplicates",
-        {"candidate_code": candidate_code, "candidate_name": candidate_name},
-    )
-    _delete_ssn_candidate_snapshot(candidate)
-    db.session.commit()
+    try:
+        _record_ssn_candidate_change_audit(
+            exam,
+            candidate,
+            "candidate_permanently_deleted_from_duplicates",
+            {"candidate_code": candidate_code, "candidate_name": candidate_name},
+        )
+        _delete_ssn_candidate_snapshot(candidate)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        flash(
+            f"Tirtiridda {candidate_name} way fashilantay; wax xog ah lama tirtirin. Mar kale isku day.",
+            "danger",
+        )
+        return redirect(url_for("ssn_exam.duplicates", exam_id=exam.id))
     flash(
         f"{candidate_name} ({candidate_code}) si joogto ah ayaa looga tirtiray SSN. "
         "Student-ka Taysiir iyo reference-code ledger-ka lama taaban.",
