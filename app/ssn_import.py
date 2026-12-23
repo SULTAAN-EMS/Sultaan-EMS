@@ -23,6 +23,7 @@ from .ssn_exam_service import create_external_snapshot
 
 MAX_IMPORT_BYTES = 5 * 1024 * 1024
 MAX_IMPORT_ROWS = 2000
+TEMPLATE_ROWS = 300
 TEMPLATE_PREVIEW_ROWS = 60
 # SSN exams may include any number of participating schools.
 MAX_SCHOOLS_PER_EXAM = None
@@ -385,10 +386,13 @@ def create_ssn_candidate_template(*, organization_name=None, organization_logo_p
     line = "C9DCE8"
     white = "FFFFFF"
     thin = Side(style="thin", color=line)
+    school_edge = Side(style="medium", color=teal)
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
+    school_border = Border(left=school_edge, right=school_edge, top=school_edge, bottom=school_edge)
     header_fill = PatternFill("solid", fgColor=navy)
     title_fill = PatternFill("solid", fgColor=navy)
     subtitle_fill = PatternFill("solid", fgColor=teal)
+    school_band_fill = PatternFill("solid", fgColor="DDF7F0")
     soft_fill = PatternFill("solid", fgColor=sky)
     mint_fill = PatternFill("solid", fgColor=mint)
     input_fill = PatternFill("solid", fgColor="FBFEFF")
@@ -419,10 +423,11 @@ def create_ssn_candidate_template(*, organization_name=None, organization_logo_p
     school_display = school_name or "Dugsiga: waxaa lagu dooranayaa marka file-ka la upload-gareynayo"
     exam_display = f" · {exam_title}" if exam_title else ""
     sheet["A3"] = f"{school_display}{exam_display}"
-    sheet["A3"].font = Font(name="Aptos", size=10, bold=True, color=ink)
-    sheet["A3"].fill = soft_fill
+    sheet["A3"].font = Font(name="Aptos Display", size=15, bold=True, color=navy)
+    sheet["A3"].fill = school_band_fill
+    sheet["A3"].border = school_border
     sheet["A3"].alignment = Alignment(horizontal="center", wrap_text=True, vertical="center")
-    sheet.row_dimensions[3].height = 25
+    sheet.row_dimensions[3].height = 38
     sheet.merge_cells("A4:G4")
     sheet["A4"] = "Xog waajib ah: Magaca ardayga ugu yaraan 4 magac · Magaca hooyada ugu yaraan 3 magac · Teleefan · Jinsi · Level · Class"
     sheet["A4"].font = Font(name="Aptos", size=9, color=muted, italic=True)
@@ -454,7 +459,7 @@ def create_ssn_candidate_template(*, organization_name=None, organization_logo_p
         sheet.column_dimensions[column].width = width
     # Pre-number the import rows without formulas so the workbook stays light
     # and opens quickly even when the school fills many rows.
-    for row in range(6, MAX_IMPORT_ROWS + 6):
+    for row in range(6, TEMPLATE_ROWS + 6):
         serial = sheet.cell(row=row, column=1, value=row - 5)
         serial.font = Font(name="Aptos", size=10, bold=True, color=muted)
         serial.alignment = Alignment(horizontal="center", vertical="center")
@@ -472,14 +477,14 @@ def create_ssn_candidate_template(*, organization_name=None, organization_logo_p
         sheet.cell(row=row, column=1).alignment = Alignment(horizontal="center", vertical="center")
         sheet.row_dimensions[row].height = 22
     sheet.freeze_panes = "B6"
-    sheet.auto_filter.ref = f"A5:G{MAX_IMPORT_ROWS + 5}"
+    sheet.auto_filter.ref = f"A5:G{TEMPLATE_ROWS + 5}"
     sheet.print_title_rows = "1:5"
     sheet.sheet_properties.pageSetUpPr.fitToPage = True
     sheet.page_setup.fitToWidth = 1
     sheet.page_setup.fitToHeight = 0
     sheet.page_setup.orientation = "landscape"
     sheet.conditional_formatting.add(
-        f"B6:G{MAX_IMPORT_ROWS + 5}",
+        f"B6:G{TEMPLATE_ROWS + 5}",
         FormulaRule(
             formula=['AND(COUNTA($B6:$G6)>0,OR($B6="",$C6="",$D6="",$E6="",$F6="",$G6=""))'],
             fill=PatternFill("solid", fgColor="FFF0F0"),
@@ -534,9 +539,9 @@ def create_ssn_candidate_template(*, organization_name=None, organization_logo_p
         validation.showInputMessage = True
         validation.errorStyle = "stop"
         sheet.add_data_validation(validation)
-    gender_validation.add(f"E6:E{MAX_IMPORT_ROWS + 5}")
-    level_validation.add(f"F6:F{MAX_IMPORT_ROWS + 5}")
-    class_validation.add(f"G6:G{MAX_IMPORT_ROWS + 5}")
+    gender_validation.add(f"E6:E{TEMPLATE_ROWS + 5}")
+    level_validation.add(f"F6:F{TEMPLATE_ROWS + 5}")
+    class_validation.add(f"G6:G{TEMPLATE_ROWS + 5}")
 
     instructions.sheet_view.showGridLines = False
     instructions.column_dimensions["A"].width = 5
@@ -556,6 +561,7 @@ def create_ssn_candidate_template(*, organization_name=None, organization_logo_p
         (8, "5", "ID-ga SSN", "ID ha ku qorin Excel-ka. SSN + prefix-ka school-ka + serial-ka guud waxaa si ammaan ah u sameynaya database-ka."),
         (9, "6", "Sawirka ardayga", "Sawirrada Excel-ka laguma darin. Upload-ka kadib waxaad sawir ku dari kartaa arday kasta ama waxaad isticmaali kartaa bulk photo upload."),
         (10, "7", "Kahor upload", "Upload-ku wuxuu akhriyaa tab-ka Ardayda SSN oo keliya. Tab-ka Tusaale waa sharaxaad gooni ah, rows madhanna lama kaydinayo."),
+        (11, "8", "Tirada ardayda", "Template-kan wuxuu diyaar u yahay 300 arday; S. No. wuxuu ka bilaabmaa 1 ilaa 300."),
     ]
     for row, number, title, body in instruction_rows:
         instructions.cell(row=row, column=2, value=number).font = Font(name="Aptos", size=11, bold=True, color=teal)
