@@ -188,6 +188,11 @@ class SsnExamCandidate(db.Model):
     papers = db.relationship("SsnCandidatePaper", back_populates="candidate", cascade="all, delete-orphan")
     results = db.relationship("SsnCandidateResult", back_populates="candidate", cascade="all, delete-orphan")
     admission_card = db.relationship("SsnAdmissionCard", back_populates="candidate", uselist=False, cascade="all, delete-orphan")
+    change_requests = db.relationship(
+        "SsnCandidateChangeRequest",
+        back_populates="candidate",
+        cascade="all, delete-orphan",
+    )
 
     __table_args__ = (
         db.UniqueConstraint("exam_id", "source_student_id", name="uq_ssn_exam_source_student"),
@@ -195,6 +200,48 @@ class SsnExamCandidate(db.Model):
         db.UniqueConstraint("exam_school_id", "school_student_serial", name="uq_ssn_exam_school_student_serial"),
         db.UniqueConstraint("exam_school_id", "school_student_id", name="uq_ssn_exam_school_student_id"),
     )
+
+
+class SsnCandidateChangeRequest(db.Model):
+    """Audited school request to change an SSN candidate snapshot.
+
+    The request stores both sides of the change. Approval updates the single
+    SSN snapshot that every SSN module reads; rejection leaves it untouched.
+    """
+
+    __tablename__ = "ssn_candidate_change_requests"
+
+    id = db.Column(db.Integer, primary_key=True)
+    exam_id = db.Column(
+        db.Integer,
+        db.ForeignKey("ssn_joint_exams.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    candidate_id = db.Column(
+        db.Integer,
+        db.ForeignKey("ssn_exam_candidates.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    requested_by_account_id = db.Column(
+        db.Integer,
+        db.ForeignKey("ssn_school_accounts.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    before_json = db.Column(db.Text, nullable=False)
+    proposed_json = db.Column(db.Text, nullable=False)
+    reason = db.Column(db.Text, nullable=True)
+    status = db.Column(db.String(30), nullable=False, default="pending", index=True)
+    decided_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    decided_at = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    candidate = db.relationship("SsnExamCandidate", back_populates="change_requests")
+    requested_by_account = db.relationship("SsnSchoolAccount")
+    decided_by = db.relationship("User")
 
 
 class SsnCandidateReferenceCode(db.Model):

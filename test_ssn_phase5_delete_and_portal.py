@@ -3,18 +3,28 @@
 import unittest
 from decimal import Decimal
 
+import json
+
+from flask import g
+
 from app import create_app, db
-from app.routes_ssn_exam import _delete_ssn_candidate_snapshot
+from app.models import User
+from app.routes_ssn_exam import _candidate_change_snapshot, _delete_ssn_candidate_snapshot
 from app.ssn_exam_models import (
+    SsnCandidateChangeRequest,
     SsnCandidateReferenceCode,
     SsnCandidateResult,
     SsnExamCandidate,
+    SsnExamHall,
     SsnExamSchool,
     SsnExamSubject,
     SsnJointExam,
     SsnOrganization,
     SsnSchool,
+    SsnSchoolAccount,
+    SsnSeatAssignment,
 )
+from app.workspace_context import WORKSPACE_SESSION_KEY, WORKSPACE_SSN
 
 
 class SsnPhase5DeleteAndPortalTests(unittest.TestCase):
@@ -40,15 +50,26 @@ class SsnPhase5DeleteAndPortalTests(unittest.TestCase):
         cls.context.pop()
 
     def setUp(self):
+        db.session.rollback()
         db.session.query(SsnCandidateReferenceCode).delete()
+        db.session.query(SsnCandidateChangeRequest).delete()
         db.session.query(SsnCandidateResult).delete()
+        db.session.query(SsnSeatAssignment).delete()
         db.session.query(SsnExamCandidate).delete()
+        db.session.query(SsnExamHall).delete()
         db.session.query(SsnExamSubject).delete()
+        db.session.query(SsnSchoolAccount).delete()
         db.session.query(SsnExamSchool).delete()
         db.session.query(SsnJointExam).delete()
         db.session.query(SsnSchool).delete()
         db.session.query(SsnOrganization).delete()
+        db.session.query(User).delete()
         db.session.commit()
+        db.session.expunge_all()
+
+    def tearDown(self):
+        db.session.remove()
+        g.pop("_login_user", None)
 
     def _candidate(self):
         organization = SsnOrganization(code="SSN", name="Somalia Schools Network")
@@ -82,6 +103,7 @@ class SsnPhase5DeleteAndPortalTests(unittest.TestCase):
             level_label="Form 4",
             class_label="Form 4",
             gender_snapshot="Male",
+            photo_path_snapshot="ssn/candidates/existing.jpg",
             source_type="external",
         )
         db.session.add(candidate)
@@ -127,6 +149,76 @@ class SsnPhase5DeleteAndPortalTests(unittest.TestCase):
         self.assertIsNotNone(
             SsnCandidateReferenceCode.query.filter_by(reference_code=code).first()
         )
+
+    def test_school_edit_waits_for_admin_and_approval_propagates_snapshot(self):
+        candidate = self._candidate()
+        account = SsnSchoolAccount(
+            exam_school=candidate.exam_school,
+            username="sos-change-request",
+        )
+        account.set_password("safe-password")
+        db.session.add(account)
+        db.session.flush()
+        hall = SsnExamHall(exam=candidate.exam, name="Hall A", capacity=30)
+        db.session.add(hall)
+        db.session.flush()
+        db.session.add(SsnSeatAssignment(
+            exam_id=candidate.exam_id,
+            hall_id=hall.id,
+            candidate_id=candidate.id,
+            seat_number="A-01",
+        ))
+        db.session.commit()
+
+        client = self.app.test_client()
+        with client.session_transaction() as session:
+            session["ssn_school_account_id"] = account.id
+        edit_response = client.post(
+            f"/ssn/submit/candidates/{candidate.id}/edit",
+            data={
+                "full_name": "Magac Cusub Ardayga Tijaabo",
+                "mother_name": "Aamina Xasan Cabdi",
+                "phone": "+252 61 0000000",
+                "gender": "Female",
+                "level_label": "Grade 8",
+                "class_label": "8aad",
+            },
+            follow_redirects=False,
+        )
+        self.assertEqual(edit_response.status_code, 302)
+        db.session.expire_all()
+        unchanged = db.session.get(SsnExamCandidate, candidate.id)
+        self.assertEqual(unchanged.full_name_snapshot, "Cabdiraxmaan Cabdiraxiim Maxamed Maxamuud")
+        self.assertEqual(unchanged.level_label, "Form 4")
+        change_request = SsnCandidateChangeRequest.query.filter_by(candidate_id=candidate.id).one()
+        self.assertEqual(change_request.status, "pending")
+
+        admin = User(username="ssn-change-admin", full_name="SSN Change Admin", role="super_admin", is_active=True)
+        admin.set_password("safe-admin-password")
+        db.session.add(admin)
+        db.session.commit()
+        login_response = client.post(
+            "/admin/login",
+            data={"username": admin.username, "password": "safe-admin-password"},
+            follow_redirects=False,
+        )
+        self.assertEqual(login_response.status_code, 302)
+        with client.session_transaction() as session:
+            session[WORKSPACE_SESSION_KEY] = WORKSPACE_SSN
+        approve_response = client.post(
+            f"/admin/ssn-exams/{candidate.exam_id}/candidate-change-requests/{change_request.id}/approve",
+            follow_redirects=False,
+        )
+        self.assertEqual(approve_response.status_code, 302)
+        self.assertIn("/admin/ssn-exams/", approve_response.headers.get("Location", ""))
+        db.session.expire_all()
+        updated = db.session.get(SsnExamCandidate, candidate.id)
+        self.assertEqual(updated.full_name_snapshot, "Magac Cusub Ardayga Tijaabo")
+        self.assertEqual(updated.level_label, "Grade 8")
+        self.assertEqual(updated.class_label, "8aad")
+        self.assertEqual(updated.gender_snapshot, "Female")
+        self.assertEqual(SsnSeatAssignment.query.filter_by(candidate_id=candidate.id).count(), 0)
+        self.assertEqual(db.session.get(SsnCandidateChangeRequest, change_request.id).status, "approved")
 
 
 if __name__ == "__main__":

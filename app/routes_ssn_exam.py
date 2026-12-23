@@ -31,6 +31,7 @@ from .models import (
 )
 from .ssn_exam_models import (
     SsnCandidateCoreMap,
+    SsnCandidateChangeRequest,
     SsnCandidateImportBatch,
     SsnCandidateReferenceCode,
     SsnCoreIntegration,
@@ -453,6 +454,44 @@ def detail(exam_id):
         .order_by(SsnTeacherAssignment.created_at.desc())
         .all()
     )
+    candidate_change_requests = (
+        SsnCandidateChangeRequest.query
+        .options(
+            joinedload(SsnCandidateChangeRequest.candidate)
+            .joinedload(SsnExamCandidate.exam_school)
+            .joinedload(SsnExamSchool.school),
+            joinedload(SsnCandidateChangeRequest.requested_by_account),
+        )
+        .filter_by(exam_id=exam.id, status="pending")
+        .order_by(SsnCandidateChangeRequest.created_at.asc())
+        .all()
+    )
+    candidate_change_request_rows = []
+    for change_request in candidate_change_requests:
+        try:
+            before = json.loads(change_request.before_json or "{}")
+            proposed = json.loads(change_request.proposed_json or "{}")
+        except (TypeError, ValueError):
+            before, proposed = {}, {}
+        changed_fields = [
+            (label, before.get(field), proposed.get(field))
+            for field, label in (
+                ("full_name", "Magaca"),
+                ("mother_name", "Hooyada"),
+                ("phone", "Teleefanka"),
+                ("gender", "Jinsiga"),
+                ("level_label", "Heerka"),
+                ("class_label", "Fasalka"),
+                ("photo_path_snapshot", "Sawirka"),
+            )
+            if before.get(field) != proposed.get(field)
+        ]
+        candidate_change_request_rows.append({
+            "request": change_request,
+            "before": before,
+            "proposed": proposed,
+            "changed_fields": changed_fields,
+        })
     teachers = (
         Teacher.query
         .filter(Teacher.is_active.is_(True), Teacher.employment_status == "Active")
@@ -505,6 +544,7 @@ def detail(exam_id):
         core_subject_maps=core_subject_maps,
         teacher_assignments=teacher_assignments,
         teachers=teachers,
+        candidate_change_request_rows=candidate_change_request_rows,
         paper_counts=paper_counts,
         paper_count=paper_count,
         integration=integration,
@@ -1401,6 +1441,105 @@ def delete_school_candidates(exam_id, exam_school_id):
     return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
 
 
+def _record_ssn_candidate_change_audit(exam, candidate, action, details):
+    db.session.add(SsnAuditEvent(
+        exam_id=exam.id,
+        school_id=candidate.school_id if candidate else None,
+        user_id=current_user.id if current_user.is_authenticated else None,
+        event_type="candidate_workflow",
+        module="SSN Candidate Registry",
+        action=action,
+        details_json=json.dumps(details, ensure_ascii=True, default=str),
+        ip_address=request.remote_addr,
+        user_agent=(request.user_agent.string or "")[:500],
+    ))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/candidate-change-requests/<int:request_id>/approve")
+@ssn_admin_required
+def approve_candidate_change_request(exam_id, request_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    change_request = (
+        SsnCandidateChangeRequest.query
+        .join(SsnExamCandidate, SsnExamCandidate.id == SsnCandidateChangeRequest.candidate_id)
+        .filter(
+            SsnCandidateChangeRequest.id == request_id,
+            SsnCandidateChangeRequest.exam_id == exam.id,
+            SsnCandidateChangeRequest.status == "pending",
+        )
+        .first_or_404()
+    )
+    candidate = change_request.candidate
+    try:
+        before = json.loads(change_request.before_json or "{}")
+        proposed = json.loads(change_request.proposed_json or "{}")
+    except (TypeError, ValueError):
+        flash("Change Request-kan xogtiisu ma saxna.", "danger")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+    current = _candidate_change_snapshot(candidate)
+    critical_fields = {"level_label", "class_label", "gender"}
+    changed_critical = [field for field in critical_fields if current.get(field) != proposed.get(field)]
+    _apply_candidate_change_snapshot(candidate, proposed)
+    reset_seats = 0
+    if changed_critical:
+        reset_seats = SsnSeatAssignment.query.filter_by(
+            exam_id=exam.id,
+            candidate_id=candidate.id,
+        ).delete(synchronize_session=False)
+    change_request.status = "approved"
+    change_request.decided_by_id = current_user.id
+    change_request.decided_at = datetime.utcnow()
+    _record_ssn_candidate_change_audit(
+        exam,
+        candidate,
+        "candidate_change_approved",
+        {
+            "change_request_id": change_request.id,
+            "before": current or before,
+            "after": proposed,
+            "seat_assignments_reset": reset_seats,
+        },
+    )
+    db.session.commit()
+    message = "Change Request-ka waa la ansixiyey; xogta cusub hadda waxay ka muuqanaysaa dhammaan SSN modules-ka."
+    if changed_critical and reset_seats:
+        message += " Heer/fasal/jinsi ayaa isbeddelay, sidaas darteed kursigii hore waa la furay oo Seat Mixer ayaa dib loo samaynayaa."
+    flash(message, "success")
+    return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/candidate-change-requests/<int:request_id>/reject")
+@ssn_admin_required
+def reject_candidate_change_request(exam_id, request_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    change_request = (
+        SsnCandidateChangeRequest.query
+        .join(SsnExamCandidate, SsnExamCandidate.id == SsnCandidateChangeRequest.candidate_id)
+        .filter(
+            SsnCandidateChangeRequest.id == request_id,
+            SsnCandidateChangeRequest.exam_id == exam.id,
+            SsnCandidateChangeRequest.status == "pending",
+        )
+        .first_or_404()
+    )
+    change_request.status = "rejected"
+    change_request.decided_by_id = current_user.id
+    change_request.decided_at = datetime.utcnow()
+    _record_ssn_candidate_change_audit(
+        exam,
+        change_request.candidate,
+        "candidate_change_rejected",
+        {
+            "change_request_id": change_request.id,
+            "reason": (request.form.get("reason") or "Admin-ku ma ansixin").strip(),
+        },
+    )
+    db.session.commit()
+    flash("Change Request-ka waa la diiday; xogtii hore ayaa la ilaaliyey.", "success")
+    return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+
 @ssn_exam_bp.post("/<int:exam_id>/candidates/registry/issue-cards")
 @ssn_admin_required
 def issue_candidate_cards(exam_id):
@@ -1554,6 +1693,29 @@ def _submission_account():
     return account
 
 
+def _candidate_change_snapshot(candidate):
+    """Return only the SSN-owned fields that a school may request to change."""
+    return {
+        "full_name": candidate.full_name_snapshot,
+        "mother_name": candidate.mother_name_snapshot,
+        "phone": candidate.phone_snapshot,
+        "gender": candidate.gender_snapshot,
+        "level_label": candidate.level_label,
+        "class_label": candidate.class_label,
+        "photo_path_snapshot": candidate.photo_path_snapshot,
+    }
+
+
+def _apply_candidate_change_snapshot(candidate, snapshot):
+    candidate.full_name_snapshot = snapshot.get("full_name") or candidate.full_name_snapshot
+    candidate.mother_name_snapshot = snapshot.get("mother_name") or None
+    candidate.phone_snapshot = snapshot.get("phone") or None
+    candidate.gender_snapshot = snapshot.get("gender") or None
+    candidate.level_label = snapshot.get("level_label") or candidate.level_label
+    candidate.class_label = snapshot.get("class_label") or candidate.class_label
+    candidate.photo_path_snapshot = snapshot.get("photo_path_snapshot") or None
+
+
 def _ssn_submission_class_options():
     """Return the active Form 4/Grade 8 class labels configured by admin."""
     rows = (
@@ -1633,6 +1795,15 @@ def dashboard():
         .order_by(SsnExamCandidate.created_at.desc())
         .all()
     )
+    pending_change_ids = {
+        row.candidate_id
+        for row in SsnCandidateChangeRequest.query
+        .filter(
+            SsnCandidateChangeRequest.candidate_id.in_([candidate.id for candidate in candidates]),
+            SsnCandidateChangeRequest.status == "pending",
+        )
+        .all()
+    } if candidates else set()
     form4_candidates = [candidate for candidate in candidates if candidate.level_label == "Form 4"]
     grade8_candidates = [candidate for candidate in candidates if candidate.level_label in {"Grade 8", "8aad"}]
     other_candidates = [candidate for candidate in candidates if candidate not in form4_candidates and candidate not in grade8_candidates]
@@ -1644,6 +1815,7 @@ def dashboard():
         form4_candidates=form4_candidates,
         grade8_candidates=grade8_candidates,
         other_candidates=other_candidates,
+        pending_change_ids=pending_change_ids,
         next_school_student_id=preview_next_school_student_id(membership),
         class_options=_ssn_submission_class_options(),
     )
@@ -1765,15 +1937,48 @@ def edit_submission_candidate(candidate_id):
         flash("Sawirka ardayga waa qasab.", "warning")
         return redirect(url_for("ssn_submission.dashboard"))
 
-    candidate.full_name_snapshot = candidate_fields["full_name"]
-    candidate.mother_name_snapshot = candidate_fields["mother_name"]
-    candidate.phone_snapshot = phone
-    candidate.gender_snapshot = candidate_fields["gender"]
-    candidate.level_label = candidate_fields["level_label"]
-    candidate.class_label = candidate_fields["class_label"]
-    candidate.photo_path_snapshot = photo_path
+    before = _candidate_change_snapshot(candidate)
+    proposed = {
+        "full_name": candidate_fields["full_name"],
+        "mother_name": candidate_fields["mother_name"],
+        "phone": phone,
+        "gender": candidate_fields["gender"],
+        "level_label": candidate_fields["level_label"],
+        "class_label": candidate_fields["class_label"],
+        "photo_path_snapshot": photo_path,
+    }
+    if before == proposed:
+        flash("Wax isbeddel ah lama helin.", "info")
+        return redirect(url_for("ssn_submission.dashboard"))
+    if SsnCandidateChangeRequest.query.filter_by(
+        candidate_id=candidate.id,
+        status="pending",
+    ).first():
+        flash("Ardaygan wuxuu leeyahay Change Request weli Admin-ku uusan go'aamin.", "warning")
+        return redirect(url_for("ssn_submission.dashboard"))
+
+    db.session.add(SsnCandidateChangeRequest(
+        exam_id=membership.exam_id,
+        candidate_id=candidate.id,
+        requested_by_account_id=account.id,
+        before_json=json.dumps(before, ensure_ascii=True),
+        proposed_json=json.dumps(proposed, ensure_ascii=True),
+        reason="School portal candidate profile edit",
+        status="pending",
+    ))
+    db.session.add(SsnAuditEvent(
+        exam_id=membership.exam_id,
+        school_id=candidate.school_id,
+        user_id=None,
+        event_type="candidate_workflow",
+        module="SSN Candidate Registry",
+        action="candidate_change_requested",
+        details_json=json.dumps({"candidate_id": candidate.id, "before": before, "after": proposed}, ensure_ascii=True),
+        ip_address=request.remote_addr,
+        user_agent=(request.user_agent.string or "")[:500],
+    ))
     db.session.commit()
-    flash("Xogta ardeyga si sax ah ayaa loo cusboonaysiiyey", "success")
+    flash("Change Request-ka waa la diray; Admin ayaa ansixinaya ka hor inta aan xogta SSN la beddelin.", "success")
     return redirect(url_for("ssn_submission.dashboard"))
 
 
