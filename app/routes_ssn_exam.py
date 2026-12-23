@@ -954,7 +954,14 @@ def create_teacher_assignment(exam_id):
 @ssn_exam_bp.post("/<int:exam_id>/teacher-assignments/<int:assignment_id>/delete")
 @ssn_admin_required
 def delete_teacher_assignment(exam_id, assignment_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
     assignment = SsnTeacherAssignment.query.filter_by(id=assignment_id, exam_id=exam_id).first_or_404()
+    if exam.status not in {"draft", "registration"}:
+        flash("Xilsaarista lama tirtiri karo marka exam-ku xirmo.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    if (request.form.get("confirm_delete") or "").strip().upper() != "TIRTIR":
+        flash("Tirtiridda lama fulin: geli TIRTIR si aad u xaqiijiso.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
     db.session.delete(assignment)
     db.session.commit()
     flash("Xilsaaristii macallinka waa laga saaray SSN exam-kan.", "success")
@@ -1042,6 +1049,9 @@ def delete_ssn_subject(exam_id, subject_id):
     subject = SsnExamSubject.query.filter_by(id=subject_id, exam_id=exam.id).first_or_404()
     if exam.status not in {"draft", "registration"}:
         flash("Maadadan lama tirtiri karo marka exam-ku xirmo.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    if (request.form.get("confirm_delete") or "").strip().upper() != "TIRTIR":
+        flash("Tirtiridda lama fulin: geli TIRTIR si aad u xaqiijiso.", "warning")
         return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
     if SsnCandidatePaper.query.filter_by(subject_id=subject.id).count() or SsnCandidateResult.query.filter_by(subject_id=subject.id).count():
         flash("Maadadan lama tirtiri karo: paper ama natiijo ayaa ku xiran. Waxaad beddeli kartaa Active/Inactive mustaqbalka.", "warning")

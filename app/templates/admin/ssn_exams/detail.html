@@ -24,6 +24,31 @@
   .ssn-candidate-delete-actions button { border: 0; border-radius: 9px; padding: 9px 12px; font: inherit; font-size: .72rem; font-weight: 900; cursor: pointer; }
   .ssn-candidate-delete-cancel { color: #315e88; background: #eef5fb; }
   .ssn-candidate-delete-submit { color: #fff; background: #be123c; }
+  .ssn-resource-delete-dialog { width: min(520px, calc(100vw - 28px)); padding: 0; overflow: hidden; border: 1px solid #f3c3ca; border-radius: 24px; color: #102a43; background: #fff; box-shadow: 0 30px 90px rgba(8, 36, 79, .32); }
+  .ssn-resource-delete-dialog::backdrop { background: rgba(8, 36, 79, .58); backdrop-filter: blur(5px); }
+  .ssn-resource-delete-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 21px 23px 18px; color: #fff; background: linear-gradient(135deg, #7f1d1d, #be123c 58%, #e11d48); }
+  .ssn-resource-delete-title { display: flex; align-items: flex-start; gap: 11px; }
+  .ssn-resource-delete-title > i { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 38px; border: 1px solid rgba(255,255,255,.28); border-radius: 12px; background: rgba(255,255,255,.14); font-size: .95rem; }
+  .ssn-resource-delete-title h2 { margin: 0; color: #fff; font-size: 1.08rem; }
+  .ssn-resource-delete-title p { margin: 4px 0 0; color: #ffe4e6; font-size: .74rem; line-height: 1.4; }
+  .ssn-resource-delete-close { display: grid; place-items: center; width: 33px; height: 33px; border: 1px solid rgba(255,255,255,.32); border-radius: 10px; color: #fff; background: rgba(255,255,255,.12); cursor: pointer; }
+  .ssn-resource-delete-close:hover { background: rgba(255,255,255,.22); }
+  .ssn-resource-delete-body { padding: 19px 23px 23px; }
+  .ssn-resource-delete-target { display: flex; align-items: center; gap: 11px; padding: 12px; border: 1px solid #fecaca; border-radius: 14px; background: #fff8f8; }
+  .ssn-resource-delete-target > i { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; border-radius: 10px; color: #be123c; background: #ffe4e6; }
+  .ssn-resource-delete-target strong { display: block; color: #102a43; font-size: .82rem; overflow-wrap: anywhere; }
+  .ssn-resource-delete-target small { display: block; margin-top: 3px; color: #991b1b; font-size: .68rem; font-weight: 850; }
+  .ssn-resource-delete-note { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 10px 11px; border: 1px solid #f3d69a; border-radius: 11px; color: #8a5a12; background: #fffbeb; font-size: .7rem; line-height: 1.45; }
+  .ssn-resource-delete-note i { margin-top: 2px; }
+  .ssn-resource-delete-dialog label { display: grid; gap: 6px; margin-top: 14px; color: #7f1d1d; font-size: .72rem; font-weight: 900; }
+  .ssn-resource-delete-dialog label span { color: #991b1b; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .04em; }
+  .ssn-resource-delete-dialog input { box-sizing: border-box; width: 100%; border: 1px solid #fca5a5; border-radius: 10px; padding: 10px 11px; color: #102a43; background: #fff; font: inherit; text-transform: uppercase; }
+  .ssn-resource-delete-dialog input:focus { outline: 3px solid #fee2e2; border-color: #dc2626; }
+  .ssn-resource-delete-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 17px; }
+  .ssn-resource-delete-actions button { border: 0; border-radius: 10px; padding: 10px 13px; font: inherit; font-size: .72rem; font-weight: 900; cursor: pointer; }
+  .ssn-resource-delete-cancel { color: #315e88; background: #eef5fb; }
+  .ssn-resource-delete-submit { color: #fff; background: #be123c; }
+  .ssn-resource-delete-submit:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.2); }
 </style>
 <style>
   .ssn-page{width:100%;max-width:none;box-sizing:border-box;margin:0;padding:26px clamp(16px,2vw,30px) 64px;color:#102a43}
@@ -239,7 +264,7 @@
                 <div><strong>{{ subject.name }}</strong><small>Max: {{ subject.max_score|float|round(2) }}</small>{% if core_subject_maps.get(subject.id) %}<div class="ssn-setup-map">{% for mapping in core_subject_maps.get(subject.id) %}<span><i class="fa-solid fa-link"></i>{{ mapping.core_year_subject.academic_year_level.name }}</span>{% endfor %}</div>{% else %}<small style="color:#9a3412"><i class="fa-solid fa-triangle-exclamation"></i> Setup laguma xirin</small>{% endif %}</div>
                 <div class="ssn-mini-actions">
                   <button class="ssn-icon-btn" type="button" data-open-dialog="editSubject{{ subject.id }}" aria-label="Wax ka beddel {{ subject.name }}"><i class="fa-solid fa-pen"></i></button>
-                  <form method="post" action="{{ url_for('ssn_exam.delete_ssn_subject', exam_id=exam.id, subject_id=subject.id) }}" onsubmit="return confirm('Ma hubtaa inaad tirtirayso maadadan?');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="ssn-icon-btn danger" type="submit" aria-label="Tirtir {{ subject.name }}"><i class="fa-solid fa-trash-can"></i></button></form>
+                  <button class="ssn-icon-btn danger" type="button" data-open-resource-delete data-delete-kind="subject" data-delete-name="{{ subject.name }}" data-delete-meta="Maado · SSN exam-kan" data-delete-warning="Maadadan waxaa laga saaraya SSN exam-kan. Haddii paper ama natiijo ku xiran tahay, server-ku wuu diidi doonaa si xogta loo ilaaliyo." data-delete-action="{{ url_for('ssn_exam.delete_ssn_subject', exam_id=exam.id, subject_id=subject.id) }}" aria-label="Tirtir {{ subject.name }}" title="Tirtir maadada"><i class="fa-solid fa-trash-can"></i></button>
                 </div>
               </div>
             {% else %}
@@ -284,7 +309,7 @@
     {% else %}
       <div class="ssn-warning"><i class="fa-solid fa-circle-info"></i><span>Weli macallimiin firfircoon lama helin.</span></div>
     {% endif %}
-    {% if teacher_assignments %}<div class="ssn-assignment-list">{% for assignment in teacher_assignments %}<div class="ssn-assignment-row"><div><strong><i class="fa-solid fa-user-tie"></i> {{ assignment.teacher.full_name }}</strong></div><form method="post" action="{{ url_for('ssn_exam.delete_teacher_assignment', exam_id=exam.id, assignment_id=assignment.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="ssn-icon-btn danger" type="submit" title="Ka saar xilsaarista" aria-label="Ka saar xilsaarista"><i class="fa-solid fa-trash-can"></i></button></form></div>{% endfor %}</div>{% endif %}
+    {% if teacher_assignments %}<div class="ssn-assignment-list">{% for assignment in teacher_assignments %}<div class="ssn-assignment-row"><div><strong><i class="fa-solid fa-user-tie"></i> {{ assignment.teacher.full_name }}</strong></div><button class="ssn-icon-btn danger" type="button" data-open-resource-delete data-delete-kind="assignment" data-delete-name="{{ assignment.teacher.full_name }}" data-delete-meta="Macallin · Xilsaarista SSN" data-delete-warning="Macallinkan wuxuu luminayaa xilsaarista gelinta natiijooyinka SSN exam-kan. Account-ka macallinka lama tirtirayo." data-delete-action="{{ url_for('ssn_exam.delete_teacher_assignment', exam_id=exam.id, assignment_id=assignment.id) }}" title="Ka saar xilsaarista" aria-label="Ka saar xilsaarista {{ assignment.teacher.full_name }}"><i class="fa-solid fa-trash-can"></i></button></div>{% endfor %}</div>{% endif %}
   </section>
 
   {% for subject in subjects %}
@@ -498,6 +523,22 @@
       <span data-candidate-delete-record data-candidate-code="{{ candidate.candidate_code }}" data-school-id="{{ candidate.school_student_id or '' }}" data-status="{{ candidate.status }}" data-name="{{ candidate.full_name_snapshot }}" data-delete-url="{{ url_for('ssn_exam.delete_candidate', exam_id=exam.id, candidate_id=candidate.id) }}"></span>
     {% endfor %}
   </div>
+  <dialog class="ssn-resource-delete-dialog" id="ssnResourceDeleteDialog" aria-labelledby="ssnResourceDeleteTitle">
+    <form method="post" id="ssnResourceDeleteForm">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="ssn-resource-delete-head">
+        <div class="ssn-resource-delete-title"><i class="fa-solid fa-trash-can"></i><div><h2 id="ssnResourceDeleteTitle">Xaqiiji tirtirka</h2><p id="ssnResourceDeleteSubtitle">Ficilkan wuxuu ka saarayaa xogta SSN.</p></div></div>
+        <button class="ssn-resource-delete-close" type="button" data-close-resource-delete aria-label="Xir xaqiijinta"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="ssn-resource-delete-body">
+        <div class="ssn-resource-delete-target"><i id="ssnResourceDeleteIcon" class="fa-solid fa-book-open"></i><div><strong id="ssnResourceDeleteName">Xogta la tirtirayo</strong><small id="ssnResourceDeleteMeta">SSN</small></div></div>
+        <div class="ssn-resource-delete-note"><i class="fa-solid fa-shield-halved"></i><span id="ssnResourceDeleteWarning">Fadlan hubi xogta ka hor intaadan sii wadin.</span></div>
+        <label for="ssnResourceDeleteInput">Qor <span>TIRTIR</span> si aad u xaqiijiso<input id="ssnResourceDeleteInput" name="confirm_delete" autocomplete="off" required placeholder="TIRTIR"></label>
+        <div class="ssn-resource-delete-actions"><button class="ssn-resource-delete-cancel" type="button" data-close-resource-delete>Ka noqo</button><button class="ssn-resource-delete-submit" id="ssnResourceDeleteSubmit" type="submit" disabled><i class="fa-solid fa-trash-can"></i> Xaqiiji tirtirka</button></div>
+      </div>
+    </form>
+  </dialog>
+
   <dialog class="ssn-candidate-delete-dialog" id="ssnCandidateDeleteDialog" aria-labelledby="ssnCandidateDeleteTitle">
     <div class="ssn-candidate-delete-head"><h2 id="ssnCandidateDeleteTitle"><i class="fa-solid fa-trash-can"></i> Tirtir imtixaan-gale</h2></div>
     <div class="ssn-candidate-delete-body">
@@ -520,6 +561,37 @@
 </main>
 <script>
 (function () {
+  var resourceDialog = document.getElementById("ssnResourceDeleteDialog");
+  var resourceForm = document.getElementById("ssnResourceDeleteForm");
+  var resourceName = document.getElementById("ssnResourceDeleteName");
+  var resourceMeta = document.getElementById("ssnResourceDeleteMeta");
+  var resourceWarning = document.getElementById("ssnResourceDeleteWarning");
+  var resourceIcon = document.getElementById("ssnResourceDeleteIcon");
+  var resourceInput = document.getElementById("ssnResourceDeleteInput");
+  var resourceSubmit = document.getElementById("ssnResourceDeleteSubmit");
+  function syncResourceDeleteButton() {
+    if (resourceSubmit && resourceInput) resourceSubmit.disabled = resourceInput.value.trim().toUpperCase() !== "TIRTIR";
+  }
+  document.querySelectorAll("[data-open-resource-delete]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      if (!resourceDialog || !resourceForm) return;
+      resourceForm.action = button.dataset.deleteAction || "";
+      if (resourceName) resourceName.textContent = button.dataset.deleteName || "Xogta SSN";
+      if (resourceMeta) resourceMeta.textContent = button.dataset.deleteMeta || "SSN";
+      if (resourceWarning) resourceWarning.textContent = button.dataset.deleteWarning || "Fadlan hubi xogta ka hor intaadan sii wadin.";
+      if (resourceIcon) resourceIcon.className = button.dataset.deleteKind === "assignment" ? "fa-solid fa-user-tie" : "fa-solid fa-book-open";
+      if (resourceInput) resourceInput.value = "";
+      syncResourceDeleteButton();
+      if (typeof resourceDialog.showModal === "function") resourceDialog.showModal();
+      if (resourceInput) window.setTimeout(function () { resourceInput.focus(); }, 40);
+    });
+  });
+  if (resourceInput) resourceInput.addEventListener("input", syncResourceDeleteButton);
+  document.querySelectorAll("[data-close-resource-delete]").forEach(function (button) {
+    button.addEventListener("click", function () { if (resourceDialog) resourceDialog.close(); });
+  });
+  if (resourceDialog) resourceDialog.addEventListener("click", function (event) { if (event.target === resourceDialog) resourceDialog.close(); });
+
   const records = Array.from(document.querySelectorAll("[data-candidate-delete-record]"));
   const dialog = document.getElementById("ssnCandidateDeleteDialog");
   const form = document.getElementById("ssnCandidateDeleteForm");
