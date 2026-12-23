@@ -23,6 +23,7 @@ from .ssn_exam_service import create_external_snapshot
 
 MAX_IMPORT_BYTES = 5 * 1024 * 1024
 MAX_IMPORT_ROWS = 2000
+TEMPLATE_PREVIEW_ROWS = 60
 # SSN exams may include any number of participating schools.
 MAX_SCHOOLS_PER_EXAM = None
 SSN_LEVEL_SECONDARY = "Dugsi Sare"
@@ -383,6 +384,7 @@ def create_ssn_candidate_template(*, organization_name=None, organization_logo_p
     soft_fill = PatternFill("solid", fgColor=sky)
     mint_fill = PatternFill("solid", fgColor=mint)
     input_fill = PatternFill("solid", fgColor="FBFEFF")
+    alternate_input_fill = PatternFill("solid", fgColor="F5FAFD")
     warning_fill = PatternFill("solid", fgColor=gold)
 
     sheet.sheet_view.showGridLines = False
@@ -441,11 +443,11 @@ def create_ssn_candidate_template(*, organization_name=None, organization_logo_p
     widths = {"A": 42, "B": 38, "C": 20, "D": 14, "E": 20, "F": 22}
     for column, width in widths.items():
         sheet.column_dimensions[column].width = width
-    for row in range(6, MAX_IMPORT_ROWS + 6):
+    for row in range(6, TEMPLATE_PREVIEW_ROWS + 6):
         for column in range(1, 7):
             cell = sheet.cell(row=row, column=column)
             cell.border = border
-            cell.fill = input_fill if row % 2 else PatternFill("solid", fgColor="F5FAFD")
+            cell.fill = input_fill if row % 2 else alternate_input_fill
             cell.font = Font(name="Aptos", size=10, color=ink)
             cell.alignment = Alignment(vertical="center", wrap_text=column in {1, 2})
             cell.protection = Protection(locked=False)
