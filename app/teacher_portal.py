@@ -117,8 +117,11 @@ def ensure_teacher_resource(teacher, class_id=None, subject_id=None, student_id=
         abort(403)
     if student_id is not None:
         from .models import Student
+        from .teacher_scope import is_ssn_mapped_student
 
         student = Student.query.get_or_404(int(student_id))
+        if is_ssn_mapped_student(student.id):
+            abort(403)
         if student.class_id not in class_ids:
             abort(403)
     return True

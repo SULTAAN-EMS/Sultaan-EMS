@@ -6,15 +6,18 @@ import string
 import unicodedata
 
 from sqlalchemy import func
+from sqlalchemy.orm import joinedload
 
 from . import db
 from .enrollment_service import create_enrollment
-from .models import AcademicYearClass, AcademicYearLevel, Student
+from .models import AcademicYearClass, AcademicYearLevel, AcademicYearSubject, Student
 from .ssn_exam_models import (
     SsnAdmissionCard,
     SsnCandidateCoreMap,
     SsnCandidateReferenceCode,
     SsnExamCandidate,
+    SsnExamSubject,
+    SsnExamSubjectCoreMap,
     SsnJointExam,
     SsnOrganization,
     SsnSchool,
@@ -26,6 +29,79 @@ REFERENCE_CODE_ALPHABETS = {
     "numbers": string.digits,
     "alphanumeric": string.ascii_uppercase + string.digits,
 }
+
+
+def ssn_subject_level_key(value):
+    """Normalize a core level label into the two SSN result scopes."""
+    normalized = " ".join(str(value or "").casefold().replace("-", " ").split())
+    if any(token in normalized for token in ("dugsi sare", "secondary", "form 4", "form4")):
+        return "secondary"
+    if any(token in normalized for token in ("dugsi dhexe", "middle", "primary", "upper primary", "lower primary", "grade 8", "8aad", "8 aad", "8th")):
+        return "middle"
+    return None
+
+
+def ssn_subject_level_groups(exam_id, subjects=None):
+    """Group isolated SSN subjects by the linked core academic level.
+
+    The grouping is based on stable ``AcademicYearSubject`` mappings, never on
+    a subject name. A subject offered at both levels appears in both groups.
+    Unmapped/manual subjects are kept separate so they cannot silently appear
+    in a student's result-entry list.
+    """
+    subjects = list(subjects) if subjects is not None else (
+        SsnExamSubject.query
+        .filter_by(exam_id=exam_id, is_active=True)
+        .order_by(SsnExamSubject.sort_order.asc(), SsnExamSubject.name.asc())
+        .all()
+    )
+    mappings = (
+        SsnExamSubjectCoreMap.query
+        .join(SsnExamSubject, SsnExamSubject.id == SsnExamSubjectCoreMap.ssn_subject_id)
+        .filter(
+            SsnExamSubject.exam_id == exam_id,
+            SsnExamSubjectCoreMap.ssn_subject_id.in_([subject.id for subject in subjects] or [-1]),
+        )
+        .options(
+            joinedload(SsnExamSubjectCoreMap.core_year_subject)
+            .joinedload(AcademicYearSubject.academic_year_level),
+        )
+        .all()
+    )
+    level_keys_by_subject = {}
+    for mapping in mappings:
+        level = getattr(mapping.core_year_subject, "academic_year_level", None)
+        key = ssn_subject_level_key(
+            " ".join(
+                str(value or "")
+                for value in (
+                    getattr(level, "name", None),
+                    getattr(level, "school_stage", None),
+                )
+            )
+        )
+        if key:
+            level_keys_by_subject.setdefault(mapping.ssn_subject_id, set()).add(key)
+
+    groups = {"secondary": [], "middle": [], "unmapped": []}
+    for subject in subjects:
+        keys = level_keys_by_subject.get(subject.id, set())
+        added = False
+        for key in ("secondary", "middle"):
+            if key in keys:
+                groups[key].append(subject)
+                added = True
+        if not added:
+            groups["unmapped"].append(subject)
+    return groups
+
+
+def ssn_subjects_for_level(exam_id, level_label):
+    """Return only active subjects mapped to the candidate's SSN level."""
+    key = ssn_subject_level_key(level_label)
+    if not key:
+        return []
+    return ssn_subject_level_groups(exam_id).get(key, [])
 
 
 def _reference_code_config(organization=None):
@@ -67,23 +143,81 @@ def _new_candidate_code(exam_id):
     exam = db.session.get(SsnJointExam, exam_id)
     config = _reference_code_config(exam.organization if exam else None)
     prefix = f"{config['constant']}{config['separator']}"
+    # Include rows that are still pending in this transaction. Imports create
+    # several candidates before the outer commit, so a database-only check is
+    # not enough to guarantee one code per candidate.
+    pending_candidate_codes = {
+        (item.candidate_code or "").strip().upper()
+        for item in db.session.new
+        if isinstance(item, SsnExamCandidate) and item.candidate_code
+    }
+    pending_ledger_codes = {
+        (item.reference_code or "").strip().upper()
+        for item in db.session.new
+        if isinstance(item, SsnCandidateReferenceCode) and item.reference_code
+    }
     while True:
         body = "".join(secrets.choice(config["alphabet"]) for _ in range(config["length"]))
         code = f"{prefix}{body}"
         if (
             not SsnExamCandidate.query.filter_by(candidate_code=code).first()
             and not SsnCandidateReferenceCode.query.filter_by(reference_code=code).first()
+            and code not in pending_candidate_codes
+            and code not in pending_ledger_codes
         ):
             return code
 
 
 def _reserve_candidate_reference_code(candidate):
     """Keep the current code in the permanent no-reuse ledger."""
-    db.session.add(SsnCandidateReferenceCode(
-        reference_code=(candidate.candidate_code or "").strip().upper(),
+    code = (candidate.candidate_code or "").strip().upper()
+    if not code:
+        raise ValueError("SSN candidate-ku ma laha Reference Code.")
+    reserved = SsnCandidateReferenceCode.query.filter_by(reference_code=code).first()
+    if not reserved:
+        reserved = next(
+            (
+                item
+                for item in db.session.new
+                if isinstance(item, SsnCandidateReferenceCode)
+                and (item.reference_code or "").strip().upper() == code
+            ),
+            None,
+        )
+    if reserved:
+        if reserved.candidate_id not in (None, candidate.id):
+            raise ValueError("Reference Code-kan hore ayuu ugu xiran yahay imtixaan-gale kale.")
+        if reserved.candidate_id is None and candidate.id is not None:
+            reserved.candidate_id = candidate.id
+        if reserved.exam_id is None:
+            reserved.exam_id = candidate.exam_id
+        return reserved
+    reserved = SsnCandidateReferenceCode(
+        reference_code=code,
         candidate_id=candidate.id,
         exam_id=candidate.exam_id,
-    ))
+    )
+    db.session.add(reserved)
+    return reserved
+
+
+def ensure_candidate_reference_code(candidate):
+    """Ensure one immutable reference code exists for an SSN candidate.
+
+    Candidate codes are created at registration time and never replaced by a
+    sticker print, Seat Mixer version, hall, or format-settings change. This
+    helper also backfills the permanent ledger for legacy candidates that have
+    a current code but no historical reservation row yet.
+    """
+    code = (candidate.candidate_code or "").strip()
+    if not code:
+        code = _new_candidate_code(candidate.exam_id)
+        candidate.candidate_code = code
+
+    # A persisted candidate gets a real candidate_id in the ledger. New
+    # candidates are flushed by the snapshot creators before this is called.
+    _reserve_candidate_reference_code(candidate)
+    return code
 
 
 def _new_qr_token():
@@ -220,7 +354,8 @@ def copy_student_snapshot(*, exam, exam_school, student, level_label, class_labe
         photo_path_snapshot=student.photo_path,
     )
     db.session.add(candidate)
-    _reserve_candidate_reference_code(candidate)
+    db.session.flush()
+    ensure_candidate_reference_code(candidate)
     return candidate
 
 
@@ -252,7 +387,8 @@ def create_external_snapshot(*, exam, exam_school, full_name, external_reference
         section_label=(section_label or "").strip() or None,
     )
     db.session.add(candidate)
-    _reserve_candidate_reference_code(candidate)
+    db.session.flush()
+    ensure_candidate_reference_code(candidate)
     return candidate
 
 

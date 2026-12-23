@@ -56,7 +56,8 @@ class SsnPhase3TeacherPortalTests(unittest.TestCase):
     def test_ssn_teacher_console_uses_scan_or_manual_lookup(self):
         source = Path("app/templates/teacher/ssn_result_entry.html").read_text(encoding="utf-8")
         self.assertIn("Fur QR scanner-ka", source)
-        self.assertIn("SSN Reference Code ama magaca ardayga", source)
+        self.assertIn("SSN Reference Code", source)
+        self.assertNotIn("ama magaca ardayga", source)
         self.assertIn("CODE: {{ candidate.candidate_code }}", source)
         self.assertNotIn("SSN-SOS-0001 ama magaca", source)
         self.assertIn("Maaddada SSN", source)

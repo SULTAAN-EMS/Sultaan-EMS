@@ -34,6 +34,7 @@ from .enrollment_service import (
     student_enrollment_legacy_scope_query,
     student_enrollment_scope_query,
 )
+from .teacher_scope import exclude_ssn_mapped_students, is_ssn_mapped_student
 
 
 def _request_cache(name):
@@ -686,6 +687,10 @@ def scoped_students(teacher, filters):
     if filters.get("q"):
         q = f"%{filters['q']}%"
         query = query.filter(db.or_(Student.full_name.like(q), Student.student_code.like(q)))
+
+    # SSN candidates may have a core Student bridge for SSN modules.  That
+    # bridge is not permission to expose them in the original teacher portal.
+    query = exclude_ssn_mapped_students(query)
     
     students = query.order_by(Student.full_name.asc()).all()
     _prime_student_placements(students, filters.get("academic_year_id"))
@@ -1322,6 +1327,8 @@ def student_analysis_data(teacher, student_id, filters):
     from .models import Student as StudentModel
 
     student = StudentModel.query.get_or_404(student_id)
+    if is_ssn_mapped_student(student.id):
+        return None
     _, _, class_ids, _ = teacher_assignments(teacher)
     if student.class_id not in class_ids:
         return None

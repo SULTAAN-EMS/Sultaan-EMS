@@ -3,7 +3,7 @@
 
 {% block body_class %}{{ super() }} admin-page-hero-layout{% endblock %}
 {% block extra_head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/seat_mixer.css', v='seat-ssn-sticker-print-20261219-1') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/seat_mixer.css', v='seat-ssn-student-select-20261219-1') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/admin-page-heroes.css') }}">
 {% endblock %}
 
@@ -291,7 +291,7 @@
   </div>
 </div>
 
-<script src="{{ url_for('static', filename='js/seat_mixer.js', v='seat-ssn-sticker-print-20261219-1') }}"></script>
+<script src="{{ url_for('static', filename='js/seat_mixer.js', v='seat-ssn-student-select-20261219-1') }}"></script>
 <script>
 window.SM_init({
   halls: {{ halls|tojson }},

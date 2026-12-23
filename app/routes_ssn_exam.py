@@ -29,6 +29,7 @@ from .models import (
     Student,
     Subject,
     Teacher,
+    User,
 )
 from .ssn_exam_models import (
     SsnCandidateCoreMap,
@@ -52,8 +53,8 @@ from .ssn_exam_models import (
     SsnSchool,
     SsnTeacherAssignment,
 )
-from .ssn_exam_service import _new_candidate_code, _reference_code_config, _reference_code_matches_config, copy_student_snapshot, create_external_snapshot, issue_admission_card, migrate_legacy_school_student_ids, prepare_core_roster, preview_next_school_student_id, sync_copied_candidate_maps
-from .ssn_import import create_ssn_candidate_template, import_candidate_rows, is_middle_level, is_secondary_level, parse_candidate_file, validate_against_exam, validate_candidate_fields
+from .ssn_exam_service import _new_candidate_code, _reference_code_config, _reference_code_matches_config, copy_student_snapshot, create_external_snapshot, ensure_candidate_reference_code, issue_admission_card, migrate_legacy_school_student_ids, prepare_core_roster, preview_next_school_student_id, ssn_subject_level_groups, ssn_subject_level_key, ssn_subjects_for_level, sync_copied_candidate_maps
+from .ssn_import import build_import_summary, create_ssn_candidate_template, import_candidate_rows, is_middle_level, is_secondary_level, parse_candidate_file, validate_against_exam, validate_candidate_fields
 from .ssn_duplicates import find_candidate_duplicate_groups
 from .security import ALLOWED_PHOTOS, allowed_file
 from .workspace_context import WORKSPACE_SESSION_KEY, WORKSPACE_SSN, current_workspace
@@ -203,16 +204,29 @@ def _parse_ssn_max_score(value):
 def _is_ssn_level(level):
     label = " ".join(
         str(value or "").strip().casefold()
-        for value in (getattr(level, "name", None), getattr(getattr(level, "legacy_level", None), "name", None))
+        for value in (
+            getattr(level, "name", None),
+            getattr(level, "school_stage", None),
+            getattr(getattr(level, "legacy_level", None), "name", None),
+        )
     )
-    return "sare" in label or "dhexe" in label or "form 4" in label or "8aad" in label or "grade 8" in label
+    return (
+        "sare" in label
+        or "secondary" in label
+        or "dhexe" in label
+        or "primary" in label
+        or "middle" in label
+        or "form 4" in label
+        or "8aad" in label
+        or "grade 8" in label
+    )
 
 
 def _core_setup_offerings(integration):
     """Return only active exam subjects in the linked core year's SSN levels."""
     if not integration or not integration.core_exam:
         return []
-    return (
+    offerings = (
         AcademicYearSubject.query
         .join(AcademicYearLevel, AcademicYearLevel.id == AcademicYearSubject.academic_year_level_id)
         .filter(
@@ -225,6 +239,7 @@ def _core_setup_offerings(integration):
         .order_by(AcademicYearLevel.sort_order, AcademicYearSubject.sort_order, AcademicYearSubject.name)
         .all()
     )
+    return [offering for offering in offerings if _is_ssn_level(offering.academic_year_level)]
 
 
 def _core_setup_levels(integration):
@@ -368,7 +383,10 @@ def detail(exam_id):
     )
     candidates = (
         SsnExamCandidate.query
-        .filter_by(exam_id=exam.id)
+        .filter(
+            SsnExamCandidate.exam_id == exam.id,
+            SsnExamCandidate.status != "deleted",
+        )
         .join(SsnExamCandidate.exam_school)
         .join(SsnExamSchool.school)
         .order_by(SsnSchool.name.asc(), SsnExamCandidate.full_name_snapshot.asc())
@@ -441,6 +459,7 @@ def detail(exam_id):
         .order_by(SsnExamSubject.sort_order.asc(), SsnExamSubject.name.asc())
         .all()
     )
+    subject_level_groups = ssn_subject_level_groups(exam.id, subjects)
     core_subject_maps = {}
     for mapping in (
         SsnExamSubjectCoreMap.query
@@ -499,16 +518,24 @@ def detail(exam_id):
         .order_by(Teacher.full_name.asc())
         .all()
     )
-    paper_counts = dict(
-        db.session.query(SsnCandidatePaper.subject_id, func.count(SsnCandidatePaper.id))
-        .join(SsnExamCandidate, SsnExamCandidate.id == SsnCandidatePaper.candidate_id)
-        .filter(SsnExamCandidate.exam_id == exam.id)
-        .group_by(SsnCandidatePaper.subject_id)
-        .all()
+    mapped_count = (
+        SsnCandidateCoreMap.query
+        .join(SsnExamCandidate, SsnExamCandidate.id == SsnCandidateCoreMap.candidate_id)
+        .filter(
+            SsnCandidateCoreMap.ssn_exam_id == exam.id,
+            SsnExamCandidate.status != "deleted",
+        )
+        .count()
     )
-    paper_count = sum(paper_counts.values())
-    mapped_count = SsnCandidateCoreMap.query.filter_by(ssn_exam_id=exam.id).count()
-    source_candidate_count = SsnExamCandidate.query.filter_by(exam_id=exam.id, source_type="copied").count()
+    source_candidate_count = (
+        SsnExamCandidate.query
+        .filter(
+            SsnExamCandidate.exam_id == exam.id,
+            SsnExamCandidate.source_type == "copied",
+            SsnExamCandidate.status != "deleted",
+        )
+        .count()
+    )
     unmapped_count = max(len(candidates) - mapped_count, 0)
     legacy_candidate_count = (
         SsnExamCandidate.query
@@ -539,6 +566,7 @@ def detail(exam_id):
         school_stats=school_stats,
         core_exams=core_exams,
         subjects=subjects,
+        subject_level_groups=subject_level_groups,
         core_setup_offerings=core_setup_offerings,
         core_setup_levels=core_setup_levels,
         core_setup_classes=core_setup_classes,
@@ -546,8 +574,6 @@ def detail(exam_id):
         teacher_assignments=teacher_assignments,
         teachers=teachers,
         candidate_change_request_rows=candidate_change_request_rows,
-        paper_counts=paper_counts,
-        paper_count=paper_count,
         integration=integration,
         mapped_count=mapped_count,
         source_candidate_count=source_candidate_count,
@@ -558,6 +584,253 @@ def detail(exam_id):
     )
 
 
+@ssn_exam_bp.get("/<int:exam_id>/audit")
+@ssn_admin_required
+def audit_history(exam_id):
+    """Show the isolated, append-only audit trail for one SSN exam.
+
+    This page intentionally reads SSN-owned records only. It is a review
+    surface for the existing audit events and histories; it does not merge
+    the legacy EMS audit stream into the SSN workspace.
+    """
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    query_text = (request.args.get("q") or "").strip()
+    event_type = (request.args.get("event_type") or "").strip()
+    page = max(request.args.get("page", 1, type=int) or 1, 1)
+    per_page = 80
+
+    event_query = SsnAuditEvent.query.filter(SsnAuditEvent.exam_id == exam.id)
+    if event_type:
+        event_query = event_query.filter(SsnAuditEvent.event_type == event_type)
+    if query_text:
+        pattern = f"%{query_text}%"
+        matching_candidate_ids = [
+            candidate_id
+            for (candidate_id,) in (
+                db.session.query(SsnExamCandidate.id)
+                .filter(SsnExamCandidate.exam_id == exam.id)
+                .filter(or_(
+                    SsnExamCandidate.full_name_snapshot.ilike(pattern),
+                    SsnExamCandidate.school_student_id.ilike(pattern),
+                    SsnExamCandidate.candidate_code.ilike(pattern),
+                ))
+                .all()
+            )
+        ]
+        candidate_event_matches = [
+            SsnAuditEvent.details_json.ilike(f'%"candidate_id": {candidate_id}%')
+            for candidate_id in matching_candidate_ids
+        ]
+        candidate_event_matches.extend(
+            SsnAuditEvent.details_json.ilike(f'%"candidate_id":"{candidate_id}"%')
+            for candidate_id in matching_candidate_ids
+        )
+        event_query = event_query.filter(or_(
+            SsnAuditEvent.module.ilike(pattern),
+            SsnAuditEvent.action.ilike(pattern),
+            SsnAuditEvent.details_json.ilike(pattern),
+            SsnAuditEvent.ip_address.ilike(pattern),
+            *candidate_event_matches,
+        ))
+
+    event_total = event_query.count()
+    events = (
+        event_query
+        .order_by(SsnAuditEvent.created_at.desc(), SsnAuditEvent.id.desc())
+        .offset((page - 1) * per_page)
+        .limit(per_page)
+        .all()
+    )
+
+    event_type_labels = {
+        "candidate_workflow": "Candidate workflow",
+        "result_workflow": "Result workflow",
+        "import": "Import",
+        "reference_code": "Reference code",
+        "paper_workflow": "Paper workflow",
+        "seat_workflow": "Seat workflow",
+        "exam_workflow": "Exam workflow",
+    }
+    action_labels = {
+        "candidate_change_requested": "Change Request la diray",
+        "candidate_change_approved": "Change Request la ansixiyey",
+        "candidate_change_rejected": "Change Request la diiday",
+        "saved_draft": "Draft la kaydiyey",
+        "submitted_for_review": "Natiijo Review loo diray",
+        "returned_to_draft": "Natiijo Draft loogu celiyey",
+        "approved": "Natiijo la ansixiyey",
+        "published_and_locked": "Natiijo la daabacay oo la xiray",
+        "import_created": "Import la kaydiyey",
+        "candidate_created": "Arday SSN la abuuray",
+        "candidate_deleted": "Arday SSN la tirtiray",
+    }
+
+    details_by_event = {}
+    candidate_ids = set()
+    school_ids = set()
+    user_ids = set()
+    for event in events:
+        try:
+            details = json.loads(event.details_json or "{}")
+        except (TypeError, ValueError):
+            details = {}
+        if not isinstance(details, dict):
+            details = {"value": details}
+        details_by_event[event.id] = details
+        raw_candidate_id = details.get("candidate_id")
+        if str(raw_candidate_id or "").isdigit():
+            candidate_ids.add(int(raw_candidate_id))
+        if event.school_id:
+            school_ids.add(event.school_id)
+        if event.user_id:
+            user_ids.add(event.user_id)
+
+    candidate_map = {}
+    if candidate_ids:
+        candidate_map = {
+            item.id: item
+            for item in (
+                SsnExamCandidate.query
+                .options(joinedload(SsnExamCandidate.exam_school).joinedload(SsnExamSchool.school))
+                .filter(
+                    SsnExamCandidate.exam_id == exam.id,
+                    SsnExamCandidate.id.in_(candidate_ids),
+                )
+                .all()
+            )
+        }
+    school_map = {
+        item.id: item
+        for item in SsnSchool.query.filter(SsnSchool.id.in_(school_ids)).all()
+    } if school_ids else {}
+    user_map = {
+        item.id: item
+        for item in User.query.filter(User.id.in_(user_ids)).all()
+    } if user_ids else {}
+
+    event_rows = []
+    for event in events:
+        details = details_by_event.get(event.id, {})
+        raw_candidate_id = details.get("candidate_id")
+        candidate = candidate_map.get(int(raw_candidate_id)) if str(raw_candidate_id or "").isdigit() else None
+        actor = user_map.get(event.user_id)
+        if actor:
+            actor_label = actor.full_name or actor.username
+        elif event.user_id:
+            actor_label = f"User #{event.user_id}"
+        elif event.module == "SSN School Portal":
+            actor_label = "School portal"
+        else:
+            actor_label = "System / unknown"
+        detail_parts = []
+        for key in ("points", "state", "reason", "result_id", "subject_id", "change_request_id", "import_batch_id", "seat_assignments_reset"):
+            value = details.get(key)
+            if value not in (None, ""):
+                label = {
+                    "points": "Dhibco",
+                    "state": "Xaalad",
+                    "reason": "Sabab",
+                    "result_id": "Result",
+                    "subject_id": "Maaddo",
+                    "change_request_id": "Request",
+                    "import_batch_id": "Import",
+                    "seat_assignments_reset": "Kuraas la furay",
+                }.get(key, key)
+                detail_parts.append(f"{label}: {value}")
+        event_rows.append({
+            "event": event,
+            "candidate": candidate,
+            "candidate_name": (candidate.full_name_snapshot if candidate else details.get("candidate_name") or details.get("full_name")),
+            "candidate_code": (candidate.candidate_code if candidate else details.get("candidate_code")),
+            "school": school_map.get(event.school_id),
+            "actor": actor_label,
+            "action_label": action_labels.get(event.action, event.action or "Dhacdo"),
+            "type_label": event_type_labels.get(event.event_type, event.event_type or "SSN"),
+            "details": "; ".join(detail_parts) or "Faahfaahin gaar ah lama qorin.",
+        })
+
+    change_requests = (
+        SsnCandidateChangeRequest.query
+        .options(
+            joinedload(SsnCandidateChangeRequest.candidate)
+            .joinedload(SsnExamCandidate.exam_school)
+            .joinedload(SsnExamSchool.school),
+            joinedload(SsnCandidateChangeRequest.requested_by_account),
+            joinedload(SsnCandidateChangeRequest.decided_by),
+        )
+        .filter(SsnCandidateChangeRequest.exam_id == exam.id)
+        .order_by(SsnCandidateChangeRequest.created_at.desc(), SsnCandidateChangeRequest.id.desc())
+        .limit(120)
+        .all()
+    )
+    import_batches = (
+        SsnCandidateImportBatch.query
+        .filter(SsnCandidateImportBatch.exam_id == exam.id)
+        .order_by(SsnCandidateImportBatch.created_at.desc(), SsnCandidateImportBatch.id.desc())
+        .limit(80)
+        .all()
+    )
+    import_school_map = {
+        item.id: item
+        for item in SsnSchool.query.filter(SsnSchool.id.in_({batch.school_id for batch in import_batches})).all()
+    } if import_batches else {}
+    result_changes = (
+        SsnResultChangeRequest.query
+        .join(SsnCandidateResult, SsnCandidateResult.id == SsnResultChangeRequest.result_id)
+        .filter(SsnCandidateResult.exam_id == exam.id)
+        .options(
+            joinedload(SsnResultChangeRequest.result)
+            .joinedload(SsnCandidateResult.candidate)
+            .joinedload(SsnExamCandidate.exam_school)
+            .joinedload(SsnExamSchool.school),
+            joinedload(SsnResultChangeRequest.result).joinedload(SsnCandidateResult.subject),
+        )
+        .order_by(SsnResultChangeRequest.created_at.desc(), SsnResultChangeRequest.id.desc())
+        .limit(120)
+        .all()
+    )
+
+    result_rows = SsnCandidateResult.query.filter_by(exam_id=exam.id).all()
+    result_phase_counts = {phase: 0 for phase in ("draft", "submitted", "approved", "locked")}
+    for result in result_rows:
+        phase = _ssn_result_phase(result.status)
+        result_phase_counts[phase] = result_phase_counts.get(phase, 0) + 1
+    change_request_total = SsnCandidateChangeRequest.query.filter_by(exam_id=exam.id).count()
+    result_change_total = (
+        SsnResultChangeRequest.query
+        .join(SsnCandidateResult, SsnCandidateResult.id == SsnResultChangeRequest.result_id)
+        .filter(SsnCandidateResult.exam_id == exam.id)
+        .count()
+    )
+    summary = {
+        "events": SsnAuditEvent.query.filter_by(exam_id=exam.id).count(),
+        "candidates": SsnExamCandidate.query.filter_by(exam_id=exam.id).count(),
+        "imports": SsnCandidateImportBatch.query.filter_by(exam_id=exam.id).count(),
+        "change_requests": change_request_total,
+        "result_changes": result_change_total,
+        "results": len(result_rows),
+    }
+    page_count = max((event_total + per_page - 1) // per_page, 1)
+    return render_template(
+        "admin/ssn_exams/audit_history.html",
+        exam=exam,
+        event_rows=event_rows,
+        event_total=event_total,
+        page=page,
+        page_count=page_count,
+        query_text=query_text,
+        event_type=event_type,
+        event_type_labels=event_type_labels,
+        action_labels=action_labels,
+        summary=summary,
+        change_requests=change_requests,
+        import_batches=import_batches,
+        import_school_map=import_school_map,
+        result_changes=result_changes,
+        result_phase_counts=result_phase_counts,
+    )
+
+
 @ssn_exam_bp.get("/<int:exam_id>/duplicates")
 @ssn_admin_required
 def duplicates(exam_id):
@@ -565,7 +838,10 @@ def duplicates(exam_id):
     exam = SsnJointExam.query.get_or_404(exam_id)
     candidates = (
         SsnExamCandidate.query
-        .filter_by(exam_id=exam.id)
+        .filter(
+            SsnExamCandidate.exam_id == exam.id,
+            SsnExamCandidate.status != "deleted",
+        )
         .options(
             joinedload(SsnExamCandidate.exam_school).joinedload(SsnExamSchool.school),
         )
@@ -794,6 +1070,7 @@ def issue_ssn_papers(exam_id):
     if not candidates:
         flash("Marka hore ku dar imtixaan-galayaasha.", "warning")
         return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    subject_groups = ssn_subject_level_groups(exam.id, subjects)
     existing = {
         (paper.candidate_id, paper.subject_id)
         for paper in SsnCandidatePaper.query
@@ -803,7 +1080,8 @@ def issue_ssn_papers(exam_id):
     }
     created = 0
     for candidate in candidates:
-        for subject in subjects:
+        candidate_subjects = subject_groups.get(ssn_subject_level_key(candidate.level_label), [])
+        for subject in candidate_subjects:
             key = (candidate.id, subject.id)
             if key in existing:
                 continue
@@ -1254,8 +1532,13 @@ def candidate_registry(exam_id):
             SsnExamCandidate.candidate_code.ilike(like),
             SsnExamCandidate.external_reference.ilike(like),
         ))
-    if status in {"active", "verified", "withdrawn", "deleted"}:
+    if status == "deleted":
         candidates_query = candidates_query.filter_by(status=status)
+    elif status in {"active", "verified", "withdrawn"}:
+        candidates_query = candidates_query.filter_by(status=status)
+    else:
+        # Deleted snapshots belong to Audit & History, not the active registry.
+        candidates_query = candidates_query.filter(SsnExamCandidate.status != "deleted")
     if school_id:
         candidates_query = candidates_query.filter_by(school_id=school_id)
     candidates = candidates_query.order_by(SsnExamCandidate.full_name_snapshot.asc()).all()
@@ -1297,52 +1580,35 @@ def update_candidate_registry_status(exam_id):
 @ssn_exam_bp.post("/<int:exam_id>/candidates/<int:candidate_id>/reference-code")
 @ssn_admin_required
 def update_candidate_reference_code(exam_id, candidate_id):
-    """Let SSN admins manage the human-facing reference code safely."""
+    """Keep the legacy endpoint safe without allowing code reassignment.
+
+    Older pages may still submit here, but a candidate's reference code is an
+    immutable identity. The only setting an administrator may change is the
+    SSN-wide format used for future candidates.
+    """
     exam = SsnJointExam.query.get_or_404(exam_id)
     candidate = SsnExamCandidate.query.filter_by(id=candidate_id, exam_id=exam.id).first_or_404()
-    generate = request.form.get("generate") == "1"
-    reference_code = _new_candidate_code(exam.id) if generate else (request.form.get("reference_code") or "").strip().upper()
     return_to = (request.form.get("return_to") or "").strip()
     safe_return_to = (
         return_to
         if return_to.startswith("/admin/seat-mixer/print") and not return_to.startswith("//")
         else url_for("ssn_exam.candidate_registry", exam_id=exam.id)
     )
-
-    if reference_code == (candidate.candidate_code or "").strip().upper():
-        flash("Reference code-ku wax isbeddel ah ma laha.", "info")
+    try:
+        ensure_candidate_reference_code(candidate)
+        db.session.commit()
+    except ValueError as exc:
+        db.session.rollback()
+        flash(str(exc), "danger")
         return redirect(safe_return_to)
-
-    if not re.fullmatch(r"[A-Z0-9]{1,20}(?:[-/][A-Z0-9]{4,20})?", reference_code) or not _reference_code_matches_config(reference_code, exam.organization):
-        config = _reference_code_config(exam.organization)
-        example_body = ("ABCD" if config["mode"] == "letters" else "0123" if config["mode"] == "numbers" else "A0B1")
-        example_body = (example_body * ((config["length"] // len(example_body)) + 1))[:config["length"]]
-        example = f"{config['constant']}{config['separator']}{example_body}"
-        flash(f"Reference code-ku waa inuu raacaa qaabka guud, tusaale {example}.", "warning")
-        return redirect(safe_return_to)
-
-    reserved = SsnCandidateReferenceCode.query.filter_by(reference_code=reference_code).first()
-    if reserved:
-        flash("Reference code-kan hore ayaa loo isticmaalay. Dooro ama generate garee mid kale.", "warning")
-        return redirect(safe_return_to)
-
-    old_code = candidate.candidate_code
-    candidate.candidate_code = reference_code
-    db.session.add(SsnCandidateReferenceCode(
-        reference_code=reference_code,
-        candidate_id=candidate.id,
-        exam_id=exam.id,
-    ))
-    db.session.commit()
-    action_label = "waa la generate gareeyey" if generate else f"{old_code} waxaa loo beddelay {reference_code}"
-    flash(f"Reference code-ka {action_label}. ID-ga dugsiga iyo QR token-ka lama beddelin.", "success")
+    flash("Reference Code-ka candidate-kan waa xiran yahay; lama beddeli karo. Qaabka guud waxaa laga maamulaa SSN exam settings.", "info")
     return redirect(safe_return_to)
 
 
 @ssn_exam_bp.post("/<int:exam_id>/reference-codes/regenerate")
 @ssn_admin_required
 def regenerate_reference_codes(exam_id):
-    """Regenerate every current SSN reference code in one controlled action."""
+    """Repair only missing reservations; never regenerate current codes."""
     exam = SsnJointExam.query.get_or_404(exam_id)
     return_to = (request.form.get("return_to") or "").strip()
     safe_return_to = (
@@ -1350,10 +1616,6 @@ def regenerate_reference_codes(exam_id):
         if return_to.startswith("/admin/seat-mixer/print") and not return_to.startswith("//")
         else url_for("ssn_exam.detail", exam_id=exam.id)
     )
-    if request.form.get("confirm_regenerate") != "CUSBOONSI":
-        flash("Cusboonaysiinta lama fulin: xaqiijinta ayaa maqan.", "warning")
-        return redirect(safe_return_to)
-
     candidates = (
         SsnExamCandidate.query
         .filter(
@@ -1367,23 +1629,19 @@ def regenerate_reference_codes(exam_id):
         flash("Exam-kan ma laha imtixaan-galayaal la cusboonaysiin karo.", "info")
         return redirect(safe_return_to)
 
-    changed = 0
+    repaired = 0
     for candidate in candidates:
-        old_code = (candidate.candidate_code or "").strip().upper()
-        new_code = _new_candidate_code(exam.id)
-        candidate.candidate_code = new_code
-        db.session.add(SsnCandidateReferenceCode(
-            reference_code=new_code,
-            candidate_id=candidate.id,
-            exam_id=exam.id,
-        ))
-        changed += 1
-        # Make the new current code visible to the next uniqueness check in
-        # the same transaction, while retaining the old code in the ledger.
-        db.session.flush()
+        code = (candidate.candidate_code or "").strip().upper()
+        was_reserved = bool(code and SsnCandidateReferenceCode.query.filter_by(reference_code=code).first())
+        ensure_candidate_reference_code(candidate)
+        if not was_reserved:
+            repaired += 1
 
     db.session.commit()
-    flash(f"{changed} Reference Code ayaa loo cusboonaysiiyey qaabka cusub. Codes-kii hore lama dib-u-isticmaali karo.", "success")
+    if repaired:
+        flash(f"{repaired} code oo legacy ah ayaa ledger-ka lagu xafiday. Codes-ka hadda jira lama beddelin.", "success")
+    else:
+        flash("Reference Codes-ka dhammaantood waa automatic oo hore ayay u xiran yihiin; wax code ah lama beddelin.", "info")
     return redirect(safe_return_to)
 
 
@@ -1513,9 +1771,24 @@ def delete_school_candidates(exam_id, exam_school_id):
         return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
 
     candidates = list(
-        SsnExamCandidate.query.filter_by(exam_school_id=membership.id).all()
+        SsnExamCandidate.query
+        .filter(
+            SsnExamCandidate.exam_school_id == membership.id,
+            SsnExamCandidate.status != "deleted",
+        )
+        .all()
     )
     for candidate in candidates:
+        _record_ssn_candidate_change_audit(
+            exam,
+            candidate,
+            "candidate_permanently_deleted_school_cleanup",
+            {
+                "candidate_code": candidate.candidate_code,
+                "candidate_name": candidate.full_name_snapshot,
+                "reason": "School SSN roster cleanup",
+            },
+        )
         _delete_ssn_candidate_snapshot(candidate)
     db.session.commit()
     flash(
@@ -1744,7 +2017,7 @@ def admin_import_candidates(exam_id):
         db.session.rollback()
         flash("Import-ku wuu fashilmay; wax row ah lama kaydin.", "danger")
         return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
-    flash(f"{batch.row_count} imtixaan-gale ayaa si guul leh loo import-gareeyey.", "success")
+    flash(build_import_summary(result.rows), "ssn-import-success")
     return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
 
 
@@ -1891,7 +2164,10 @@ def dashboard():
     membership = account.exam_school
     candidates = (
         SsnExamCandidate.query
-        .filter_by(exam_school_id=membership.id)
+        .filter(
+            SsnExamCandidate.exam_school_id == membership.id,
+            SsnExamCandidate.status != "deleted",
+        )
         .order_by(SsnExamCandidate.created_at.desc())
         .all()
     )
@@ -1918,6 +2194,89 @@ def dashboard():
         pending_change_ids=pending_change_ids,
         next_school_student_id=preview_next_school_student_id(membership),
         class_options=_ssn_submission_class_options(),
+    )
+
+
+@ssn_submission_bp.get("/submit/history")
+def submission_history():
+    """Show one school's SSN-only roster and activity history."""
+    account = _submission_account()
+    if not account:
+        return redirect(url_for("ssn_submission.submission_login"))
+    membership = account.exam_school
+    candidates = (
+        SsnExamCandidate.query
+        .filter_by(exam_school_id=membership.id)
+        .order_by(SsnExamCandidate.updated_at.desc(), SsnExamCandidate.id.desc())
+        .all()
+    )
+    candidate_ids = [candidate.id for candidate in candidates]
+    deleted_candidates = [candidate for candidate in candidates if candidate.status == "deleted"]
+    change_requests = (
+        SsnCandidateChangeRequest.query
+        .filter(
+            SsnCandidateChangeRequest.exam_id == membership.exam_id,
+            SsnCandidateChangeRequest.candidate_id.in_(candidate_ids),
+        )
+        .order_by(SsnCandidateChangeRequest.created_at.desc(), SsnCandidateChangeRequest.id.desc())
+        .limit(120)
+        .all()
+    ) if candidate_ids else []
+    import_batches = (
+        SsnCandidateImportBatch.query
+        .filter_by(exam_id=membership.exam_id, school_id=membership.school_id)
+        .order_by(SsnCandidateImportBatch.created_at.desc(), SsnCandidateImportBatch.id.desc())
+        .limit(80)
+        .all()
+    )
+    audit_events = (
+        SsnAuditEvent.query
+        .filter(
+            SsnAuditEvent.exam_id == membership.exam_id,
+            SsnAuditEvent.school_id == membership.school_id,
+        )
+        .order_by(SsnAuditEvent.created_at.desc(), SsnAuditEvent.id.desc())
+        .limit(160)
+        .all()
+    )
+    action_labels = {
+        "candidate_soft_deleted": "Arday la tirtiray",
+        "candidate_permanently_deleted_from_duplicates": "Arday si joogto ah looga saaray",
+        "candidate_permanently_deleted_school_cleanup": "Roster-ka dugsiga laga saaray",
+        "candidate_change_requested": "Change Request la diray",
+        "candidate_change_approved": "Change Request la ansixiyey",
+        "candidate_change_rejected": "Change Request la diiday",
+        "saved_draft": "Natiijo Draft la kaydiyey",
+        "submitted_for_review": "Natiijo Review loo diray",
+        "returned_to_draft": "Natiijo Draft loogu celiyey",
+        "approved": "Natiijo la ansixiyey",
+        "published_and_locked": "Natiijo la xiray",
+    }
+    candidate_by_id = {candidate.id: candidate for candidate in candidates}
+    activity_rows = []
+    for event in audit_events:
+        try:
+            details = json.loads(event.details_json or "{}")
+        except (TypeError, ValueError):
+            details = {}
+        if not isinstance(details, dict):
+            details = {}
+        candidate_id = details.get("candidate_id")
+        candidate = candidate_by_id.get(int(candidate_id)) if str(candidate_id or "").isdigit() else None
+        activity_rows.append({
+            "event": event,
+            "candidate_name": candidate.full_name_snapshot if candidate else details.get("candidate_name") or details.get("full_name") or "Arday SSN",
+            "candidate_code": candidate.candidate_code if candidate else details.get("candidate_code"),
+            "action": action_labels.get(event.action, event.action or "SSN activity"),
+        })
+    return render_template(
+        "ssn_submission/history.html",
+        account=account,
+        membership=membership,
+        deleted_candidates=deleted_candidates,
+        change_requests=change_requests,
+        import_batches=import_batches,
+        activity_rows=activity_rows,
     )
 
 
@@ -2120,7 +2479,7 @@ def import_submission_candidates():
         db.session.rollback()
         flash("Import-ku wuu fashilmay; wax row ah lama kaydin.", "danger")
         return redirect(url_for("ssn_submission.dashboard"))
-    flash(f"{batch.row_count} imtixaan-gale ayaa si guul leh loo soo geliyey.", "success")
+    flash(build_import_summary(result.rows), "ssn-import-success")
     return redirect(url_for("ssn_submission.dashboard"))
 
 
@@ -2237,6 +2596,31 @@ def _require_ssn_scan_workspace():
         abort(403, description="SSN paper scan-ku wuxuu shaqeeyaa oo keliya SSN workspace-ka.")
 
 
+def ssn_scan_teacher_required(view):
+    """Send sticker QR scans to the isolated SSN teacher login.
+
+    The generic Flask login decorator sends an anonymous scan to the admin
+    login. A sticker is a teacher result-entry workflow, so it must preserve
+    the scanned URL and use the SSN-branded teacher login instead.
+    """
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        teacher = getattr(current_user, "teacher_profile", None)
+        if not (
+            current_user.is_authenticated
+            and current_user.is_active
+            and teacher
+            and teacher.is_active
+            and teacher.employment_status == "Active"
+            and getattr(teacher, "user_id", None) == current_user.id
+        ):
+            return redirect(url_for("teacher_portal.login", next=request.url))
+        session[WORKSPACE_SESSION_KEY] = WORKSPACE_SSN
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
 def _active_teacher_ssn_assignment(exam_id):
     """Return the current teacher's exam assignment, if this is a teacher session."""
     teacher = getattr(current_user, "teacher_profile", None)
@@ -2345,7 +2729,7 @@ def _publish_ssn_result_to_core(result):
 
 
 @ssn_submission_bp.get("/results/scan/<token>")
-@login_required
+@ssn_scan_teacher_required
 def scan_ssn_paper(token):
     _require_ssn_scan_workspace()
     paper = SsnCandidatePaper.query.filter_by(qr_token=token).first_or_404()
@@ -2363,7 +2747,7 @@ def scan_ssn_paper(token):
 
 
 @ssn_submission_bp.get("/results/scan/candidate/<token>")
-@login_required
+@ssn_scan_teacher_required
 def scan_ssn_candidate(token):
     """Open a Seat Mixer sticker and choose the subject at scan time."""
     _require_ssn_scan_workspace()
@@ -2381,12 +2765,7 @@ def scan_ssn_candidate(token):
             candidate_id=candidate.id,
         ))
 
-    subjects = (
-        SsnExamSubject.query
-        .filter_by(exam_id=candidate.exam_id, is_active=True)
-        .order_by(SsnExamSubject.sort_order.asc(), SsnExamSubject.name.asc())
-        .all()
-    )
+    subjects = ssn_subjects_for_level(candidate.exam_id, candidate.level_label)
     selected_subject = None
     selected_subject_id = request.args.get("subject_id", type=int)
     if selected_subject_id:
@@ -2431,7 +2810,7 @@ def scan_ssn_candidate(token):
 
 
 @ssn_submission_bp.post("/results/scan/candidate/<token>")
-@login_required
+@ssn_scan_teacher_required
 def save_ssn_candidate_result(token):
     """Save one scanned candidate/subject result as a SSN draft."""
     _require_ssn_scan_workspace()
@@ -2460,6 +2839,10 @@ def save_ssn_candidate_result(token):
     ).first()
     if not subject:
         flash("Maaddada la doortay kama tirsana SSN exam-kan.", "warning")
+        return redirect(url_for("ssn_submission.scan_ssn_candidate", token=token))
+    allowed_subject_ids = {item.id for item in ssn_subjects_for_level(candidate.exam_id, candidate.level_label)}
+    if subject.id not in allowed_subject_ids:
+        flash("Maaddadan kuma xirna heerka ardaygan. Dooro maadada heerka saxda ah.", "warning")
         return redirect(url_for("ssn_submission.scan_ssn_candidate", token=token))
 
     existing = SsnCandidateResult.query.filter_by(
@@ -2648,7 +3031,7 @@ def publish_lock_ssn_result(exam_id, result_id):
 
 
 @ssn_submission_bp.get("/results/scan/<token>/qr")
-@login_required
+@ssn_scan_teacher_required
 def scan_ssn_paper_qr(token):
     _require_ssn_scan_workspace()
     paper = SsnCandidatePaper.query.filter_by(qr_token=token).first_or_404()

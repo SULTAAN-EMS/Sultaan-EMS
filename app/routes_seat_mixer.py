@@ -8,7 +8,7 @@ each version has its own hall configuration, classes/students mix, and
 seat assignments.
 """
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 import base64
 import io
@@ -53,11 +53,13 @@ from .verification import id_card_qr_payload
 from .seat_mixer_layout import seat_row_placement
 from .ssn_exam_models import (
     SsnCandidateCoreMap,
+    SsnCandidateReferenceCode,
     SsnCoreIntegration,
     SsnExamCandidate,
     SsnJointExam,
     SsnSchool,
 )
+from .ssn_exam_service import ensure_candidate_reference_code
 from .workspace_context import WORKSPACE_SSN, current_workspace
 
 seat_mixer_bp = Blueprint("seat_mixer", __name__)
@@ -2878,12 +2880,24 @@ def print_arrangement():
                 "error": "Qaar ka mid ah ardayda Seat Mixer-ka kuma laha SSN candidate mapping; sticker lama daabici karo.",
             }), 409
 
+        # Reference codes belong to the SSN candidate, not to a hall or Seat
+        # Mixer version. Repair only legacy ledger gaps here; never regenerate
+        # a code because a sticker is being printed.
+        ledger_repaired = False
         sticker_rows = []
         for assignment in assignments:
             student = assignment.student
             if not student:
                 continue
             candidate, school = candidate_by_student[student.id]
+            current_code = (candidate.candidate_code or "").strip().upper()
+            had_reservation = bool(
+                current_code
+                and SsnCandidateReferenceCode.query.filter_by(reference_code=current_code).first()
+            )
+            ensure_candidate_reference_code(candidate)
+            if not had_reservation:
+                ledger_repaired = True
             scan_url = url_for(
                 "ssn_submission.scan_ssn_candidate",
                 token=candidate.qr_token,
@@ -2896,11 +2910,6 @@ def print_arrangement():
                 "candidate_id": candidate.id,
                 "student_id": candidate.school_student_id or candidate.candidate_code,
                 "candidate_code": candidate.candidate_code,
-                "reference_update_url": url_for(
-                    "ssn_exam.update_candidate_reference_code",
-                    exam_id=ssn_exam.id,
-                    candidate_id=candidate.id,
-                ),
                 "full_name": candidate.full_name_snapshot,
                 "school_name": school.name,
                 "school_logo": stored_photo_url(school.logo_path),
@@ -2911,6 +2920,52 @@ def print_arrangement():
                 "qr": _ssn_sticker_qr_data(scan_url),
                 "scan_url": scan_url,
             })
+        if ledger_repaired:
+            db.session.commit()
+        level_counts = Counter()
+        class_counts = Counter()
+        school_counts = Counter()
+        gender_counts = {"Wiilal": 0, "Gabdho": 0}
+        for item in sticker_rows:
+            raw_level = str(item.get("level") or "").strip()
+            normalized_level = " ".join(raw_level.casefold().replace("-", " ").split())
+            if any(token in normalized_level for token in ("sare", "secondary", "form 4", "form4")):
+                level_name = "Dugsi Sare"
+            elif any(token in normalized_level for token in ("dhexe", "middle", "primary", "grade 8", "8aad", "8 aad")):
+                level_name = "Dugsi Dhexe"
+            else:
+                level_name = raw_level or "Heer aan la cayimin"
+            level_counts[level_name] += 1
+            class_counts[str(item.get("class_name") or "Fasal aan la cayimin").strip()] += 1
+            school_counts[str(item.get("school_name") or "Dugsi aan la cayimin").strip()] += 1
+            gender = str(item.get("gender") or "").casefold()
+            if gender in {"male", "wiil", "wiilal", "m"}:
+                gender_counts["Wiilal"] += 1
+            elif gender in {"female", "gabar", "gabdho", "f"}:
+                gender_counts["Gabdho"] += 1
+
+        def summary_text(counts):
+            return " · ".join(
+                f"{name} ({count})"
+                for name, count in sorted(counts.items(), key=lambda item: item[0].casefold())
+            ) or "-"
+
+        exam_class_name = (
+            getattr(hall.academic_class, "name", None)
+            or hall.name
+            or version.label
+            or "Fasal imtixaan"
+        )
+        sticker_summary = [
+            {"label": "Fasal imtixaanka", "value": exam_class_name, "icon": "fa-layer-group", "tone": "primary"},
+            {"label": "Wadarta ardayda", "value": str(len(sticker_rows)), "icon": "fa-users", "tone": "teal"},
+            {"label": "Heerarka", "value": summary_text(level_counts), "icon": "fa-school-flag", "tone": "blue", "wide": True},
+            {"label": "Fasallada", "value": summary_text(class_counts), "icon": "fa-chalkboard-user", "tone": "gold", "wide": True},
+            {"label": "Wiilal", "value": str(gender_counts["Wiilal"]), "icon": "fa-person", "tone": "blue"},
+            {"label": "Gabdho", "value": str(gender_counts["Gabdho"]), "icon": "fa-person-dress", "tone": "pink"},
+            {"label": "Dugsiyada", "value": summary_text(school_counts), "icon": "fa-building-columns", "tone": "purple", "wide": True},
+            {"label": "Reference Codes", "value": str(len(sticker_rows)), "icon": "fa-key", "tone": "green"},
+        ]
         sticker_pages = [sticker_rows[index:index + 30] for index in range(0, len(sticker_rows), 30)]
         sticker_front_pages = []
         sticker_back_pages = []
@@ -2931,6 +2986,13 @@ def print_arrangement():
             sticker_front_pages=sticker_front_pages,
             sticker_back_pages=sticker_back_pages,
             total_stickers=len(sticker_rows),
+            sticker_summary=sticker_summary,
+            back_url=url_for(
+                "seat_mixer.index",
+                academic_year_id=academic_year_id,
+                exam_id=hall.exam_id,
+                ssn_exam_id=requested_ssn_exam_id,
+            ),
         )
     if document_type in {"student_list", "attendance"}:
         list_rows = []

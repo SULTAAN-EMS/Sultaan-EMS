@@ -16,7 +16,7 @@ from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -86,6 +86,7 @@ from .teacher_services import (
     teacher_activity_summary,
     validate_teacher_password,
 )
+from .teacher_scope import exclude_ssn_mapped_students, is_ssn_mapped_student
 from .teacher_audit import record_failed_teacher_login, record_teacher_gps, record_teacher_page_exit, teacher_audit_event
 from .services import get_exam_marking_configuration, get_settings, load_grade_scale_cache, resolve_subject_max_score
 from .routes_advanced_results import students_for_scope_query, _year_scope_ids_from_legacy
@@ -97,6 +98,7 @@ from .teacher_notifications import (
     TeacherAnnouncementTarget,
 )
 from .workspace_context import WORKSPACE_SESSION_KEY, WORKSPACE_SSN, WORKSPACE_TAYSIIR
+from .ssn_exam_service import ssn_subject_level_key, ssn_subjects_for_level
 
 teacher_portal_bp = Blueprint("teacher_portal", __name__)
 
@@ -581,6 +583,11 @@ def _ssn_teacher_assignment_or_404(teacher, assignment_id):
     )
 
 
+def _compact_ssn_reference_code(value):
+    """Compare legacy and current SSN code formatting without changing codes."""
+    return re.sub(r"[\s\-/]+", "", str(value or "")).upper()
+
+
 def _ssn_teacher_candidates_for(assignment):
     """Return the SSN exam roster; the teacher normally selects one by scan/ID."""
     query = (
@@ -640,7 +647,8 @@ def protect_teacher_portal():
 
 
 def _ssn_result_login_requested(next_url):
-    return "ssn-result-entry" in str(next_url or "").lower()
+    normalized = str(next_url or "").lower()
+    return "ssn-result-entry" in normalized or "/ssn/results/scan" in normalized
 
 
 def _teacher_login_brand(next_url):
@@ -1175,12 +1183,12 @@ def result_entry():
         class_subject_unavailable = not _assignment_subject_available(assignment, year_level, year_class)
         students = []
         if year_level and year_class and assignment.exam.academic_year_id == assignment.academic_year_id:
-            students = students_for_scope_query(
+            students = exclude_ssn_mapped_students(students_for_scope_query(
                 assignment.academic_year_id,
                 level_id=assignment_level_id,
                 class_id=assignment.class_id,
                 exam=assignment.exam,
-            ).order_by(Student.full_name).all()
+            )).order_by(Student.full_name).all()
         submission = TeacherResultSubmission.query.filter_by(assignment_id=assignment.id).first()
         remaining_submissions = max(
             0,
@@ -1344,27 +1352,78 @@ def ssn_result_entry():
         if not candidate:
             lookup_error = "QR-gaasi kuma xirna imtixaan-gale SSN-kan."
     elif assignment and candidate_code:
-        candidate = SsnExamCandidate.query.filter(
+        # Prefer the immutable SSN reference code. A name is only a fallback,
+        # and ambiguous names must never silently select the wrong candidate.
+        active_candidate_query = SsnExamCandidate.query.filter(
             SsnExamCandidate.exam_id == assignment.exam_id,
             SsnExamCandidate.status.notin_(("withdrawn", "deleted")),
-            db.or_(
+        )
+        compact_code = _compact_ssn_reference_code(candidate_code)
+        compact_candidate_code = func.upper(SsnExamCandidate.candidate_code)
+        for separator in ("-", "/", " "):
+            compact_candidate_code = func.replace(compact_candidate_code, separator, "")
+        candidate = active_candidate_query.filter(
+            or_(
                 SsnExamCandidate.candidate_code.ilike(candidate_code),
-                SsnExamCandidate.full_name_snapshot.ilike(f"%{candidate_code}%"),
+                compact_candidate_code == compact_code,
             ),
-        ).order_by(SsnExamCandidate.id.asc()).first()
+        ).first()
         if not candidate:
-            lookup_error = "SSN ID-ga ama magacaas lagama helin exam-kan."
+            organization = getattr(assignment.exam, "organization", None)
+            constant = str(getattr(organization, "reference_code_constant", None) or "SSN").strip().upper()
+            separator = getattr(organization, "reference_code_separator", "")
+            current_prefix = _compact_ssn_reference_code(f"{constant}{separator}")
+            try:
+                reference_length = int(getattr(organization, "reference_code_length", 4) or 4)
+            except (TypeError, ValueError):
+                reference_length = 4
+            code_tail = ""
+            if current_prefix and compact_code.startswith(current_prefix):
+                code_tail = compact_code[len(current_prefix):]
+            elif len(compact_code) == reference_length:
+                code_tail = compact_code
+            elif len(compact_code) > reference_length and any(
+                character.isalpha() for character in compact_code[:-reference_length]
+            ):
+                # The admin may have changed the constant; keep old sticker
+                # codes usable by matching their immutable body once.
+                code_tail = compact_code[-reference_length:]
+            if len(code_tail) == reference_length:
+                suffix_matches = active_candidate_query.filter(
+                    func.substr(compact_candidate_code, -len(code_tail)) == code_tail,
+                ).limit(2).all()
+                if len(suffix_matches) == 1:
+                    candidate = suffix_matches[0]
+                elif len(suffix_matches) > 1:
+                    lookup_error = "Code-kan wuxuu la jaanqaadayaa arday badan; geli CODE-ka Sticker-ka oo buuxa."
+        if not candidate:
+            name_matches = (
+                active_candidate_query
+                .filter(SsnExamCandidate.full_name_snapshot.ilike(f"%{candidate_code}%"))
+                .order_by(SsnExamCandidate.id.asc())
+                .limit(2)
+                .all()
+            )
+            if len(name_matches) == 1:
+                candidate = name_matches[0]
+            elif len(name_matches) > 1:
+                lookup_error = "Magacan waxaa ku jira arday badan; fadlan geli CODE-ka Sticker-ka."
+        if not candidate and not lookup_error:
+            lookup_error = "Code-ka maaha mid jira!"
 
     candidates = [candidate] if candidate else []
     selected_subject_id = request.args.get("subject_id", type=int)
-    rows = _ssn_teacher_result_rows(assignment, candidates, selected_subject_id) if assignment else []
     subjects = (
-        SsnExamSubject.query
-        .filter_by(exam_id=assignment.exam_id, is_active=True)
-        .order_by(SsnExamSubject.sort_order.asc(), SsnExamSubject.name.asc())
-        .all()
-        if assignment else []
+        ssn_subjects_for_level(assignment.exam_id, candidate.level_label)
+        if assignment and candidate else []
     )
+    if selected_subject_id and not any(subject.id == selected_subject_id for subject in subjects):
+        selected_subject_id = None
+    rows = _ssn_teacher_result_rows(assignment, candidates, selected_subject_id) if assignment else []
+    subject_scope_label = {
+        "secondary": "Dugsi Sare · Form 4",
+        "middle": "Dugsi Dhexe · 8aad",
+    }.get(ssn_subject_level_key(candidate.level_label) if candidate else None, "Heerka ardayga")
     editing_locked = bool(
         assignment and assignment.exam.status not in {"draft", "registration", "marking"}
     )
@@ -1381,6 +1440,7 @@ def ssn_result_entry():
         assignment=assignment,
         rows=rows,
         subjects=subjects,
+        subject_scope_label=subject_scope_label,
         selected_subject_id=selected_subject_id,
         lookup_error=lookup_error,
         editing_locked=editing_locked,
@@ -1456,8 +1516,13 @@ def ssn_result_entry_save():
         exam_id=assignment.exam_id,
         is_active=True,
     ).first() if subject_id else None
+    allowed_subjects = ssn_subjects_for_level(assignment.exam_id, candidate.level_label)
+    allowed_subject_ids = {item.id for item in allowed_subjects}
     if not subject:
         flash("Dooro maaddada SSN ee natiijada.", "warning")
+        return redirect(url_for("teacher_portal.ssn_result_entry", assignment_id=assignment.id, candidate_id=candidate.id))
+    if subject.id not in allowed_subject_ids:
+        flash("Maaddadan kuma xirna heerka ardaygan. Dooro maadada heerka saxda ah.", "warning")
         return redirect(url_for("teacher_portal.ssn_result_entry", assignment_id=assignment.id, candidate_id=candidate.id))
     candidates = [candidate]
     candidate_by_id = {candidate.id: candidate for candidate in candidates}
@@ -1641,7 +1706,7 @@ def result_entry_missing_mark_report():
         .first()
     )
     student = enrollment.student if enrollment else None
-    if not student:
+    if not student or is_ssn_mapped_student(student.id):
         return failure("Ardaygani kuma jiro fasalka xilsaaran.", 403)
 
     mark = TeacherResultMark.query.join(TeacherResultSubmission).filter(
@@ -1769,7 +1834,7 @@ def result_entry_autosave():
         .first()
     )
     student = enrollment.student if enrollment else None
-    if not student:
+    if not student or is_ssn_mapped_student(student.id):
         return failure("Ardaygani kuma jiro fasalka xilsaaran.", 403)
 
     marks = {mark.student_id: mark for mark in submission.marks} if submission else {}
@@ -1937,12 +2002,12 @@ def result_entry_save():
         abort(409, "The academic assignment is no longer valid.")
     if not _assignment_subject_available(assignment, year_level, year_class):
         return failure("Maamulka ayaa maaddadan fasalkan ka reebay. Xogtii hore way sii jirtaa, balse gelin cusub lama samayn karo.", "warning", 409)
-    students = students_for_scope_query(
+    students = exclude_ssn_mapped_students(students_for_scope_query(
         assignment.academic_year_id,
         level_id=assignment_level_id,
         class_id=assignment.class_id,
         exam=assignment.exam,
-    ).order_by(Student.full_name).all()
+    )).order_by(Student.full_name).all()
     official_scores = {
         result.student_id: result.score
         for result in Result.query.filter_by(exam_id=assignment.exam_id, subject_id=assignment.subject_id)

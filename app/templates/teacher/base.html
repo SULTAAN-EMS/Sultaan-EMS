@@ -29,7 +29,7 @@
       {% endif %}
     </span>
   </a>
-  {% if active_endpoint != 'teacher_portal.result_entry' %}<div class="teacher-profile" title="{{ teacher.full_name }}">
+  {% if active_endpoint != 'teacher_portal.result_entry' and not ssn_teacher_entry %}<div class="teacher-profile" title="{{ teacher.full_name }}">
     <span class="teacher-avatar">
       {% if teacher.photo_path %}
         <img src="{{ asset_url(teacher.photo_path) }}" alt="">

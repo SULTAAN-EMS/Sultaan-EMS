@@ -197,6 +197,23 @@
     return String(student && (student.mixGroupId != null ? student.mixGroupId : student.classId));
   }
 
+  // Saved layouts may contain JSON string IDs while the roster API returns
+  // numeric IDs. Keep membership checks and mutations consistent.
+  function hasStudentId(studentIds, studentId) {
+    return studentIds.has(studentId) || studentIds.has(String(studentId)) || studentIds.has(Number(studentId));
+  }
+
+  function addStudentId(studentIds, studentId) {
+    studentIds.delete(String(studentId));
+    studentIds.add(Number(studentId));
+  }
+
+  function removeStudentId(studentIds, studentId) {
+    studentIds.delete(studentId);
+    studentIds.delete(String(studentId));
+    studentIds.delete(Number(studentId));
+  }
+
   function renderAcademicYearSelect() {
     var select = $('smAcademicYear');
     if (!select) return;
@@ -1097,7 +1114,9 @@
           var selectedStudentIds = data.selected_students || {};
           Object.keys(selectedStudentIds).forEach(function (cid) {
             if (classIds.indexOf(String(cid)) === -1) classIds.push(String(cid));
-            seatedStudentIds[String(cid)] = new Set(selectedStudentIds[cid] || []);
+            seatedStudentIds[String(cid)] = new Set((selectedStudentIds[cid] || []).map(function (studentId) {
+              return Number(studentId);
+            }));
           });
           combo.savedAssignment.forEach(function (entry) {
             if (entry.uid && entry.class_id) {
@@ -1402,7 +1421,7 @@
 
     var hall = currentHall();
     var rows = roster.map(function (st) {
-      var checked = sel.uids.has(st.id);
+      var checked = hasStudentId(sel.uids, st.id);
       var elsewhere = SM.studentHallMap[st.id];
       var isSelfCombo = elsewhere && elsewhere.hallId === SM.currentHallId && elsewhere.versionId === SM.currentVersionId;
       var statusHtml;
@@ -2346,7 +2365,7 @@
         var sel = combo.selectedClasses[cid];
         if (quickBtn.dataset.act === 'all') {
           var roster = SM.studentDirectory[cid] || [];
-          var incoming = roster.filter(function (student) { return !sel.uids.has(student.id); });
+          var incoming = roster.filter(function (student) { return !hasStudentId(sel.uids, student.id); });
           var transferEntries = incoming.map(function (student) {
             var source = transferSourceForStudent(student);
             return source ? { student: student, assignment: source } : null;
@@ -2357,7 +2376,7 @@
             });
             var hall = currentHall();
             incoming.forEach(function (student) {
-              sel.uids.add(student.id);
+              addStudentId(sel.uids, student.id);
               SM.studentHallMap[student.id] = {
                 hallId: SM.currentHallId, versionId: SM.currentVersionId,
                 hallName: hall ? hall.name : '', versionLabel: $('smCrumbVersionB').textContent
@@ -2434,14 +2453,16 @@
 
     function rosterScrollState(cid) {
       var outer = $('smClassesArea');
-      var list = document.querySelector('#roster-' + cid + ' .sm-roster-list');
+      var panel = document.getElementById('roster-' + cid);
+      var list = panel ? panel.querySelector('.sm-roster-list') : null;
       return { outer: outer ? outer.scrollTop : 0, inner: list ? list.scrollTop : 0 };
     }
 
     function restoreRosterScroll(cid, state) {
       function restore() {
         var outer = $('smClassesArea');
-        var list = document.querySelector('#roster-' + cid + ' .sm-roster-list');
+        var panel = document.getElementById('roster-' + cid);
+        var list = panel ? panel.querySelector('.sm-roster-list') : null;
         if (outer) outer.scrollTop = state.outer;
         if (list) list.scrollTop = state.inner;
       }
@@ -2525,13 +2546,13 @@
       var scrollState = rosterScrollState(cid);
 
       if (checked) {
-        sel.uids.add(uid);
+        addStudentId(sel.uids, uid);
         SM.studentHallMap[uid] = {
           hallId: SM.currentHallId, versionId: SM.currentVersionId,
           hallName: hall ? hall.name : '', versionLabel: $('smCrumbVersionB').textContent
         };
       } else {
-        sel.uids.delete(uid);
+        removeStudentId(sel.uids, uid);
         restoreStudentHallMap(uid, combo);
         var seat = combo.seats.find(function (s) { return s.assigned && s.assigned.id === uid; });
         if (seat) seat.assigned = null;
@@ -2558,7 +2579,8 @@
         }
       }
       row.setAttribute('aria-pressed', checked ? 'true' : 'false');
-      var rosterCount = document.querySelector('#roster-' + cid + ' .rcount');
+      var rosterPanel = document.getElementById('roster-' + cid);
+      var rosterCount = rosterPanel ? rosterPanel.querySelector('.rcount') : null;
       if (rosterCount) rosterCount.textContent = sel.uids.size + ' selected';
       renderHallFromSeats(combo, combo.lastMeta);
       restoreRosterScroll(cid, scrollState);

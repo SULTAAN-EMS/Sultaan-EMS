@@ -79,6 +79,7 @@
     .school-mark img { width: 100%; height: 100%; object-fit: contain; border-radius: 10px; }
     .school-mark i { color: var(--teal); font-size: 1.4rem; }
     .hero-actions { gap: 10px; align-self: center; }
+    .portal-history-link { display: inline-flex; align-items: center; gap: 7px; border: 1px solid #ffffff59; border-radius: 12px; padding: 10px 13px; color: #fff; background: #ffffff18; font-size: .78rem; font-weight: 850; text-decoration: none; transition: transform .2s ease, background .2s ease; }.portal-history-link:hover { transform: translateY(-2px); background: #ffffff2b; }
     .logout { border: 1px solid #ffffff59; border-radius: 12px; padding: 10px 13px; color: #fff; background: #ffffff18; font: inherit; font-size: .8rem; font-weight: 850; cursor: pointer; transition: transform .2s ease, background .2s ease; }
     .logout:hover { transform: translateY(-2px); background: #ffffff2b; }
     .flash { display: flex; align-items: flex-start; gap: 9px; margin-top: 14px; padding: 12px 14px; border: 1px solid #a7f3d0; border-radius: 14px; color: #047857; background: #ecfdf5; font-size: .82rem; font-weight: 750; animation: rise .45s ease both; }
@@ -108,10 +109,54 @@
     .import-box { margin-top: 18px; padding: 15px; border: 1px dashed #9ecce0; border-radius: 16px; background: linear-gradient(145deg, #f6fcff, #effaf8); }.import-box h3 { margin: 0 0 5px; color: var(--navy); font-size: .9rem; }.import-box p { margin: 0 0 12px; color: var(--muted); font-size: .76rem; line-height: 1.5; }.file-input { width: 100%; padding: 8px; border: 1px solid #cadbe8; border-radius: 10px; background: #fff; color: var(--muted); font: inherit; font-size: .76rem; }.photo-input { width: 100%; padding: 8px; border: 1px dashed #9ecce0; border-radius: 10px; background: #f8fcff; color: var(--muted); font: inherit; font-size: .76rem; }.template-link { display: inline-flex; align-items: center; gap: 7px; margin-top: 11px; color: #075985; font-size: .77rem; font-weight: 900; text-decoration: none; }.template-link:hover { text-decoration: underline; }
     .candidate-panel { min-width: 0; }.candidate-list { display: grid; gap: 10px; max-height: 620px; overflow-x: hidden; overflow-y: auto; padding-right: 2px; }.candidate-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-width: 0; max-width: 100%; padding: 13px; border: 1px solid #dce8f1; border-radius: 16px; background: linear-gradient(110deg, #ffffff, #f8fcff); transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }.candidate-card:hover { transform: translateX(3px); border-color: #8ac5dc; box-shadow: 0 10px 22px #0b355d12; }.avatar { display: grid; place-items: center; overflow: hidden; width: 44px; height: 44px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, var(--blue), var(--violet)); font-size: .92rem; font-weight: 950; }.avatar img { width: 100%; height: 100%; object-fit: cover; }.candidate-main { min-width: 0; }.candidate-name { overflow: hidden; margin: 0 0 4px; color: var(--navy); font-size: .88rem; font-weight: 950; text-overflow: ellipsis; white-space: nowrap; }.candidate-code { margin: 0; color: #1769a5; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .7rem; font-weight: 850; overflow-wrap: anywhere; }.candidate-ref { margin: 3px 0 0; overflow: hidden; color: var(--muted); font-size: .7rem; text-overflow: ellipsis; white-space: nowrap; }.candidate-meta { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }.chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 5px 7px; border-radius: 999px; color: #31546f; background: #edf5fb; font-size: .66rem; font-weight: 850; }.chip.level { color: #6b3fd2; background: #f1ecff; }.chip.status { color: #047857; background: #ddf8ed; white-space: normal; overflow-wrap: anywhere; }.candidate-action { display: grid; justify-items: end; gap: 7px; min-width: 0; max-width: 100%; }.candidate-action i { color: #8ba5b8; font-size: .8rem; }.empty { display: grid; place-items: center; min-height: 250px; padding: 25px; border: 1px dashed #bcd2e1; border-radius: 17px; color: var(--muted); text-align: center; background: #fbfdff; }.empty i { margin-bottom: 9px; color: #65a7c5; font-size: 2rem; }.empty p { margin: 0; font-size: .82rem; font-weight: 750; }
     .candidate-groups { display: grid; gap: 12px; }.candidate-group { min-width: 0; padding: 11px; border: 1px solid #d9e7f1; border-radius: 18px; background: linear-gradient(145deg, #fbfdff, #f6fbff); }.candidate-group[data-level="form4"] { border-color: #d8cdfb; background: linear-gradient(145deg, #fcfaff, #f7f9ff); }.candidate-group[data-level="grade8"] { border-color: #bfe8df; background: linear-gradient(145deg, #f9fffd, #f5fbff); }.candidate-group-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding: 2px 3px 10px; }.candidate-group-title { display: flex; align-items: center; gap: 9px; min-width: 0; }.candidate-group-icon { display: grid; place-items: center; flex: 0 0 auto; width: 31px; height: 31px; border-radius: 10px; color: #fff; background: linear-gradient(135deg, #7148e8, #4b8df1); font-size: .76rem; }.candidate-group[data-level="grade8"] .candidate-group-icon { background: linear-gradient(135deg, #0f8b83, #1d9dca); }.candidate-group-title strong { overflow: hidden; color: var(--navy); font-size: .78rem; font-weight: 950; text-overflow: ellipsis; white-space: nowrap; }.candidate-group-title small { display: block; margin-top: 2px; color: var(--muted); font-size: .64rem; font-weight: 750; }.candidate-group-count { flex: 0 0 auto; padding: 5px 8px; border: 1px solid #d8e6f1; border-radius: 999px; color: #31546f; background: #fff; font-size: .64rem; font-weight: 900; }.candidate-group-list { display: grid; gap: 8px; }.candidate-group-list .candidate-card { background: #fff; }.candidate-group-empty { padding: 13px; border: 1px dashed #cbdde8; border-radius: 13px; color: var(--muted); background: #ffffffb8; font-size: .72rem; font-weight: 750; text-align: center; }
+    .candidate-browser { display: grid; gap: 10px; margin: 0 0 13px; padding: 12px; border: 1px solid #dceaf1; border-radius: 16px; background: linear-gradient(145deg, #fbfeff, #f5fbff); }
+    .candidate-search-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .candidate-search-control { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; min-height: 43px; padding: 0 11px; border: 1px solid #c9dce9; border-radius: 12px; color: #6b8aa2; background: #fff; transition: border-color .2s ease, box-shadow .2s ease; }
+    .candidate-search-control:focus-within { border-color: #3c87df; box-shadow: 0 0 0 3px #3c87df1b; }
+    .candidate-search-control > i { flex: 0 0 auto; color: #1769d1; }
+    .candidate-search-control input { min-width: 0; flex: 1; border: 0; outline: 0; color: var(--ink); background: transparent; font: inherit; font-size: .78rem; }
+    .candidate-search-control input::placeholder { color: #8ba1b3; }
+    .candidate-search-clear { display: grid; place-items: center; flex: 0 0 auto; width: 27px; height: 27px; border: 0; border-radius: 8px; color: #6b8298; background: #edf4f8; cursor: pointer; }
+    .candidate-search-clear:hover { color: #fff; background: #1769d1; }
+    .candidate-search-summary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 0 0 auto; min-height: 34px; padding: 0 10px; border: 1px solid #bfe8df; border-radius: 10px; color: #08766f; background: #eafbf6; font-size: .67rem; font-weight: 900; white-space: nowrap; }
+    .candidate-letter-bar { display: flex; align-items: center; gap: 5px; overflow-x: auto; padding: 1px 0 2px; scrollbar-width: thin; }
+    .candidate-letter-label { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; margin-right: 3px; color: #66809a; font-size: .65rem; font-weight: 900; }
+    .candidate-letter { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: 0 0 auto; min-width: 27px; height: 27px; padding: 0 7px; border: 1px solid #d5e4ee; border-radius: 8px; color: #31546f; background: #fff; font: inherit; font-size: .65rem; font-weight: 900; line-height: 1; white-space: nowrap; cursor: pointer; transition: color .18s ease, border-color .18s ease, background .18s ease, transform .18s ease; }
+    .candidate-letter:hover { border-color: #1769d1; color: #1769d1; background: #edf5ff; transform: translateY(-1px); }
+    .candidate-letter.is-active { border-color: #1769d1; color: #fff; background: #1769d1; box-shadow: 0 5px 11px #1769d12b; }
+    .candidate-letter:first-of-type { padding: 0 9px; }
+    .candidate-group-head { width: 100%; border: 0; color: inherit; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+    .candidate-group-head:focus-visible { outline: 3px solid #4b91e855; outline-offset: 3px; border-radius: 12px; }
+    .candidate-group-copy { min-width: 0; }
+    .candidate-group-tools { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+    .candidate-group-chevron { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; color: #55728b; background: #edf5fb; transition: transform .22s ease, color .22s ease, background .22s ease; }
+    .candidate-group.is-open .candidate-group-chevron { color: #fff; background: #1769d1; transform: rotate(180deg); }
+    .candidate-group.is-collapsed .candidate-group-list { display: none; }
+    .candidate-search-empty { display: grid; justify-items: center; gap: 4px; padding: 27px 18px; border: 1px dashed #bcd2e1; border-radius: 15px; color: var(--muted); background: #fbfdff; text-align: center; }
+    .candidate-search-empty[hidden] { display: none !important; }
+    .candidate-search-empty i { margin-bottom: 4px; color: #1769d1; font-size: 1.45rem; }
+    .candidate-search-empty strong { color: var(--navy); font-size: .82rem; }
+    .candidate-search-empty span { font-size: .7rem; }
+    .candidate-serial { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 3px; color: #8a5c06; font-size: .62rem; font-weight: 950; letter-spacing: .02em; }
+    .candidate-serial i { color: #c38a15; font-size: .58rem; }
+    .search-hit { padding: 1px 3px; border-radius: 5px; color: #7c2d12; background: #fde68a; box-shadow: 0 0 0 1px #f59e0b55; font-weight: 950; }
+    [data-candidate-card][hidden], [data-candidate-group][hidden] { display: none !important; }
     .chip.status.pending { color: #9a5b16; background: #fff4d6; }
     @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
     @media (max-width: 900px) { .stats { grid-template-columns: repeat(2, 1fr); }.workspace { grid-template-columns: 1fr; } }
     @media (max-width: 600px) { .page { padding: 13px; }.hero { padding: 20px 17px; border-radius: 21px; }.hero-row { align-items: flex-start; }.hero-brand { align-items: flex-start; }.hero-copy { position: static; width: auto; transform: none; flex: 1; }.brand-logos { gap: 6px; }.logo-frame, .school-mark { width: 50px; height: 50px; padding: 6px; border-radius: 14px; }.hero h1 { font-size: 1.42rem; }.hero p { font-size: .78rem; }.hero-actions { margin-top: 2px; }.logout { padding: 9px 10px; font-size: .72rem; }.stats { gap: 9px; }.stat { padding: 12px 10px; gap: 8px; border-radius: 14px; }.stat-icon { width: 34px; height: 34px; border-radius: 10px; }.stat-label { font-size: .64rem; }.stat-value { font-size: 1.08rem; }.panel { padding: 16px; border-radius: 17px; }.panel-head { margin-bottom: 14px; }.candidate-form { grid-template-columns: 1fr; padding: 13px; }.candidate-card { grid-template-columns: auto minmax(0, 1fr); }.candidate-action { grid-column: 2; justify-items: start; }.candidate-name { white-space: normal; }.import-box { padding: 12px; } }
+    @media (max-width: 600px) { .candidate-search-row { align-items: stretch; flex-direction: column; }.candidate-search-summary { justify-content: flex-start; width: max-content; max-width: 100%; }.candidate-group-head { padding-bottom: 9px; }.candidate-group-title { gap: 7px; }.candidate-group-title small { white-space: normal; }.candidate-group-tools { gap: 5px; }.candidate-card { gap: 9px; padding: 11px; }.candidate-serial { font-size: .58rem; }.candidate-action { align-items: start; }.candidate-action .chip.status { max-width: 100%; } }
+    .import-box { position: relative; overflow: hidden; margin-top: 18px; padding: 17px; border: 1px solid #b9dfe1; border-radius: 19px; background: linear-gradient(145deg, #f4fffd 0%, #f5f9ff 52%, #fffaf0 100%); box-shadow: 0 14px 30px #0b355d12; }
+    .import-box::before { content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 4px; background: linear-gradient(90deg, #0f8b83, #1769d1, #e59b12); background-size: 180% 100%; animation: import-strip 4s linear infinite; }
+    .import-box::after { content: ""; position: absolute; top: 17px; right: 20px; width: 74px; height: 2px; background: #ffffffaa; box-shadow: 0 7px #ffffff66, 0 14px #ffffff40; transform: rotate(-26deg); pointer-events: none; }
+    .import-box-head { position: relative; z-index: 1; display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .import-box-icon { display: grid; place-items: center; flex: 0 0 42px; width: 42px; height: 42px; border: 1px solid #ffffffaa; border-radius: 13px; color: #fff; background: linear-gradient(135deg, #0f8b83, #1769d1); box-shadow: 0 8px 16px #1769d12b; font-size: 1rem; animation: import-icon-float 2.8s ease-in-out infinite; }
+    .import-box-copy { min-width: 0; }.import-box-kicker { display: block; margin-bottom: 3px; color: #08766f; font-size: .61rem; font-weight: 950; letter-spacing: .12em; }.import-box h3 { margin: 0; color: var(--navy); font-size: .96rem; line-height: 1.2; }.import-box-copy p { margin: 4px 0 0; color: var(--muted); font-size: .7rem; line-height: 1.35; }
+    .import-box-badge { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; margin-left: auto; padding: 6px 8px; border: 1px solid #bde5db; border-radius: 999px; color: #047857; background: #ecfdf5; font-size: .61rem; font-weight: 900; }.import-box-badge i { color: #0f8b83; }
+    .import-box form { position: relative; z-index: 1; display: grid; gap: 10px; margin-top: 15px; }.import-file-drop { display: flex; align-items: center; gap: 11px; min-height: 64px; padding: 10px 12px; border: 1px dashed #78bfc8; border-radius: 14px; color: #31546f; background: #ffffffc7; cursor: pointer; transition: border-color .2s ease, background .2s ease, transform .2s ease, box-shadow .2s ease; }.import-file-drop:hover, .import-file-drop.is-selected { border-color: #0f8b83; background: #f0fffb; box-shadow: 0 8px 18px #0f8b831c; transform: translateY(-1px); }.import-file-drop-icon { display: grid; place-items: center; flex: 0 0 34px; width: 34px; height: 34px; border-radius: 10px; color: #1769d1; background: #e7f0ff; font-size: .88rem; }.import-file-drop.is-selected .import-file-drop-icon { color: #08766f; background: #dff8f0; }.import-file-copy { display: grid; min-width: 0; gap: 3px; }.import-file-copy strong { overflow: hidden; color: var(--navy); font-size: .74rem; text-overflow: ellipsis; white-space: nowrap; }.import-file-copy small { color: var(--muted); font-size: .64rem; }.import-file-arrow { margin-left: auto; color: #87a3b4; font-size: .75rem; }.import-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+    .import-box-actions { display: grid; grid-template-columns: minmax(190px, 1fr) minmax(235px, max-content); gap: 9px; align-items: center; }.import-box .secondary-btn { width: 100%; min-height: 43px; color: #fff; background: linear-gradient(135deg, #1769d1, #0b3a68); box-shadow: 0 9px 17px #1769d13b; white-space: nowrap; }.import-box .secondary-btn:hover { background: linear-gradient(135deg, #145ab4, #082f58); }.import-box .template-link { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 43px; margin-top: 0; padding: 0 15px; border: 1px solid #e8c56a; border-radius: 11px; color: #9a6500; background: #fff8e5; font-size: .7rem; font-weight: 900; text-decoration: none; white-space: nowrap; transition: transform .2s ease, border-color .2s ease, background .2s ease; }.import-box .template-link:hover { border-color: #d49c20; background: #fff3c9; transform: translateY(-1px); }.import-box-note { display: flex; align-items: flex-start; gap: 7px; margin-top: 10px; color: #64839b; font-size: .64rem; font-weight: 700; line-height: 1.4; }.import-box-note i { margin-top: 2px; color: #0f8b83; }
+    @keyframes import-strip { 0% { background-position: 0 0; } 100% { background-position: 180% 0; } } @keyframes import-icon-float { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-3px) rotate(-3deg); } }
+    @media (max-width: 600px) { .import-box-badge { display: none; }.import-box-actions { grid-template-columns: 1fr; }.import-box .template-link { width: 100%; } }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
     .field-hint { display: flex; align-items: flex-start; gap: 5px; margin: -2px 0 0; color: #64839b; font-size: .69rem; font-weight: 650; line-height: 1.35; }
     .field-hint i { flex: 0 0 auto; margin-top: 2px; color: #2d79c7; }
@@ -151,6 +196,19 @@
     .validation-modal:not(.is-error) #validationSubtitle { display: none; }
     @keyframes success-pop { 0% { opacity: 0; transform: scale(.45) rotate(-18deg); } 70% { opacity: 1; transform: scale(1.12) rotate(4deg); } 100% { opacity: 1; transform: scale(1) rotate(0); } }
     @keyframes success-pulse { 0%, 100% { box-shadow: 0 10px 20px #1769d12b; } 50% { box-shadow: 0 0 0 9px #0f8b8320, 0 13px 28px #1769d14a; } }
+    .import-success-modal { position: fixed; inset: 0; z-index: 110; display: grid; place-items: center; padding: 20px; background: #071f49b8; backdrop-filter: blur(9px); animation: import-success-fade .22s ease both; }
+    .import-success-dialog { width: min(590px, 100%); overflow: hidden; border: 1px solid #c9e4e2; border-radius: 26px; background: #fff; box-shadow: 0 30px 90px #06193866; animation: import-success-pop .35s cubic-bezier(.2,.85,.2,1) both; }
+    .import-success-head { position: relative; display: flex; align-items: flex-start; gap: 14px; overflow: hidden; padding: 24px 25px 21px; color: #fff; background: linear-gradient(135deg, #064e5b, #0f766e 58%, #159477); }
+    .import-success-head::after { content: ""; position: absolute; width: 170px; height: 170px; top: -91px; right: -45px; border: 1px solid #ffffff35; border-radius: 50%; box-shadow: 0 0 0 20px #ffffff0d, 0 0 0 45px #ffffff08; }
+    .import-success-icon { position: relative; z-index: 1; display: grid; place-items: center; flex: 0 0 50px; width: 50px; height: 50px; border: 1px solid #ffffff55; border-radius: 16px; color: #d1fae5; background: #ffffff1f; font-size: 1.35rem; box-shadow: inset 0 1px #ffffff33; animation: success-pop .65s cubic-bezier(.2,.8,.2,1) both; }
+    .import-success-head-copy { position: relative; z-index: 1; min-width: 0; }.import-success-head h2 { margin: 2px 0 5px; color: #fff; font-size: 1.16rem; line-height: 1.2; }.import-success-head p { margin: 0; color: #d5fff2; font-size: .77rem; line-height: 1.45; }
+    .import-success-close { position: relative; z-index: 2; display: grid; place-items: center; flex: 0 0 33px; width: 33px; height: 33px; margin-left: auto; border: 1px solid #ffffff42; border-radius: 10px; color: #fff; background: #ffffff18; cursor: pointer; }.import-success-close:hover { background: #ffffff2e; }
+    .import-success-body { padding: 21px 24px 24px; }.import-success-status { display: flex; align-items: center; gap: 8px; padding: 11px 13px; border: 1px solid #b8e4cf; border-radius: 13px; color: #166534; background: #f0fdf4; font-size: .77rem; font-weight: 900; }.import-success-status i { color: #16a34a; }
+    .import-success-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 13px; }.import-success-metric { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 12px; border: 1px solid #dbe8f1; border-radius: 14px; background: linear-gradient(145deg, #fbfdff, #f2f9fc); }.import-success-metric i { display: grid; place-items: center; flex: 0 0 32px; width: 32px; height: 32px; border-radius: 10px; color: #1769d1; background: #e7f0ff; font-size: .78rem; }.import-success-metric:nth-child(2) i { color: #08766f; background: #dff8f0; }.import-success-metric:nth-child(3) i { color: #b45309; background: #fff3d6; }.import-success-metric div { min-width: 0; }.import-success-metric small { display: block; overflow: hidden; color: #66809a; font-size: .63rem; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }.import-success-metric strong { display: block; margin-top: 2px; color: #102a43; font-size: 1.2rem; line-height: 1; }
+    .import-success-breakdown { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 13px; }.import-success-grade { padding: 13px; border: 1px solid #d8cdfb; border-radius: 15px; background: linear-gradient(145deg, #fcfaff, #f7f9ff); }.import-success-grade:nth-child(2) { border-color: #bfe8df; background: linear-gradient(145deg, #f8fffd, #f5fbff); }.import-success-grade-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }.import-success-grade-head strong { color: #352272; font-size: .8rem; }.import-success-grade:nth-child(2) .import-success-grade-head strong { color: #086b63; }.import-success-grade-total { color: #102a43; font-size: 1.16rem; font-weight: 950; }.import-success-grade-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }.import-success-grade-meta span { display: inline-flex; align-items: center; gap: 5px; padding: 5px 7px; border-radius: 999px; color: #31546f; background: #fff; font-size: .65rem; font-weight: 850; }.import-success-grade-meta span:first-child i { color: #2874d0; }.import-success-grade-meta span:last-child i { color: #d34b8c; }
+    .import-success-action { width: 100%; margin-top: 16px; border: 0; border-radius: 12px; padding: 12px 14px; color: #fff; background: linear-gradient(135deg, #0f8b83, #08766f); font: inherit; font-size: .82rem; font-weight: 900; cursor: pointer; box-shadow: 0 10px 18px #0f8b832d; }.import-success-action:hover { filter: brightness(1.05); }
+    @keyframes import-success-fade { from { opacity: 0; } to { opacity: 1; } } @keyframes import-success-pop { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @media (max-width: 540px) { .import-success-metrics, .import-success-breakdown { grid-template-columns: 1fr; }.import-success-head { padding: 20px 18px 18px; }.import-success-body { padding: 17px 18px 19px; } }
     .review-modal { position: fixed; inset: 0; z-index: 99; display: grid; place-items: center; padding: 20px; visibility: hidden; opacity: 0; background: #071f49a8; backdrop-filter: blur(8px); transition: opacity .22s ease, visibility .22s ease; }
     .review-modal.is-open { visibility: visible; opacity: 1; }
     .review-dialog { width: min(560px, 100%); overflow: hidden; border: 1px solid #d8e6f1; border-radius: 24px; background: #fff; box-shadow: 0 28px 80px #06193855; transform: translateY(12px) scale(.98); transition: transform .24s ease; }
@@ -206,6 +264,7 @@
           </div>
         </div>
         <div class="hero-actions">
+          <a class="portal-history-link" href="{{ url_for('ssn_submission.submission_history') }}" title="Fur Taariikhda dugsiga"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Taariikh</a>
           <span class="school-mark">
             {% if membership.school.logo_path %}<img src="{{ asset_url(membership.school.logo_path) }}" alt="Logo-ga {{ membership.school.name }}">{% else %}<i class="fa-solid fa-school" aria-hidden="true"></i>{% endif %}
           </span>
@@ -215,10 +274,11 @@
 
     {% with messages=get_flashed_messages(with_categories=true) %}
       {% set dialog_state = namespace(error=false) %}
+      {% set import_summary = namespace(value=None) %}
       {% for category, message in messages %}
-        {% if category in ['warning', 'danger'] %}{% set dialog_state.error = true %}{% endif %}
+        {% if category == 'ssn-import-success' %}{% set import_summary.value = message %}{% elif category in ['warning', 'danger'] %}{% set dialog_state.error = true %}{% endif %}
       {% endfor %}
-      <div id="validationModal" class="validation-modal{% if messages %} is-open{% endif %}{% if dialog_state.error %} is-error{% endif %}" role="dialog" aria-modal="true" aria-labelledby="validationTitle" aria-describedby="validationSubtitle" aria-hidden="{{ 'false' if messages else 'true' }}" data-server-message="{{ '1' if messages else '0' }}">
+      <div id="validationModal" class="validation-modal{% if messages and not import_summary.value %} is-open{% endif %}{% if dialog_state.error %} is-error{% endif %}" role="dialog" aria-modal="true" aria-labelledby="validationTitle" aria-describedby="validationSubtitle" aria-hidden="{{ 'false' if messages and not import_summary.value else 'true' }}" data-server-message="{{ '1' if messages and not import_summary.value else '0' }}">
         <div class="validation-dialog">
           <div class="validation-dialog-head">
             <span class="validation-dialog-icon" aria-hidden="true"><i class="fa-solid {% if dialog_state.error %}fa-triangle-exclamation{% else %}fa-circle-check{% endif %}"></i></span>
@@ -231,6 +291,30 @@
           </div>
         </div>
       </div>
+      {% if import_summary.value %}
+      <div id="importSuccessModal" class="import-success-modal" role="dialog" aria-modal="true" aria-labelledby="importSuccessTitle" aria-describedby="importSuccessSubtitle">
+        <div class="import-success-dialog">
+          <div class="import-success-head">
+            <span class="import-success-icon" aria-hidden="true"><i class="fa-solid fa-file-circle-check"></i></span>
+            <div class="import-success-head-copy"><h2 id="importSuccessTitle">Ardayda si guul leh ayaa loo soo gudbiyey</h2><p id="importSuccessSubtitle">Excel-ka waa la hubiyey, xogta cusubna SSN ayaa lagu kaydiyey.</p></div>
+            <button class="import-success-close" type="button" data-import-success-close aria-label="Xir fariinta"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+          </div>
+          <div class="import-success-body">
+            <div class="import-success-status"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Xaaladda: {{ import_summary.value.status }}</span></div>
+            <div class="import-success-metrics">
+              <article class="import-success-metric"><i class="fa-solid fa-users" aria-hidden="true"></i><div><small>Wadarta la soo gudbiyey</small><strong>{{ import_summary.value.total }}</strong></div></article>
+              <article class="import-success-metric"><i class="fa-solid fa-user-plus" aria-hidden="true"></i><div><small>Arday cusub</small><strong>{{ import_summary.value.new }}</strong></div></article>
+              <article class="import-success-metric"><i class="fa-solid fa-copy" aria-hidden="true"></i><div><small>Duplicates</small><strong>{{ import_summary.value.duplicates }}</strong></div></article>
+            </div>
+            <div class="import-success-breakdown">
+              <article class="import-success-grade"><div class="import-success-grade-head"><strong><i class="fa-solid fa-graduation-cap" aria-hidden="true"></i> Form 4</strong><span class="import-success-grade-total">{{ import_summary.value.form4.total }}</span></div><div class="import-success-grade-meta"><span><i class="fa-solid fa-person" aria-hidden="true"></i> Wiilal {{ import_summary.value.form4.boys }}</span><span><i class="fa-solid fa-person-dress" aria-hidden="true"></i> Gabdho {{ import_summary.value.form4.girls }}</span></div></article>
+              <article class="import-success-grade"><div class="import-success-grade-head"><strong><i class="fa-solid fa-book-open" aria-hidden="true"></i> 8aad</strong><span class="import-success-grade-total">{{ import_summary.value.grade8.total }}</span></div><div class="import-success-grade-meta"><span><i class="fa-solid fa-person" aria-hidden="true"></i> Wiilal {{ import_summary.value.grade8.boys }}</span><span><i class="fa-solid fa-person-dress" aria-hidden="true"></i> Gabdho {{ import_summary.value.grade8.girls }}</span></div></article>
+            </div>
+            <button class="import-success-action" type="button" data-import-success-close><i class="fa-solid fa-check" aria-hidden="true"></i> Gartay</button>
+          </div>
+        </div>
+      </div>
+      {% endif %}
     {% endwith %}
 
     <div id="reviewModal" class="review-modal" role="dialog" aria-modal="true" aria-labelledby="reviewTitle" aria-describedby="reviewSubtitle" aria-hidden="true">
@@ -287,7 +371,7 @@
 
     <section class="workspace">
       <section class="panel">
-        <div class="panel-head"><div class="panel-title"><span class="panel-icon"><i class="fa-solid fa-user-plus" aria-hidden="true"></i></span><div><h2>Ku dar imtixaan-gale</h2></div></div><span class="panel-badge"><i class="fa-solid fa-lock" aria-hidden="true"></i> Secure</span></div>
+        <div class="panel-head"><div class="panel-title"><span class="panel-icon"><i class="fa-solid fa-user-plus" aria-hidden="true"></i></span><div><h2>Diiwaangeli Imtixaan-gale</h2></div></div><span class="panel-badge"><i class="fa-solid fa-lock" aria-hidden="true"></i> Secure</span></div>
         <form class="form candidate-form" method="post" enctype="multipart/form-data" action="{{ url_for('ssn_submission.submit_candidate') }}" novalidate>
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <div class="field full"><label for="fullName"><i class="fa-solid fa-id-card" aria-hidden="true"></i> Magaca oo buuxa <span class="required-mark" aria-hidden="true">*</span></label><span class="control name-control"><i class="fa-solid fa-user" aria-hidden="true"></i><input id="fullName" name="full_name" autocomplete="name" placeholder="Geli ugu yaraan 4 magac, tusaale Maxamed Cabdi Xasan Cali" aria-describedby="fullNameHint" required><span id="nameStatus" class="name-status" role="status" aria-live="polite"><span id="nameStatusMark" class="name-status-mark" aria-hidden="true">×</span><span id="nameStatusText">Geli 4 magac</span></span></span><small id="fullNameHint" class="field-hint"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Magacu waa inuu ka koobnaadaa ugu yaraan 4 magac; xarafka koowaad si toos ah ayuu u weynaanayaa.</small></div>
@@ -302,23 +386,68 @@
         </form>
 
         <div class="import-box">
-          <h3><i class="fa-solid fa-file-arrow-up" aria-hidden="true"></i> Soo geli arday badan</h3>
+          <div class="import-box-head">
+            <span class="import-box-icon" aria-hidden="true"><i class="fa-solid fa-file-arrow-up"></i></span>
+            <div class="import-box-copy"><span class="import-box-kicker">SSN BULK IMPORT</span><h3>Soo geli arday badan</h3><p>Hal Excel ku soo geli liiska ardayda oo dhan.</p></div>
+            <span class="import-box-badge"><i class="fa-solid fa-shield-check" aria-hidden="true"></i> SSN only</span>
+          </div>
           <form class="form" method="post" enctype="multipart/form-data" action="{{ url_for('ssn_submission.import_submission_candidates') }}" data-ssn-upload-form>
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input class="file-input" type="file" name="candidate_file" accept=".csv,.xlsx" required>
-            <button class="secondary-btn" type="submit" data-ssn-upload-submit><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Import ardayda</button>
+            <label class="import-file-drop" for="candidateImportFile" id="candidateImportDrop"><span class="import-file-drop-icon" aria-hidden="true"><i class="fa-solid fa-file-excel"></i></span><span class="import-file-copy"><strong id="candidateImportFileName">Dooro CSV ama XLSX file</strong><small>File-ka ugu badan 5 MB · xogta si toos ah ayaa loo hubinayaa</small></span><i class="fa-solid fa-arrow-up-from-bracket import-file-arrow" aria-hidden="true"></i><input id="candidateImportFile" class="import-file-input" type="file" name="candidate_file" accept=".csv,.xlsx" required></label>
+            <div class="import-box-actions"><button class="secondary-btn" type="submit" data-ssn-upload-submit><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Gudbi Ardeyda</button><a class="template-link" href="{{ url_for('ssn_submission.submission_template_xlsx') }}"><i class="fa-solid fa-file-arrow-down" aria-hidden="true"></i> La Dag Faylka lagu soo shubayo.</a></div>
           </form>
-          <a class="template-link" href="{{ url_for('ssn_submission.submission_template_xlsx') }}"><i class="fa-solid fa-file-excel" aria-hidden="true"></i> Soo dejiso Excel template-ka SSN</a>
+          <div class="import-box-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span>Duplicates lama kaydinayo; marka import-ku dhammaado waxaa kuu soo baxaya tirakoobka Form 4, 8aad, wiilal iyo gabdho.</span></div>
         </div>
       </section>
 
       <section class="panel candidate-panel">
         <div class="panel-head"><div class="panel-title"><span class="panel-icon"><i class="fa-solid fa-address-card" aria-hidden="true"></i></span><div><h2>Liiska imtixaan-galayaasha</h2></div></div><span class="panel-badge"><i class="fa-solid fa-shield-check" aria-hidden="true"></i> SSN only</span></div>
-        {% macro candidate_card(candidate) %}
+        <div class="candidate-browser" data-candidate-browser>
+          <div class="candidate-search-row">
+            <label class="candidate-search-control" for="candidateSearch">
+              <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+              <input id="candidateSearch" type="search" autocomplete="off" placeholder="Raadi magac, SSN ID, reference, hooyo ama fasal" aria-label="Raadi imtixaan-galayaasha">
+              <button id="candidateSearchClear" type="button" class="candidate-search-clear" title="Nadiifi raadinta" aria-label="Nadiifi raadinta" hidden><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+            </label>
+            <span class="candidate-search-summary" id="candidateSearchSummary" aria-live="polite"><i class="fa-solid fa-users" aria-hidden="true"></i> Dhammaan ardayda</span>
+          </div>
+          <div class="candidate-letter-bar" role="toolbar" aria-label="Raadi magaca xarafkiisa">
+            <span class="candidate-letter-label"><i class="fa-solid fa-font" aria-hidden="true"></i> Xaraf</span>
+            <button type="button" class="candidate-letter is-active" data-candidate-letter="" aria-pressed="true"><i class="fa-solid fa-users" aria-hidden="true"></i><span>Dhammaan</span></button>
+            <button type="button" class="candidate-letter" data-candidate-letter="A" aria-pressed="false">A</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="B" aria-pressed="false">B</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="C" aria-pressed="false">C</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="D" aria-pressed="false">D</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="E" aria-pressed="false">E</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="F" aria-pressed="false">F</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="G" aria-pressed="false">G</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="H" aria-pressed="false">H</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="I" aria-pressed="false">I</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="J" aria-pressed="false">J</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="K" aria-pressed="false">K</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="L" aria-pressed="false">L</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="M" aria-pressed="false">M</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="N" aria-pressed="false">N</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="O" aria-pressed="false">O</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="P" aria-pressed="false">P</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="Q" aria-pressed="false">Q</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="R" aria-pressed="false">R</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="S" aria-pressed="false">S</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="T" aria-pressed="false">T</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="U" aria-pressed="false">U</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="V" aria-pressed="false">V</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="W" aria-pressed="false">W</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="X" aria-pressed="false">X</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="Y" aria-pressed="false">Y</button>
+            <button type="button" class="candidate-letter" data-candidate-letter="Z" aria-pressed="false">Z</button>
+          </div>
+        </div>
+        {% macro candidate_card(candidate, serial_number) %}
           {% set level_display = 'Dugsi Sare' if candidate.level_label in ['Dugsi Sare', 'Form 4'] else 'Dugsi Dhexe' if candidate.level_label in ['Dugsi Dhexe', 'Grade 8', '8aad'] else candidate.level_label %}
-          <article class="candidate-card{% if candidate.status == 'deleted' %} is-deleted{% endif %}">
+          <article class="candidate-card{% if candidate.status == 'deleted' %} is-deleted{% endif %}" data-candidate-card data-search="{{ (candidate.full_name_snapshot ~ ' ' ~ (candidate.mother_name_snapshot or '') ~ ' ' ~ (candidate.phone_snapshot or '') ~ ' ' ~ (candidate.school_student_id or '') ~ ' ' ~ (candidate.candidate_code or '') ~ ' ' ~ (candidate.external_reference or '') ~ ' ' ~ (candidate.class_label or '') ~ ' ' ~ level_display)|lower }}" data-letter="{{ candidate.full_name_snapshot[:1].upper() }}">
             <span class="avatar" aria-hidden="true">{% if candidate.photo_path_snapshot %}<img src="{{ asset_url(candidate.photo_path_snapshot) }}" alt="Sawirka {{ candidate.full_name_snapshot }}">{% else %}{{ candidate.full_name_snapshot[:1].upper() }}{% endif %}</span>
             <div class="candidate-main">
+              <span class="candidate-serial" title="Tira-taxanaha liiska SSN"><i class="fa-solid fa-hashtag" aria-hidden="true"></i> S. No. {{ serial_number }}</span>
               <p class="candidate-name">{{ candidate.full_name_snapshot }}</p>
               {% if candidate.mother_name_snapshot %}<p class="candidate-mother"><i class="fa-solid fa-person-dress" aria-hidden="true"></i> Hooyo: {{ candidate.mother_name_snapshot }}</p>{% endif %}
               {% if candidate.phone_snapshot %}<p class="candidate-phone"><i class="fa-solid fa-phone" aria-hidden="true"></i> {{ candidate.phone_snapshot }}</p>{% endif %}
@@ -331,21 +460,31 @@
         {% endmacro %}
         <div class="candidate-list">
           {% if candidates %}
-            <section class="candidate-group" data-level="form4">
-              <div class="candidate-group-head"><div class="candidate-group-title"><span class="candidate-group-icon"><i class="fa-solid fa-graduation-cap" aria-hidden="true"></i></span><div><strong>Dugsi Sare</strong><small>Form 4 · imtixaan-galayaasha</small></div></div><span class="candidate-group-count">{{ form4_candidates|length }} arday</span></div>
-              <div class="candidate-group-list">{% for candidate in form4_candidates %}{{ candidate_card(candidate) }}{% else %}<div class="candidate-group-empty">Weli Form 4 imtixaan-gale laguma darin.</div>{% endfor %}</div>
+            <section class="candidate-group is-open" data-level="form4" data-candidate-group>
+              <button class="candidate-group-head" type="button" data-candidate-toggle aria-expanded="true" aria-controls="candidateGroupForm4" title="Fur ama xir liiska Dugsi Sare">
+                <span class="candidate-group-title"><span class="candidate-group-icon"><i class="fa-solid fa-graduation-cap" aria-hidden="true"></i></span><span class="candidate-group-copy"><strong>Dugsi Sare</strong><small>Form 4 · imtixaan-galayaasha</small></span></span><span class="candidate-group-tools"><span class="candidate-group-count" data-candidate-group-count>{{ form4_candidates|length }} arday</span><span class="candidate-group-chevron" aria-hidden="true"><i class="fa-solid fa-chevron-down"></i></span></span>
+              </button>
+              <div class="candidate-group-list" id="candidateGroupForm4">{% for candidate in form4_candidates %}{{ candidate_card(candidate, loop.index) }}{% else %}<div class="candidate-group-empty">Weli Form 4 imtixaan-gale laguma darin.</div>{% endfor %}</div>
             </section>
-            <section class="candidate-group" data-level="grade8">
-              <div class="candidate-group-head"><div class="candidate-group-title"><span class="candidate-group-icon"><i class="fa-solid fa-book-open" aria-hidden="true"></i></span><div><strong>Dugsi Dhexe</strong><small>8aad · imtixaan-galayaasha</small></div></div><span class="candidate-group-count">{{ grade8_candidates|length }} arday</span></div>
-              <div class="candidate-group-list">{% for candidate in grade8_candidates %}{{ candidate_card(candidate) }}{% else %}<div class="candidate-group-empty">Weli 8aad imtixaan-gale laguma darin.</div>{% endfor %}</div>
+            <section class="candidate-group is-collapsed" data-level="grade8" data-candidate-group>
+              <button class="candidate-group-head" type="button" data-candidate-toggle aria-expanded="false" aria-controls="candidateGroupGrade8" title="Fur ama xir liiska Dugsi Dhexe">
+                <span class="candidate-group-title"><span class="candidate-group-icon"><i class="fa-solid fa-book-open" aria-hidden="true"></i></span><span class="candidate-group-copy"><strong>Dugsi Dhexe</strong><small>8aad · imtixaan-galayaasha</small></span></span><span class="candidate-group-tools"><span class="candidate-group-count" data-candidate-group-count>{{ grade8_candidates|length }} arday</span><span class="candidate-group-chevron" aria-hidden="true"><i class="fa-solid fa-chevron-down"></i></span></span>
+              </button>
+              <div class="candidate-group-list" id="candidateGroupGrade8">{% for candidate in grade8_candidates %}{{ candidate_card(candidate, form4_candidates|length + loop.index) }}{% else %}<div class="candidate-group-empty">Weli 8aad imtixaan-gale laguma darin.</div>{% endfor %}</div>
             </section>
             {% if other_candidates %}
-              <section class="candidate-group"><div class="candidate-group-head"><div class="candidate-group-title"><span class="candidate-group-icon"><i class="fa-solid fa-circle-question" aria-hidden="true"></i></span><div><strong>Xog kale</strong><small>Heer aan weli la aqoonsan</small></div></div><span class="candidate-group-count">{{ other_candidates|length }} arday</span></div><div class="candidate-group-list">{% for candidate in other_candidates %}{{ candidate_card(candidate) }}{% endfor %}</div></section>
+              <section class="candidate-group is-collapsed" data-level="other" data-candidate-group>
+                <button class="candidate-group-head" type="button" data-candidate-toggle aria-expanded="false" aria-controls="candidateGroupOther" title="Fur ama xir xogta kale">
+                  <span class="candidate-group-title"><span class="candidate-group-icon"><i class="fa-solid fa-circle-question" aria-hidden="true"></i></span><span class="candidate-group-copy"><strong>Xog kale</strong><small>Heer aan weli la aqoonsan</small></span></span><span class="candidate-group-tools"><span class="candidate-group-count" data-candidate-group-count>{{ other_candidates|length }} arday</span><span class="candidate-group-chevron" aria-hidden="true"><i class="fa-solid fa-chevron-down"></i></span></span>
+                </button>
+                <div class="candidate-group-list" id="candidateGroupOther">{% for candidate in other_candidates %}{{ candidate_card(candidate, form4_candidates|length + grade8_candidates|length + loop.index) }}{% endfor %}</div>
+              </section>
             {% endif %}
           {% else %}
             <div class="empty"><div><i class="fa-solid fa-user-group" aria-hidden="true"></i><p>Weli imtixaan-gale lama soo gelin.</p><small>Isticmaal form-ka ama Import si aad u bilowdo.</small></div></div>
           {% endif %}
         </div>
+        {% if candidates %}<div class="candidate-search-empty" id="candidateSearchEmpty" hidden><i class="fa-solid fa-magnifying-glass-minus" aria-hidden="true"></i><strong>Wax natiijo ah lama helin</strong><span>Bedel magaca, xarafka ama search-ka aad gelisay.</span></div>{% endif %}
       </section>
     </section>
   </main>
@@ -367,8 +506,12 @@
       const photoPreview = document.getElementById("photoPreview");
       const photoPreviewImage = document.getElementById("photoPreviewImage");
       const photoFileName = document.getElementById("photoFileName");
+      const candidateImportFile = document.getElementById("candidateImportFile");
+      const candidateImportDrop = document.getElementById("candidateImportDrop");
+      const candidateImportFileName = document.getElementById("candidateImportFileName");
       const candidateForm = document.querySelector(".candidate-form");
       const validationModal = document.getElementById("validationModal");
+      const importSuccessModal = document.getElementById("importSuccessModal");
       const validationClose = document.getElementById("validationClose");
       const validationAction = document.getElementById("validationAction");
       const validationTitle = document.getElementById("validationTitle");
@@ -460,6 +603,10 @@
         if (!validationModal) return;
         validationModal.classList.remove("is-open");
         validationModal.setAttribute("aria-hidden", "true");
+      };
+      const closeImportSuccessDialog = function () {
+        if (!importSuccessModal) return;
+        importSuccessModal.remove();
       };
       const openValidationDialog = function (messages) {
         if (!validationModal || !validationMessages) return;
@@ -689,6 +836,14 @@
           if (event.target === validationModal) closeValidationDialog();
         });
       }
+      document.querySelectorAll("[data-import-success-close]").forEach(function (button) {
+        button.addEventListener("click", closeImportSuccessDialog);
+      });
+      if (importSuccessModal) {
+        importSuccessModal.addEventListener("click", function (event) {
+          if (event.target === importSuccessModal) closeImportSuccessDialog();
+        });
+      }
       if (reviewClose) reviewClose.addEventListener("click", closeReviewDialog);
       if (reviewCancel) reviewCancel.addEventListener("click", closeReviewDialog);
       if (reviewConfirm) reviewConfirm.addEventListener("click", function () {
@@ -709,10 +864,19 @@
       }
       document.addEventListener("keydown", function (event) {
         if (event.key === "Escape" && validationModal && validationModal.classList.contains("is-open")) closeValidationDialog();
+        if (event.key === "Escape" && importSuccessModal) closeImportSuccessDialog();
         if (event.key === "Escape" && reviewModal && reviewModal.classList.contains("is-open")) closeReviewDialog();
         if (event.key === "Escape" && editModal && editModal.classList.contains("is-open")) closeEditModal();
       });
       if (photoInput) photoInput.addEventListener("change", updatePhotoPreview);
+      if (candidateImportFile) {
+        candidateImportFile.addEventListener("change", function () {
+          const file = candidateImportFile.files && candidateImportFile.files[0];
+          if (!file) return;
+          if (candidateImportFileName) candidateImportFileName.textContent = file.name;
+          if (candidateImportDrop) candidateImportDrop.classList.add("is-selected");
+        });
+      }
       if (photoDrop) {
         ["dragenter", "dragover"].forEach(function (eventName) {
           photoDrop.addEventListener(eventName, function () { photoDrop.classList.add("is-dragging"); });
@@ -721,6 +885,134 @@
           photoDrop.addEventListener(eventName, function () { photoDrop.classList.remove("is-dragging"); });
         });
       }
+      const candidateSearch = document.getElementById("candidateSearch");
+      const candidateSearchClear = document.getElementById("candidateSearchClear");
+      const candidateSearchSummary = document.getElementById("candidateSearchSummary");
+      const candidateSearchEmpty = document.getElementById("candidateSearchEmpty");
+      const candidateGroups = Array.from(document.querySelectorAll("[data-candidate-group]"));
+      const candidateLetters = Array.from(document.querySelectorAll("[data-candidate-letter]"));
+      let candidateActiveLetter = "";
+      const normaliseCandidateText = function (value) {
+        return String(value || "").toLocaleLowerCase("so-SO").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ");
+      };
+      const clearCandidateHighlights = function (card) {
+        card.querySelectorAll("mark.search-hit").forEach(function (mark) {
+          mark.replaceWith(document.createTextNode(mark.textContent || ""));
+        });
+      };
+      const highlightCandidateText = function (card, query) {
+        clearCandidateHighlights(card);
+        if (!query) return;
+        const targets = card.querySelectorAll(".candidate-name, .candidate-mother, .candidate-phone, .candidate-code, .candidate-ref, .candidate-meta .chip");
+        targets.forEach(function (target) {
+          const walker = document.createTreeWalker(target, NodeFilter.SHOW_TEXT, {
+            acceptNode: function (node) {
+              if (!node.nodeValue || !node.nodeValue.trim() || node.parentElement.closest("i, mark")) return NodeFilter.FILTER_REJECT;
+              return NodeFilter.FILTER_ACCEPT;
+            }
+          });
+          const textNodes = [];
+          let current;
+          while ((current = walker.nextNode())) textNodes.push(current);
+          textNodes.forEach(function (node) {
+            const text = node.nodeValue;
+            const searchableChars = [];
+            const sourceMap = [];
+            for (let index = 0; index < text.length; index += 1) {
+              const normalisedChar = normaliseCandidateText(text[index]);
+              for (let offset = 0; offset < normalisedChar.length; offset += 1) {
+                searchableChars.push(normalisedChar[offset]);
+                sourceMap.push(index);
+              }
+            }
+            const searchableText = searchableChars.join("");
+            const fragment = document.createDocumentFragment();
+            let normalisedCursor = 0;
+            let sourceCursor = 0;
+            let matchIndex = searchableText.indexOf(query, normalisedCursor);
+            if (matchIndex === -1) return;
+            while (matchIndex !== -1) {
+              const normalisedEnd = matchIndex + query.length;
+              const sourceStart = sourceMap[matchIndex];
+              const sourceEnd = sourceMap[normalisedEnd - 1] + 1;
+              if (sourceStart > sourceCursor) fragment.appendChild(document.createTextNode(text.slice(sourceCursor, sourceStart)));
+              const mark = document.createElement("mark");
+              mark.className = "search-hit";
+              mark.textContent = text.slice(sourceStart, sourceEnd);
+              fragment.appendChild(mark);
+              sourceCursor = sourceEnd;
+              normalisedCursor = normalisedEnd;
+              matchIndex = searchableText.indexOf(query, normalisedCursor);
+            }
+            if (sourceCursor < text.length) fragment.appendChild(document.createTextNode(text.slice(sourceCursor)));
+            node.replaceWith(fragment);
+          });
+        });
+      };
+      const setCandidateGroupOpen = function (group, open) {
+        const toggle = group.querySelector("[data-candidate-toggle]");
+        const list = group.querySelector(".candidate-group-list");
+        group.classList.toggle("is-open", open);
+        group.classList.toggle("is-collapsed", !open);
+        if (list) list.hidden = !open;
+        if (toggle) toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      };
+      const applyCandidateFilters = function () {
+        if (!candidateSearch) return;
+        const query = normaliseCandidateText(candidateSearch.value.trim());
+        const hasFilter = Boolean(query || candidateActiveLetter);
+        let visibleTotal = 0;
+        candidateGroups.forEach(function (group) {
+          const cards = Array.from(group.querySelectorAll("[data-candidate-card]"));
+          let visibleCount = 0;
+          cards.forEach(function (card) {
+            const haystack = normaliseCandidateText(card.dataset.search || card.textContent);
+            const firstLetter = normaliseCandidateText(card.dataset.letter || (card.querySelector(".candidate-name") && card.querySelector(".candidate-name").textContent) || "").charAt(0);
+            const matchesQuery = !query || haystack.includes(query);
+            const matchesLetter = !candidateActiveLetter || firstLetter === normaliseCandidateText(candidateActiveLetter);
+            const visible = matchesQuery && matchesLetter;
+            card.hidden = !visible;
+            highlightCandidateText(card, query);
+            if (visible) visibleCount += 1;
+          });
+          const groupCount = group.querySelector("[data-candidate-group-count]");
+          if (groupCount) groupCount.textContent = hasFilter ? visibleCount + " / " + cards.length + " arday" : cards.length + " arday";
+          group.hidden = hasFilter && visibleCount === 0;
+          if (hasFilter && visibleCount > 0) setCandidateGroupOpen(group, true);
+          visibleTotal += visibleCount;
+        });
+        if (candidateSearchClear) candidateSearchClear.hidden = !query;
+        if (candidateSearchSummary) candidateSearchSummary.innerHTML = hasFilter
+          ? '<i class="fa-solid fa-filter" aria-hidden="true"></i> ' + visibleTotal + " natiijo"
+          : '<i class="fa-solid fa-users" aria-hidden="true"></i> ' + visibleTotal + " arday";
+        if (candidateSearchEmpty) candidateSearchEmpty.hidden = !hasFilter || visibleTotal > 0;
+      };
+      candidateGroups.forEach(function (group) {
+        const toggle = group.querySelector("[data-candidate-toggle]");
+        setCandidateGroupOpen(group, group.classList.contains("is-open"));
+        if (toggle) toggle.addEventListener("click", function () {
+          setCandidateGroupOpen(group, !group.classList.contains("is-open"));
+        });
+      });
+      candidateLetters.forEach(function (button) {
+        button.addEventListener("click", function () {
+          candidateActiveLetter = button.dataset.candidateLetter || "";
+          if (candidateSearch) candidateSearch.value = "";
+          candidateLetters.forEach(function (item) {
+            const active = item === button;
+            item.classList.toggle("is-active", active);
+            item.setAttribute("aria-pressed", active ? "true" : "false");
+          });
+          applyCandidateFilters();
+        });
+      });
+      if (candidateSearch) candidateSearch.addEventListener("input", applyCandidateFilters);
+      if (candidateSearchClear) candidateSearchClear.addEventListener("click", function () {
+        candidateSearch.value = "";
+        candidateSearch.focus();
+        applyCandidateFilters();
+      });
+      applyCandidateFilters();
       syncClasses();
       updateIdPreview();
       updateNameStatus();

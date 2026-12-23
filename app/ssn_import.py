@@ -51,6 +51,32 @@ class ImportResult:
     content_hash: str | None = None
 
 
+def build_import_summary(rows, *, duplicate_count=0):
+    """Return the compact, display-ready summary for a successful SSN import."""
+    rows = list(rows or [])
+    duplicate_count = max(int(duplicate_count or 0), 0)
+    new_count = max(len(rows) - duplicate_count, 0)
+
+    def group_stats(class_label):
+        group = [row for row in rows if row.get("class_label") == class_label]
+        return {
+            "total": len(group),
+            "boys": sum(1 for row in group if row.get("gender") == "Male"),
+            "girls": sum(1 for row in group if row.get("gender") == "Female"),
+        }
+
+    form4 = group_stats(SSN_CLASS_FORM4)
+    grade8 = group_stats(SSN_CLASS_GRADE8)
+    return {
+        "total": len(rows),
+        "new": new_count,
+        "duplicates": duplicate_count,
+        "status": "Dhammaan cusub" if duplicate_count == 0 else "Waxaa jira duplicates",
+        "form4": form4,
+        "grade8": grade8,
+    }
+
+
 def _normalise_header(value):
     value = unicodedata.normalize("NFKD", str(value or "")).encode("ascii", "ignore").decode("ascii")
     value = value.strip().lower().replace("-", "_").replace("/", "_")

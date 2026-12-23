@@ -10,6 +10,8 @@ from migrations.phase_65_ssn_exam_teacher_scope import upgrade as make_ssn_exam_
 from migrations.phase_67_ssn_reference_code_format import upgrade as make_ssn_reference_code_format
 from migrations.phase_68_ssn_result_resubmission import upgrade as make_ssn_result_resubmission
 from migrations.phase_69_ssn_import_dedupe import upgrade as make_ssn_import_dedupe
+from migrations.phase_70_ssn_reference_code_backfill import upgrade as backfill_ssn_reference_codes
+from migrations.phase_71_ssn_canonical_level_class import upgrade as canonicalize_ssn_level_class
 
 apply_teacher_result_report_migrations(os.getenv("DATABASE_URL"))
 # The local SQLite process does not use the production migration chain, but it
@@ -24,6 +26,12 @@ make_ssn_reference_code_format()
 make_ssn_result_resubmission()
 # Block repeated school imports with a durable content fingerprint.
 make_ssn_import_dedupe()
+# Backfill only missing current-code reservations; never change a candidate's
+# existing code or remove historical reservations.
+backfill_ssn_reference_codes()
+# Keep every SSN candidate snapshot canonical: level is Dugsi Sare/Dugsi Dhexe,
+# while Form 4/8aad remain class values. This is SSN-only data repair.
+canonicalize_ssn_level_class()
 
 app = create_app()
 
