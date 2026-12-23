@@ -31,6 +31,7 @@ SSN_LEVEL_MIDDLE = "Dugsi Dhexe"
 SSN_CLASS_FORM4 = "Form 4"
 SSN_CLASS_GRADE8 = "8aad"
 HEADER_ALIASES = {
+    "serial_no": {"s_no", "serial_no", "row_no", "no", "number"},
     "full_name": {"full_name", "name", "student_name", "magac", "magaca", "magaca_ardayga", "student"},
     "mother_name": {"mother_name", "mother", "mother_full_name", "magaca_hooyada", "hooyo"},
     "phone": {"phone", "phone_number", "mobile", "mobile_number", "telefoon", "teleefan", "teleefanka", "lambarka_telefoonka"},
@@ -236,17 +237,24 @@ def parse_candidate_file(file_storage, *, require_mother_name=False, require_pho
     missing = sorted(required - set(field_map))
     if missing:
         return ImportResult([], ["Columns-ka ka maqan: " + ", ".join(missing) + "."])
+    serial_index = field_map.get("serial_no")
     data_start = header_index + 1 if header_index is not None else 1
+    def row_has_candidate_data(row):
+        return any(
+            str(value or "").strip()
+            for index, value in enumerate(row)
+            if index != serial_index
+        )
     populated_rows = [
         row for row in data[data_start:]
-        if any(str(value or "").strip() for value in row)
+        if row_has_candidate_data(row)
     ]
     if len(populated_rows) > MAX_IMPORT_ROWS:
         return ImportResult([], [f"File-ku wuxuu ka badan yahay {MAX_IMPORT_ROWS} arday."])
 
     rows, errors, seen = [], [], set()
     for row_number, row in enumerate(data[(header_index + 1 if header_index is not None else 1):], start=(header_index + 2 if header_index is not None else 2)):
-        if not any(str(value or "").strip() for value in row):
+        if not row_has_candidate_data(row):
             continue
         full_name = normalise_person_name(_cell(row, field_map.get("full_name")))
         mother_name = normalise_person_name(_cell(row, field_map.get("mother_name")))
@@ -394,20 +402,20 @@ def create_ssn_candidate_template(*, organization_name=None, organization_logo_p
     sheet["A1"].fill = title_fill
     sheet["A1"].alignment = Alignment(horizontal="center", vertical="center")
     sheet["A1"].border = border
-    sheet.merge_cells("B1:F1")
+    sheet.merge_cells("B1:G1")
     sheet["B1"] = (organization_name or "SSN · Midowga Imtixaanka Dhexe").upper()
     sheet["B1"].font = Font(name="Aptos Display", size=16, bold=True, color=white)
     sheet["B1"].fill = title_fill
     sheet["B1"].alignment = Alignment(horizontal="left", vertical="center")
     _add_template_logo(sheet, organization_logo_path)
     sheet.row_dimensions[1].height = 46
-    sheet.merge_cells("A2:F2")
+    sheet.merge_cells("A2:G2")
     sheet["A2"] = "SSN · DIIWAANGELINTA ARDAYDA"
     sheet["A2"].font = Font(name="Aptos", size=10, color=white, italic=True)
     sheet["A2"].fill = subtitle_fill
     sheet["A2"].alignment = Alignment(horizontal="center", vertical="center")
     sheet.row_dimensions[2].height = 29
-    sheet.merge_cells("A3:F3")
+    sheet.merge_cells("A3:G3")
     school_display = school_name or "Dugsiga: waxaa lagu dooranayaa marka file-ka la upload-gareynayo"
     exam_display = f" · {exam_title}" if exam_title else ""
     sheet["A3"] = f"{school_display}{exam_display}"
@@ -415,13 +423,13 @@ def create_ssn_candidate_template(*, organization_name=None, organization_logo_p
     sheet["A3"].fill = soft_fill
     sheet["A3"].alignment = Alignment(horizontal="center", wrap_text=True, vertical="center")
     sheet.row_dimensions[3].height = 25
-    sheet.merge_cells("A4:F4")
+    sheet.merge_cells("A4:G4")
     sheet["A4"] = "Xog waajib ah: Magaca ardayga ugu yaraan 4 magac · Magaca hooyada ugu yaraan 3 magac · Teleefan · Jinsi · Level · Class"
     sheet["A4"].font = Font(name="Aptos", size=9, color=muted, italic=True)
     sheet["A4"].alignment = Alignment(horizontal="center", wrap_text=True, vertical="center")
     sheet["A4"].fill = soft_fill
     sheet.row_dimensions[4].height = 28
-    headers = ["Magaca Ardayga", "Magaca Hooyada", "Teleefanka", "Jinsiga", "Level", "Class / Fasalka"]
+    headers = ["S. No.", "Magaca Ardayga", "Magaca Hooyada", "Teleefanka", "Jinsiga", "Level", "Class / Fasalka"]
     for column, value in enumerate(headers, start=1):
         cell = sheet.cell(row=5, column=column, value=value)
         cell.font = Font(name="Aptos", size=10, bold=True, color=white)
@@ -430,39 +438,50 @@ def create_ssn_candidate_template(*, organization_name=None, organization_logo_p
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
     sheet.row_dimensions[5].height = 31
     comments = {
-        "A5": "Magaca oo buuxa. Ugu yaraan 4 magac.",
-        "B5": "Magaca hooyada. Ugu yaraan 3 magac.",
-        "C5": "Tusaale: +252 61 0000000, 0610000000 ama 610000000.",
-        "D5": "Ka dooro Wiil ama Gabar.",
-        "E5": "Tani waa LEVEL, ma aha fasal. Ka dooro Dugsi Sare ama Dugsi Dhexe.",
-        "F5": "Tani waa CLASS/FASAL. Doorashadu waxay ku xiran tahay Level-ka.",
+        "A5": "Lambarka safka. Wuxuu si automatic ah u noqdaa 1, 2, 3... marka xogta la buuxiyo.",
+        "B5": "Magaca oo buuxa. Ugu yaraan 4 magac.",
+        "C5": "Magaca hooyada. Ugu yaraan 3 magac.",
+        "D5": "Tusaale: +252 61 0000000, 0610000000 ama 610000000.",
+        "E5": "Ka dooro Wiil ama Gabar.",
+        "F5": "Tani waa LEVEL, ma aha fasal. Ka dooro Dugsi Sare ama Dugsi Dhexe.",
+        "G5": "Tani waa CLASS/FASAL. Doorashadu waxay ku xiran tahay Level-ka.",
     }
     for coordinate, text in comments.items():
         sheet[coordinate].comment = Comment(text, "SSN")
 
-    widths = {"A": 42, "B": 38, "C": 20, "D": 14, "E": 20, "F": 22}
+    widths = {"A": 10, "B": 42, "C": 38, "D": 20, "E": 14, "F": 20, "G": 22}
     for column, width in widths.items():
         sheet.column_dimensions[column].width = width
+    # Pre-number the import rows without formulas so the workbook stays light
+    # and opens quickly even when the school fills many rows.
+    for row in range(6, MAX_IMPORT_ROWS + 6):
+        serial = sheet.cell(row=row, column=1, value=row - 5)
+        serial.font = Font(name="Aptos", size=10, bold=True, color=muted)
+        serial.alignment = Alignment(horizontal="center", vertical="center")
+        serial.protection = Protection(locked=True)
     for row in range(6, TEMPLATE_PREVIEW_ROWS + 6):
-        for column in range(1, 7):
+        for column in range(1, 8):
             cell = sheet.cell(row=row, column=column)
             cell.border = border
             cell.fill = input_fill if row % 2 else alternate_input_fill
             cell.font = Font(name="Aptos", size=10, color=ink)
-            cell.alignment = Alignment(vertical="center", wrap_text=column in {1, 2})
-            cell.protection = Protection(locked=False)
+            cell.alignment = Alignment(horizontal="center" if column == 1 else "left", vertical="center", wrap_text=column in {2, 3})
+            cell.protection = Protection(locked=column == 1)
+        sheet.cell(row=row, column=1).value = row - 5
+        sheet.cell(row=row, column=1).font = Font(name="Aptos", size=10, bold=True, color=muted)
+        sheet.cell(row=row, column=1).alignment = Alignment(horizontal="center", vertical="center")
         sheet.row_dimensions[row].height = 22
-    sheet.freeze_panes = "A6"
-    sheet.auto_filter.ref = f"A5:F{MAX_IMPORT_ROWS + 5}"
+    sheet.freeze_panes = "B6"
+    sheet.auto_filter.ref = f"A5:G{MAX_IMPORT_ROWS + 5}"
     sheet.print_title_rows = "1:5"
     sheet.sheet_properties.pageSetUpPr.fitToPage = True
     sheet.page_setup.fitToWidth = 1
     sheet.page_setup.fitToHeight = 0
     sheet.page_setup.orientation = "landscape"
     sheet.conditional_formatting.add(
-        f"A6:F{MAX_IMPORT_ROWS + 5}",
+        f"B6:G{MAX_IMPORT_ROWS + 5}",
         FormulaRule(
-            formula=['AND(COUNTA($A6:$F6)>0,OR($A6="",$B6="",$C6="",$D6="",$E6="",$F6=""))'],
+            formula=['AND(COUNTA($B6:$G6)>0,OR($B6="",$C6="",$D6="",$E6="",$F6="",$G6=""))'],
             fill=PatternFill("solid", fgColor="FFF0F0"),
         ),
     )
@@ -499,7 +518,7 @@ def create_ssn_candidate_template(*, organization_name=None, organization_logo_p
     level_validation = DataValidation(type="list", formula1="=SSNLevelOptions", allow_blank=False)
     class_validation = DataValidation(
         type="list",
-        formula1='=INDIRECT(IF($E6="Dugsi Sare","SSNSecondaryClasses","SSNMiddleClasses"))',
+        formula1='=INDIRECT(IF($F6="Dugsi Sare","SSNSecondaryClasses","SSNMiddleClasses"))',
         allow_blank=False,
     )
     for validation, title, message in (
@@ -515,9 +534,9 @@ def create_ssn_candidate_template(*, organization_name=None, organization_logo_p
         validation.showInputMessage = True
         validation.errorStyle = "stop"
         sheet.add_data_validation(validation)
-    gender_validation.add(f"D6:D{MAX_IMPORT_ROWS + 5}")
-    level_validation.add(f"E6:E{MAX_IMPORT_ROWS + 5}")
-    class_validation.add(f"F6:F{MAX_IMPORT_ROWS + 5}")
+    gender_validation.add(f"E6:E{MAX_IMPORT_ROWS + 5}")
+    level_validation.add(f"F6:F{MAX_IMPORT_ROWS + 5}")
+    class_validation.add(f"G6:G{MAX_IMPORT_ROWS + 5}")
 
     instructions.sheet_view.showGridLines = False
     instructions.column_dimensions["A"].width = 5
@@ -554,11 +573,11 @@ def create_ssn_candidate_template(*, organization_name=None, organization_logo_p
 
     examples.sheet_view.showGridLines = False
     examples.sheet_view.zoomScale = 90
-    examples.merge_cells("A1:F1")
+    examples.merge_cells("A1:G1")
     examples["A1"] = "SSN · Tusaale xog sax ah"
     examples["A1"].font = Font(name="Aptos Display", size=16, bold=True, color=white)
     examples["A1"].fill = title_fill
-    examples.merge_cells("A2:F2")
+    examples.merge_cells("A2:G2")
     examples["A2"] = "Tusaalahan waa reference kaliya; xogta ardayda geli sheet-ka Ardayda SSN."
     examples["A2"].font = Font(name="Aptos", size=10, italic=True, color=muted)
     examples["A2"].alignment = Alignment(wrap_text=True)
@@ -570,8 +589,8 @@ def create_ssn_candidate_template(*, organization_name=None, organization_logo_p
         cell.border = border
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
     example_rows = [
-        ["Cabdiraxmaan Cabdiraxiim Maxamed Maxamuud", "Aamina Xasan Cabdi", "+252 61 0000000", "Wiil", "Dugsi Sare", "Form 4"],
-        ["Hodan Maxamed Axmed Cismaan", "Faadumo Cali Daahir", "0610000000", "Gabar", "Dugsi Dhexe", "8aad"],
+        [1, "Cabdiraxmaan Cabdiraxiim Maxamed Maxamuud", "Aamina Xasan Cabdi", "+252 61 0000000", "Wiil", "Dugsi Sare", "Form 4"],
+        [2, "Hodan Maxamed Axmed Cismaan", "Faadumo Cali Daahir", "0610000000", "Gabar", "Dugsi Dhexe", "8aad"],
     ]
     for row_number, values in enumerate(example_rows, start=5):
         for column, value in enumerate(values, start=1):
@@ -579,11 +598,11 @@ def create_ssn_candidate_template(*, organization_name=None, organization_logo_p
             cell.fill = mint_fill if row_number % 2 else soft_fill
             cell.border = border
             cell.font = Font(name="Aptos", size=10, color=ink)
-            cell.alignment = Alignment(vertical="center", wrap_text=column in {1, 2})
+            cell.alignment = Alignment(horizontal="center" if column == 1 else "left", vertical="center", wrap_text=column in {2, 3})
     for column, width in widths.items():
         examples.column_dimensions[column].width = width
     examples.freeze_panes = "A5"
-    examples.auto_filter.ref = "A4:F6"
+    examples.auto_filter.ref = "A4:G6"
 
     output = io.BytesIO()
     workbook.save(output)

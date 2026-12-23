@@ -19,12 +19,13 @@ class SsnExcelTemplateTests(unittest.TestCase):
             ["Ardayda SSN", "Tilmaamaha", "Tusaale", "Lists"],
         )
         sheet = workbook["Ardayda SSN"]
-        self.assertEqual(sheet.freeze_panes, "A6")
-        self.assertEqual(sheet["E5"].value, "Level")
-        self.assertEqual(sheet["F5"].value, "Class / Fasalka")
-        self.assertIsNone(sheet["G5"].value)
+        self.assertEqual(sheet.freeze_panes, "B6")
+        self.assertEqual(sheet["A5"].value, "S. No.")
+        self.assertEqual(sheet["B5"].value, "Magaca Ardayga")
+        self.assertEqual(sheet["F5"].value, "Level")
+        self.assertEqual(sheet["G5"].value, "Class / Fasalka")
         self.assertEqual(len(sheet.data_validations.dataValidation), 3)
-        self.assertEqual(sheet.auto_filter.ref, "A5:F2005")
+        self.assertEqual(sheet.auto_filter.ref, "A5:G2005")
         self.assertEqual(workbook["Lists"].sheet_state, "hidden")
 
     def test_template_rows_parse_with_separate_level_and_class(self):
@@ -32,12 +33,12 @@ class SsnExcelTemplateTests(unittest.TestCase):
             io.BytesIO(create_ssn_candidate_template().getvalue())
         )
         sheet = workbook["Ardayda SSN"]
-        sheet["A6"] = "cabdiraxmaan cabdiraxiim maxamed maxamuud"
-        sheet["B6"] = "aamina xasan cabdi"
-        sheet["C6"] = "0610000000"
-        sheet["D6"] = "Wiil"
-        sheet["E6"] = "Dugsi Sare"
-        sheet["F6"] = "Form 4"
+        sheet["B6"] = "cabdiraxmaan cabdiraxiim maxamed maxamuud"
+        sheet["C6"] = "aamina xasan cabdi"
+        sheet["D6"] = "0610000000"
+        sheet["E6"] = "Wiil"
+        sheet["F6"] = "Dugsi Sare"
+        sheet["G6"] = "Form 4"
 
         output = io.BytesIO()
         workbook.save(output)
@@ -54,6 +55,17 @@ class SsnExcelTemplateTests(unittest.TestCase):
         self.assertEqual(result.rows[0]["level_label"], "Dugsi Sare")
         self.assertEqual(result.rows[0]["class_label"], "Form 4")
         self.assertEqual(result.rows[0]["phone"], "+252 61 0000000")
+
+    def test_serial_numbers_do_not_turn_blank_rows_into_candidates(self):
+        output = io.BytesIO(create_ssn_candidate_template().getvalue())
+        result = parse_candidate_file(
+            FileStorage(stream=output, filename="ssn-students.xlsx"),
+            require_mother_name=True,
+            require_phone=True,
+        )
+
+        self.assertEqual(result.rows, [])
+        self.assertTrue(any("rows arday" in error for error in result.errors))
 
     def test_template_embeds_organization_logo_and_school_identity(self):
         app = Flask(
@@ -79,12 +91,12 @@ class SsnExcelTemplateTests(unittest.TestCase):
             io.BytesIO(create_ssn_candidate_template().getvalue())
         )
         sheet = workbook["Ardayda SSN"]
-        sheet["A6"] = "Cabdiraxmaan Cabdiraxiim Maxamed Maxamuud"
-        sheet["B6"] = "Aamina Xasan Cabdi"
-        sheet["C6"] = "0610000000"
-        sheet["D6"] = "Wiil"
-        sheet["E6"] = "Dugsi Sare"
-        sheet["F6"] = "8aad"
+        sheet["B6"] = "Cabdiraxmaan Cabdiraxiim Maxamed Maxamuud"
+        sheet["C6"] = "Aamina Xasan Cabdi"
+        sheet["D6"] = "0610000000"
+        sheet["E6"] = "Wiil"
+        sheet["F6"] = "Dugsi Sare"
+        sheet["G6"] = "8aad"
 
         output = io.BytesIO()
         workbook.save(output)

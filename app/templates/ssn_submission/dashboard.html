@@ -77,6 +77,13 @@
     .logout { border: 1px solid #ffffff59; border-radius: 12px; padding: 10px 13px; color: #fff; background: #ffffff18; font: inherit; font-size: .8rem; font-weight: 850; cursor: pointer; transition: transform .2s ease, background .2s ease; }
     .logout:hover { transform: translateY(-2px); background: #ffffff2b; }
     .flash { display: flex; align-items: flex-start; gap: 9px; margin-top: 14px; padding: 12px 14px; border: 1px solid #a7f3d0; border-radius: 14px; color: #047857; background: #ecfdf5; font-size: .82rem; font-weight: 750; animation: rise .45s ease both; }
+    .ssn-upload-loading { position: fixed; inset: 0; z-index: 300; display: none; place-items: center; padding: 20px; background: #071f49a8; backdrop-filter: blur(6px); }
+    .ssn-upload-loading.is-visible { display: grid; }
+    .ssn-upload-loading-card { display: grid; justify-items: center; gap: 9px; width: min(340px, 100%); padding: 25px 24px; border: 1px solid #c9e4e2; border-radius: 22px; color: #102a43; background: #fff; box-shadow: 0 24px 70px #06193855; text-align: center; }
+    .ssn-upload-loading-card i { color: #0f8b83; font-size: 2rem; animation: ssn-upload-spin 1s linear infinite; }
+    .ssn-upload-loading-card strong { font-size: .98rem; }
+    .ssn-upload-loading-card span { color: #627d98; font-size: .76rem; }
+    @keyframes ssn-upload-spin { to { transform: rotate(360deg); } }
     .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 13px; margin-top: 16px; }
     .stat { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 17px; background: var(--paper); box-shadow: 0 12px 28px #0b355d10; animation: rise .55s ease both; transition: transform .2s ease, box-shadow .2s ease; }
     .stat:nth-child(2) { animation-delay: .06s; }.stat:nth-child(3) { animation-delay: .12s; }.stat:nth-child(4) { animation-delay: .18s; }
@@ -172,6 +179,9 @@
       {% if candidate.gender_snapshot == 'Male' %}{% set stats.grade8_male = stats.grade8_male + 1 %}{% elif candidate.gender_snapshot == 'Female' %}{% set stats.grade8_female = stats.grade8_female + 1 %}{% endif %}
     {% endif %}
   {% endfor %}
+  <div class="ssn-upload-loading" id="ssnUploadLoading" aria-live="polite" aria-hidden="true">
+    <div class="ssn-upload-loading-card"><i class="fa-solid fa-spinner" aria-hidden="true"></i><strong>Faylka waa la soo gelinayaa</strong><span>Fadlan sug inta xogta la hubinayo...</span></div>
+  </div>
   <main class="page">
     <section class="hero">
       <div class="hero-row">
@@ -288,10 +298,10 @@
 
         <div class="import-box">
           <h3><i class="fa-solid fa-file-arrow-up" aria-hidden="true"></i> Soo geli arday badan</h3>
-          <form class="form" method="post" enctype="multipart/form-data" action="{{ url_for('ssn_submission.import_submission_candidates') }}">
+          <form class="form" method="post" enctype="multipart/form-data" action="{{ url_for('ssn_submission.import_submission_candidates') }}" data-ssn-upload-form>
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input class="file-input" type="file" name="candidate_file" accept=".csv,.xlsx" required>
-            <button class="secondary-btn" type="submit"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Import ardayda</button>
+            <button class="secondary-btn" type="submit" data-ssn-upload-submit><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Import ardayda</button>
           </form>
           <a class="template-link" href="{{ url_for('ssn_submission.submission_template_xlsx') }}"><i class="fa-solid fa-file-excel" aria-hidden="true"></i> Soo dejiso Excel template-ka SSN</a>
         </div>
@@ -710,6 +720,20 @@
       updateIdPreview();
       updateNameStatus();
       updateMotherStatus();
+      document.querySelectorAll("[data-ssn-upload-form]").forEach(function (form) {
+        form.addEventListener("submit", function () {
+          var button = form.querySelector("[data-ssn-upload-submit]");
+          var loading = document.getElementById("ssnUploadLoading");
+          if (button) {
+            button.disabled = true;
+            button.innerHTML = '<i class="fa-solid fa-spinner" aria-hidden="true"></i> Soo gelintu way socotaa...';
+          }
+          if (loading) {
+            loading.classList.add("is-visible");
+            loading.setAttribute("aria-hidden", "false");
+          }
+        });
+      });
     });
   </script>
 </body>

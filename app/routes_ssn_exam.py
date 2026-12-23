@@ -5,6 +5,7 @@ import io
 import json
 import re
 import secrets
+import unicodedata
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from functools import wraps
@@ -1628,7 +1629,7 @@ def admin_import_candidates(exam_id):
     if not errors:
         errors.extend(validate_against_exam(exam, result.rows))
     if errors:
-        flash("Import lama kaydin: " + " | ".join(errors[:8]), "warning")
+        flash("Import lama kaydin: " + " | ".join(errors), "warning")
         return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
     try:
         batch = import_candidate_rows(
@@ -1994,7 +1995,7 @@ def import_submission_candidates():
     if not errors:
         errors.extend(validate_against_exam(membership.exam, result.rows))
     if errors:
-        flash("Import lama kaydin: " + " | ".join(errors[:8]), "warning")
+        flash("Import lama kaydin: " + " | ".join(errors), "warning")
         return redirect(url_for("ssn_submission.dashboard"))
     try:
         batch = import_candidate_rows(
@@ -2013,12 +2014,19 @@ def import_submission_candidates():
     return redirect(url_for("ssn_submission.dashboard"))
 
 
-def _csv_template_response():
+def _template_download_filename(*, school_name=None, extension):
+    cleaned = unicodedata.normalize("NFKD", str(school_name or "")).encode("ascii", "ignore").decode("ascii")
+    cleaned = re.sub(r"[^A-Za-z0-9]+", " ", cleaned).strip()
+    school_part = f" - {cleaned}" if cleaned else ""
+    return f"SSN{school_part} - Diiwaanka Ardeyda.{extension}"
+
+
+def _csv_template_response(*, school_name=None):
     body = "full_name,mother_name,phone,external_reference,gender,level_label,class_label\nExample Student Name Here,Mother Name Here,+252 61 0000000,,Female,Dugsi Dhexe,8aad\n"
     return Response(
         body,
         mimetype="text/csv",
-        headers={"Content-Disposition": "attachment; filename=ssn-candidate-template.csv"},
+        headers={"Content-Disposition": f'attachment; filename="{_template_download_filename(school_name=school_name, extension="csv")}"'},
     )
 
 
@@ -2033,13 +2041,15 @@ def _xlsx_template_response(*, organization=None, school_name=None, exam_title=N
             exam_title=exam_title,
         ).getvalue(),
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": "attachment; filename=ssn-candidate-template.xlsx"},
+        headers={"Content-Disposition": f'attachment; filename="{_template_download_filename(school_name=school_name, extension="xlsx")}"'},
     )
 
 
 @ssn_submission_bp.get("/submit/template.csv")
 def submission_template():
-    return _csv_template_response()
+    account = _submission_account()
+    school_name = account.exam_school.school.name if account else None
+    return _csv_template_response(school_name=school_name)
 
 
 @ssn_submission_bp.get("/submit/template.xlsx")
@@ -2546,8 +2556,13 @@ def scan_ssn_paper_qr(token):
 @ssn_exam_bp.get("/<int:exam_id>/template.csv")
 @ssn_admin_required
 def admin_template(exam_id):
-    SsnJointExam.query.get_or_404(exam_id)
-    return _csv_template_response()
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    school_name = None
+    raw_school_id = (request.args.get("school_id") or "").strip()
+    if raw_school_id.isdigit():
+        membership = SsnExamSchool.query.filter_by(id=int(raw_school_id), exam_id=exam.id).first()
+        school_name = membership.school.name if membership else None
+    return _csv_template_response(school_name=school_name)
 
 
 @ssn_exam_bp.get("/<int:exam_id>/template.xlsx")
