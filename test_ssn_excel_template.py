@@ -20,8 +20,9 @@ class SsnExcelTemplateTests(unittest.TestCase):
         self.assertEqual(sheet.freeze_panes, "A6")
         self.assertEqual(sheet["E5"].value, "Level")
         self.assertEqual(sheet["F5"].value, "Class / Fasalka")
+        self.assertIsNone(sheet["G5"].value)
         self.assertEqual(len(sheet.data_validations.dataValidation), 3)
-        self.assertEqual(sheet.auto_filter.ref, "A5:G2005")
+        self.assertEqual(sheet.auto_filter.ref, "A5:F2005")
         self.assertEqual(workbook["Lists"].sheet_state, "hidden")
 
     def test_template_rows_parse_with_separate_level_and_class(self):
@@ -35,7 +36,6 @@ class SsnExcelTemplateTests(unittest.TestCase):
         sheet["D6"] = "Wiil"
         sheet["E6"] = "Dugsi Sare"
         sheet["F6"] = "Form 4"
-        sheet["G6"] = "A"
 
         output = io.BytesIO()
         workbook.save(output)

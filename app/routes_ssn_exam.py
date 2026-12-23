@@ -1129,7 +1129,7 @@ def add_candidate(exam_id):
     external_reference = (request.form.get("external_reference") or "").strip()
     level_label = (request.form.get("level_label") or "").strip()
     class_label = (request.form.get("class_label") or "").strip()
-    section_label = (request.form.get("section_label") or "").strip() or None
+    section_label = None
     gender = (request.form.get("gender") or "").strip()
     mother_name = (request.form.get("mother_name") or "").strip()
     phone = (request.form.get("phone") or "").strip()
@@ -2014,7 +2014,7 @@ def import_submission_candidates():
 
 
 def _csv_template_response():
-    body = "full_name,mother_name,phone,external_reference,gender,level_label,class_label,section_label\nExample Student Name Here,Mother Name Here,+252 61 0000000,,Female,Dugsi Dhexe,8aad,A\n"
+    body = "full_name,mother_name,phone,external_reference,gender,level_label,class_label\nExample Student Name Here,Mother Name Here,+252 61 0000000,,Female,Dugsi Dhexe,8aad\n"
     return Response(
         body,
         mimetype="text/csv",
