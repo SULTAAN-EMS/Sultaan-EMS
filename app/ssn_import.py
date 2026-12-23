@@ -24,7 +24,6 @@ from .ssn_exam_service import create_external_snapshot
 MAX_IMPORT_BYTES = 5 * 1024 * 1024
 MAX_IMPORT_ROWS = 2000
 TEMPLATE_ROWS = 300
-TEMPLATE_PREVIEW_ROWS = 60
 # SSN exams may include any number of participating schools.
 MAX_SCHOOLS_PER_EXAM = None
 SSN_LEVEL_SECONDARY = "Dugsi Sare"
@@ -464,7 +463,7 @@ def create_ssn_candidate_template(*, organization_name=None, organization_logo_p
         serial.font = Font(name="Aptos", size=10, bold=True, color=muted)
         serial.alignment = Alignment(horizontal="center", vertical="center")
         serial.protection = Protection(locked=True)
-    for row in range(6, TEMPLATE_PREVIEW_ROWS + 6):
+    for row in range(6, TEMPLATE_ROWS + 6):
         for column in range(1, 8):
             cell = sheet.cell(row=row, column=column)
             cell.border = border
