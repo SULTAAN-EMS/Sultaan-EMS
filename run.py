@@ -9,6 +9,7 @@ from migrations.phase_66_ssn_reference_code_history import upgrade as make_ssn_r
 from migrations.phase_65_ssn_exam_teacher_scope import upgrade as make_ssn_exam_teacher_scope
 from migrations.phase_67_ssn_reference_code_format import upgrade as make_ssn_reference_code_format
 from migrations.phase_68_ssn_result_resubmission import upgrade as make_ssn_result_resubmission
+from migrations.phase_69_ssn_import_dedupe import upgrade as make_ssn_import_dedupe
 
 apply_teacher_result_report_migrations(os.getenv("DATABASE_URL"))
 # The local SQLite process does not use the production migration chain, but it
@@ -21,6 +22,8 @@ make_ssn_reference_code_history()
 make_ssn_reference_code_format()
 # Keep one latest SSN result row while counting and auditing teacher revisions.
 make_ssn_result_resubmission()
+# Block repeated school imports with a durable content fingerprint.
+make_ssn_import_dedupe()
 
 app = create_app()
 

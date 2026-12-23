@@ -1157,7 +1157,7 @@ def add_candidate(exam_id):
         flash("Arday dibadda ah wuxuu u baahan yahay jinsiga: dooro Wiil ama Gabar.", "warning")
         return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
     level_label = candidate_fields["level_label"]
-    if not source_code and validate_against_exam(exam, [candidate_fields]):
+    if not source_code and validate_against_exam(exam, [candidate_fields], exam_school_id=exam_school.id):
         flash("Reference-kan hore ayuu SSN exam-kan ugu jiraa.", "warning")
         return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
     try:
@@ -1623,11 +1623,22 @@ def admin_import_candidates(exam_id):
     except (TypeError, ValueError):
         flash("Dugsiga SSN lama dooran.", "warning")
         return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    # Serialize imports for this exam/school on PostgreSQL. This closes the
+    # race where two differently-formatted copies are uploaded simultaneously.
+    membership = SsnExamSchool.query.filter_by(id=membership.id).with_for_update().one()
     uploaded = request.files.get("candidate_file")
     result = parse_candidate_file(uploaded) if uploaded else None
     errors = list(result.errors if result else ["File lama dooran."])
+    if result and result.content_hash:
+        previous_batch = SsnCandidateImportBatch.query.filter_by(
+            exam_id=exam.id,
+            school_id=membership.school_id,
+            content_hash=result.content_hash,
+        ).first()
+        if previous_batch:
+            errors.append("File-kan hore ayaa loogu soo geliyey dugsigan SSN exam-kan; duplicate lama kaydinayo.")
     if not errors:
-        errors.extend(validate_against_exam(exam, result.rows))
+        errors.extend(validate_against_exam(exam, result.rows, exam_school_id=membership.id))
     if errors:
         flash("Import lama kaydin: " + " | ".join(errors), "warning")
         return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
@@ -1639,6 +1650,7 @@ def admin_import_candidates(exam_id):
             source_type="admin_upload",
             imported_by_id=current_user.id,
             filename=uploaded.filename,
+            content_hash=result.content_hash,
         )
         db.session.commit()
     except Exception:
@@ -1853,7 +1865,7 @@ def submit_candidate():
     if not candidate_fields.get("gender"):
         flash("Jinsiga waa qasab: dooro Wiil ama Gabar.", "warning")
         return redirect(url_for("ssn_submission.dashboard"))
-    if validate_against_exam(membership.exam, [candidate_fields]):
+    if validate_against_exam(membership.exam, [candidate_fields], exam_school_id=membership.id):
         flash("Reference-kan hore ayuu SSN exam-kan ugu jiraa.", "warning")
         return redirect(url_for("ssn_submission.dashboard"))
     photo_path = None
@@ -1989,11 +2001,21 @@ def import_submission_candidates():
     if not account:
         return redirect(url_for("ssn_submission.submission_login"))
     membership = account.exam_school
+    # Keep concurrent uploads for one school/exam in one ordered queue.
+    membership = SsnExamSchool.query.filter_by(id=membership.id).with_for_update().one()
     uploaded = request.files.get("candidate_file")
     result = parse_candidate_file(uploaded, require_mother_name=True, require_phone=True) if uploaded else None
     errors = list(result.errors if result else ["File lama dooran."])
+    if result and result.content_hash:
+        previous_batch = SsnCandidateImportBatch.query.filter_by(
+            exam_id=membership.exam.id,
+            school_id=membership.school_id,
+            content_hash=result.content_hash,
+        ).first()
+        if previous_batch:
+            errors.append("File-kan hore ayaa loogu soo geliyey dugsigan SSN exam-kan; duplicate lama kaydinayo.")
     if not errors:
-        errors.extend(validate_against_exam(membership.exam, result.rows))
+        errors.extend(validate_against_exam(membership.exam, result.rows, exam_school_id=membership.id))
     if errors:
         flash("Import lama kaydin: " + " | ".join(errors), "warning")
         return redirect(url_for("ssn_submission.dashboard"))
@@ -2004,6 +2026,7 @@ def import_submission_candidates():
             rows=result.rows,
             source_type="school_upload",
             filename=uploaded.filename,
+            content_hash=result.content_hash,
         )
         db.session.commit()
     except Exception:

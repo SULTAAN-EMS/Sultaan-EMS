@@ -58,6 +58,23 @@ class SsnExcelTemplateTests(unittest.TestCase):
         self.assertEqual(result.rows[0]["class_label"], "Form 4")
         self.assertEqual(result.rows[0]["phone"], "+252 61 0000000")
 
+    def test_same_file_gets_a_stable_content_hash(self):
+        payload = create_ssn_candidate_template().getvalue()
+
+        first = parse_candidate_file(
+            FileStorage(stream=io.BytesIO(payload), filename="ssn-students.xlsx"),
+            require_mother_name=True,
+            require_phone=True,
+        )
+        second = parse_candidate_file(
+            FileStorage(stream=io.BytesIO(payload), filename="renamed-copy.xlsx"),
+            require_mother_name=True,
+            require_phone=True,
+        )
+
+        self.assertTrue(first.content_hash)
+        self.assertEqual(first.content_hash, second.content_hash)
+
     def test_serial_numbers_do_not_turn_blank_rows_into_candidates(self):
         output = io.BytesIO(create_ssn_candidate_template().getvalue())
         result = parse_candidate_file(

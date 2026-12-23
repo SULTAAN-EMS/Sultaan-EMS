@@ -10,6 +10,7 @@ from flask import g
 from app import create_app, db
 from app.models import User
 from app.routes_ssn_exam import _candidate_change_snapshot, _delete_ssn_candidate_snapshot
+from app.ssn_import import validate_against_exam
 from app.ssn_exam_models import (
     SsnCandidateChangeRequest,
     SsnCandidateReferenceCode,
@@ -136,6 +137,28 @@ class SsnPhase5DeleteAndPortalTests(unittest.TestCase):
         self.assertIn("Cabdiraxmaan Cabdiraxiim Maxamed Maxamuud", body)
         self.assertIn("88.0", body)
         self.assertIn("La publish-gareeyey", body)
+
+    def test_duplicate_candidate_row_is_rejected_before_creation(self):
+        candidate = self._candidate()
+
+        errors = validate_against_exam(
+            candidate.exam,
+            [{
+                "full_name": candidate.full_name_snapshot,
+                "mother_name": candidate.mother_name_snapshot,
+                "phone": candidate.phone_snapshot,
+                "gender": candidate.gender_snapshot,
+                "level_label": candidate.level_label,
+                "class_label": candidate.class_label,
+                "external_reference": "",
+            }],
+            exam_school_id=candidate.exam_school_id,
+        )
+
+        self.assertTrue(
+            any("isla xogta mar labaad lama kaydinayo" in error for error in errors),
+            errors,
+        )
 
     def test_candidate_cleanup_keeps_core_boundary_and_reference_ledger(self):
         candidate = self._candidate()

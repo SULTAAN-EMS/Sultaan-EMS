@@ -145,6 +145,7 @@ class SsnCandidateImportBatch(db.Model):
     school_id = db.Column(db.Integer, db.ForeignKey("ssn_schools.id", ondelete="CASCADE"), nullable=False, index=True)
     source_type = db.Column(db.String(30), nullable=False, default="manual")
     original_filename = db.Column(db.String(255), nullable=True)
+    content_hash = db.Column(db.String(64), nullable=True, index=True)
     row_count = db.Column(db.Integer, nullable=False, default=0)
     status = db.Column(db.String(30), nullable=False, default="created")
     imported_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)

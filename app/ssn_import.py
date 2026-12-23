@@ -1,6 +1,7 @@
 """CSV/XLSX import and validation for isolated SSN candidates."""
 
 import csv
+import hashlib
 import io
 import re
 import unicodedata
@@ -47,6 +48,7 @@ HEADER_ALIASES = {
 class ImportResult:
     rows: list
     errors: list
+    content_hash: str | None = None
 
 
 def _normalise_header(value):
@@ -208,6 +210,7 @@ def parse_candidate_file(file_storage, *, require_mother_name=False, require_pho
     payload = file_storage.stream.read(MAX_IMPORT_BYTES + 1)
     if len(payload) > MAX_IMPORT_BYTES:
         return ImportResult([], ["File-ku wuxuu ka weyn yahay 5 MB."])
+    content_hash = hashlib.sha256(payload).hexdigest()
     try:
         if extension == "csv":
             data = list(csv.reader(io.StringIO(payload.decode("utf-8-sig"))))
@@ -296,27 +299,98 @@ def parse_candidate_file(file_storage, *, require_mother_name=False, require_pho
         rows.append({"full_name": full_name, "mother_name": mother_name, "phone": phone, "external_reference": reference, "level_label": canonical_level, "class_label": canonical_class, "section_label": None, "gender": normalized_gender})
     if not rows and not errors:
         errors.append("File-ku ma laha rows arday oo la akhrin karo.")
-    return ImportResult(rows, errors)
+    return ImportResult(rows, errors, content_hash)
 
 
-def validate_against_exam(exam, rows):
-    existing = {
-        value.casefold()
-        for value, in db.session.query(SsnExamCandidate.external_reference)
-        .filter(SsnExamCandidate.exam_id == exam.id)
-        .all()
-        if value
+def _dedupe_text(value):
+    value = unicodedata.normalize("NFKD", str(value or "")).encode("ascii", "ignore").decode("ascii")
+    return " ".join(value.casefold().split())
+
+
+def _candidate_exact_key(*, full_name, mother_name, phone, gender, level_label, class_label):
+    return (
+        _dedupe_text(full_name),
+        _dedupe_text(mother_name),
+        _dedupe_text(normalise_phone(phone)),
+        _dedupe_text(gender),
+        _dedupe_text(level_label),
+        _dedupe_text(class_label),
+    )
+
+
+def _candidate_identity_key(*, full_name, mother_name, gender):
+    return (_dedupe_text(full_name), _dedupe_text(mother_name), _dedupe_text(gender))
+
+
+def validate_against_exam(exam, rows, *, exam_school_id=None):
+    query = SsnExamCandidate.query.filter_by(exam_id=exam.id)
+    if exam_school_id is not None:
+        query = query.filter_by(exam_school_id=exam_school_id)
+    existing_candidates = query.all()
+    existing_references = {
+        candidate.external_reference.casefold()
+        for candidate in existing_candidates
+        if candidate.external_reference
     }
-    return [
-        f"Reference {row['external_reference']} hore ayuu SSN exam-kan ugu jiraa."
-        for row in rows
-        if (row.get("external_reference") or "").casefold() in existing
-        and (row.get("external_reference") or "").strip()
-    ]
+    existing_exact_keys = {
+        _candidate_exact_key(
+            full_name=candidate.full_name_snapshot,
+            mother_name=candidate.mother_name_snapshot,
+            phone=candidate.phone_snapshot,
+            gender=candidate.gender_snapshot,
+            level_label=candidate.level_label,
+            class_label=candidate.class_label,
+        )
+        for candidate in existing_candidates
+    }
+    existing_identity_keys = {
+        _candidate_identity_key(
+            full_name=candidate.full_name_snapshot,
+            mother_name=candidate.mother_name_snapshot,
+            gender=candidate.gender_snapshot,
+        )
+        for candidate in existing_candidates
+    }
+
+    errors = []
+    seen_references = set()
+    seen_exact_keys = set()
+    seen_identity_keys = set()
+    for row in rows:
+        reference = (row.get("external_reference") or "").strip().casefold()
+        exact_key = _candidate_exact_key(
+            full_name=row.get("full_name"),
+            mother_name=row.get("mother_name"),
+            phone=row.get("phone"),
+            gender=row.get("gender"),
+            level_label=row.get("level_label"),
+            class_label=row.get("class_label"),
+        )
+        identity_key = _candidate_identity_key(
+            full_name=row.get("full_name"),
+            mother_name=row.get("mother_name"),
+            gender=row.get("gender"),
+        )
+        label = row.get("full_name") or "Ardaygan"
+        if reference and reference in existing_references:
+            errors.append(f"Reference {row.get('external_reference')} hore ayuu SSN exam-kan ugu jiraa.")
+        elif exact_key in existing_exact_keys:
+            errors.append(f"{label} hore ayuu ugu jiraa SSN exam-kan; isla xogta mar labaad lama kaydinayo.")
+        elif identity_key in existing_identity_keys:
+            errors.append(f"{label} hore ayuu ugu jiraa SSN exam-kan; haddii xog la saxayo isticmaal Edit/Change Request, ha dib u import-gareyn.")
+        elif reference and reference in seen_references:
+            errors.append(f"Reference {row.get('external_reference')} file-ka ayuu ku soo noqday.")
+        elif exact_key in seen_exact_keys or identity_key in seen_identity_keys:
+            errors.append(f"{label} file-ka gudihiisa ayuu ku soo noqday.")
+        if reference:
+            seen_references.add(reference)
+        seen_exact_keys.add(exact_key)
+        seen_identity_keys.add(identity_key)
+    return errors
 
 
-def import_candidate_rows(*, exam, exam_school, rows, source_type, imported_by_id=None, filename=None):
-    batch = SsnCandidateImportBatch(exam_id=exam.id, school_id=exam_school.school_id, source_type=source_type, original_filename=filename, row_count=len(rows), status="validated", imported_by_id=imported_by_id)
+def import_candidate_rows(*, exam, exam_school, rows, source_type, imported_by_id=None, filename=None, content_hash=None):
+    batch = SsnCandidateImportBatch(exam_id=exam.id, school_id=exam_school.school_id, source_type=source_type, original_filename=filename, content_hash=content_hash, row_count=len(rows), status="validated", imported_by_id=imported_by_id)
     db.session.add(batch)
     db.session.flush()
     for row in rows:
