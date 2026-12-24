@@ -9,10 +9,15 @@ from flask import g
 
 from app import create_app, db
 from app.models import User
-from app.routes_ssn_exam import _candidate_change_snapshot, _delete_ssn_candidate_snapshot
+from app.routes_ssn_exam import (
+    _candidate_change_snapshot,
+    _delete_ssn_candidate_snapshot,
+    _delete_ssn_school_membership,
+)
 from app.ssn_import import validate_against_exam
 from app.ssn_exam_models import (
     SsnCandidateChangeRequest,
+    SsnCandidateImportBatch,
     SsnCandidateReferenceCode,
     SsnCandidateResult,
     SsnExamCandidate,
@@ -53,6 +58,7 @@ class SsnPhase5DeleteAndPortalTests(unittest.TestCase):
     def setUp(self):
         db.session.rollback()
         db.session.query(SsnCandidateReferenceCode).delete()
+        db.session.query(SsnCandidateImportBatch).delete()
         db.session.query(SsnCandidateChangeRequest).delete()
         db.session.query(SsnCandidateResult).delete()
         db.session.query(SsnSeatAssignment).delete()
@@ -172,6 +178,41 @@ class SsnPhase5DeleteAndPortalTests(unittest.TestCase):
         self.assertIsNotNone(
             SsnCandidateReferenceCode.query.filter_by(reference_code=code).first()
         )
+
+    def test_school_delete_removes_the_full_ssn_graph_and_keeps_code_reservation(self):
+        candidate = self._candidate()
+        membership = candidate.exam_school
+        school_id = membership.school_id
+        exam_id = membership.exam_id
+        candidate_id = candidate.id
+        code = candidate.candidate_code
+        account = SsnSchoolAccount(
+            exam_school=membership,
+            username="sos-school-delete",
+        )
+        account.set_password("safe-password")
+        db.session.add(account)
+        db.session.add(SsnCandidateImportBatch(
+            exam_id=exam_id,
+            school_id=school_id,
+            original_filename="students.xlsx",
+            row_count=1,
+        ))
+        db.session.commit()
+
+        deleted_count, school_deleted = _delete_ssn_school_membership(membership)
+        db.session.commit()
+
+        self.assertEqual(deleted_count, 1)
+        self.assertTrue(school_deleted)
+        self.assertIsNone(db.session.get(SsnExamCandidate, candidate_id))
+        self.assertIsNone(db.session.get(SsnExamSchool, membership.id))
+        self.assertIsNone(db.session.get(SsnSchool, school_id))
+        self.assertEqual(SsnSchoolAccount.query.filter_by(username="sos-school-delete").count(), 0)
+        self.assertEqual(SsnCandidateImportBatch.query.filter_by(exam_id=exam_id, school_id=school_id).count(), 0)
+        reserved = SsnCandidateReferenceCode.query.filter_by(reference_code=code).one()
+        self.assertIsNone(reserved.candidate_id)
+        self.assertIsNone(reserved.exam_id)
 
     def test_admin_candidate_delete_keeps_a_faded_ssn_tombstone(self):
         candidate = self._candidate()

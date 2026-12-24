@@ -1965,6 +1965,55 @@ def _delete_ssn_candidate_snapshot(candidate):
     db.session.delete(candidate)
 
 
+def _delete_ssn_school_membership(membership):
+    """Permanently remove one school's SSN-owned graph for one exam.
+
+    The shared Taysiir Student rows and the reference-code reservation ledger
+    are deliberately outside this graph. Codes are detached from candidates
+    but kept reserved so a deleted sticker code can never be reused.
+    """
+    exam_id = membership.exam_id
+    school_id = membership.school_id
+    school = membership.school
+    candidate_ids = [
+        candidate.id
+        for candidate in SsnExamCandidate.query.filter_by(exam_school_id=membership.id).all()
+    ]
+    candidate_count = len(candidate_ids)
+
+    if candidate_ids:
+        SsnCandidateReferenceCode.query.filter(
+            SsnCandidateReferenceCode.candidate_id.in_(candidate_ids)
+        ).update({"candidate_id": None, "exam_id": None}, synchronize_session=False)
+    for candidate in SsnExamCandidate.query.filter(
+        SsnExamCandidate.exam_school_id == membership.id
+    ).all():
+        _delete_ssn_candidate_snapshot(candidate)
+
+    SsnCandidateImportBatch.query.filter_by(
+        exam_id=exam_id,
+        school_id=school_id,
+    ).delete(synchronize_session=False)
+    SsnTeacherAssignment.query.filter_by(
+        exam_id=exam_id,
+        exam_school_id=membership.id,
+    ).delete(synchronize_session=False)
+    # Keep the audit trail, but remove the deleted school's active identity.
+    SsnAuditEvent.query.filter_by(
+        exam_id=exam_id,
+        school_id=school_id,
+    ).update({"school_id": None}, synchronize_session=False)
+
+    db.session.delete(membership)
+    db.session.flush()
+
+    other_memberships = SsnExamSchool.query.filter_by(school_id=school_id).count()
+    school_deleted = other_memberships == 0
+    if school_deleted:
+        db.session.delete(school)
+    return candidate_count, school_deleted
+
+
 @ssn_exam_bp.post("/<int:exam_id>/duplicates/<int:candidate_id>/delete")
 @ssn_admin_required
 def delete_duplicate_candidate(exam_id, candidate_id):
@@ -2047,6 +2096,43 @@ def delete_school_candidates(exam_id, exam_school_id):
     flash(
         f"{len(candidates)} imtixaan-gale oo ka tirsanaa {membership.school.name} "
         "si joogto ah ayaa looga tirtiray SSN exam-kan. Student-yada Taysiir lama taaban.",
+        "success",
+    )
+    return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/schools/<int:exam_school_id>/delete")
+@ssn_admin_required
+def delete_school(exam_id, exam_school_id):
+    """Permanently remove a school's SSN data and exam membership."""
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    membership = SsnExamSchool.query.filter_by(
+        id=exam_school_id,
+        exam_id=exam.id,
+    ).first_or_404()
+    expected_name = " ".join((membership.school.name or "").split()).casefold()
+    supplied_name = " ".join((request.form.get("confirm_name") or "").split()).casefold()
+    confirmation = (request.form.get("confirm_action") or "").strip().upper()
+    if supplied_name != expected_name or confirmation != "TIRTIR":
+        flash("Tirtiridda lama fulin: geli magaca dugsiga iyo TIRTIR si sax ah.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+    school_name = membership.school.name
+    try:
+        candidate_count, school_deleted = _delete_ssn_school_membership(membership)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        flash(
+            f"Tirtiridda {school_name} way fashilantay; wax SSN xog ah lama tirtirin.",
+            "danger",
+        )
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+    school_message = "record-ka dugsigana waa la tirtiray" if school_deleted else "membership-kan exam-ka ayaa la tirtiray; dugsigu exam kale ayuu ku jiraa"
+    flash(
+        f"{school_name} si rasmi ah ayaa looga tirtiray SSN exam-kan: {candidate_count} arday iyo dhammaan xogtii ku xirnayd. "
+        f"{school_message}. Taysiir core Students lama taaban; reference codes lama soo celin.",
         "success",
     )
     return redirect(url_for("ssn_exam.detail", exam_id=exam.id))

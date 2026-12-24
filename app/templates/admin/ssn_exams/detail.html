@@ -578,6 +578,17 @@
             <button class="ssn-btn danger" type="submit"><i class="fa-solid fa-trash-can"></i> Tirtir {{ profile.total }} arday</button>
           </form>
         </details>
+        <details class="ssn-school-purge ssn-school-purge-danger">
+          <summary title="Tirtir dugsigan iyo dhammaan xogtiisa SSN" aria-label="Tirtir dugsigan iyo dhammaan xogtiisa SSN">
+            <i class="fa-solid fa-school-circle-xmark"></i><span>Tirtir dugsiga SSN iyo xogtiisa oo dhan</span>
+          </summary>
+          <form method="post" action="{{ url_for('ssn_exam.delete_school', exam_id=exam.id, exam_school_id=membership.id) }}" onsubmit="return confirm('Ma hubtaa? Dugsigan waxaa laga tirtirayaa SSN exam-kan, school login, arday, results, papers, seats, cards, mappings iyo imports. Taysiir core Students lama tirtirayo.');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label>Qor magaca dugsiga<input name="confirm_name" autocomplete="off" placeholder="{{ membership.school.name }}" required></label>
+            <label>Qor TIRTIR<input name="confirm_action" autocomplete="off" placeholder="TIRTIR" required></label>
+            <button class="ssn-btn danger" type="submit"><i class="fa-solid fa-school-circle-xmark"></i> Tirtir dugsiga iyo xogtiisa</button>
+          </form>
+        </details>
       </div>
       <dialog class="ssn-dialog" id="editSchoolDialog-{{ membership.id }}" aria-labelledby="editSchoolTitle-{{ membership.id }}">
         <div class="ssn-dialog-head">
