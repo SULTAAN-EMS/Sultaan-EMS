@@ -22,6 +22,7 @@ from .cloudinary_service import upload_image
 from .models import (
     AcademicClass,
     AcademicYearClass,
+    AcademicYearClassSubjectExclusion,
     AcademicYearLevel,
     AcademicYearSubject,
     Exam,
@@ -53,10 +54,11 @@ from .ssn_exam_models import (
     SsnSchool,
     SsnTeacherAssignment,
 )
-from .ssn_exam_service import _new_candidate_code, _reference_code_config, _reference_code_matches_config, copy_student_snapshot, create_external_snapshot, ensure_candidate_reference_code, issue_admission_card, migrate_legacy_school_student_ids, prepare_core_roster, preview_next_school_student_id, ssn_subject_level_groups, ssn_subject_level_key, ssn_subjects_for_level, sync_copied_candidate_maps
+from .ssn_exam_service import _new_candidate_code, _reference_code_config, _reference_code_matches_config, copy_student_snapshot, create_external_snapshot, ensure_candidate_reference_code, issue_admission_card, migrate_legacy_school_student_ids, prepare_core_roster, preview_next_school_student_id, ssn_class_scope_key, ssn_grade_details, ssn_parse_score_input, ssn_rescale_score, ssn_score_for_core, ssn_subject_level_groups, ssn_subject_level_key, ssn_subject_max_score, ssn_subjects_for_level, sync_copied_candidate_maps
 from .ssn_import import build_import_summary, create_ssn_candidate_template, import_candidate_rows, is_middle_level, is_secondary_level, parse_candidate_file, validate_against_exam, validate_candidate_fields
 from .ssn_duplicates import find_candidate_duplicate_groups
 from .security import ALLOWED_PHOTOS, allowed_file
+from .services import resolve_subject_max_score
 from .workspace_context import WORKSPACE_SESSION_KEY, WORKSPACE_SSN, current_workspace
 
 
@@ -220,6 +222,90 @@ def _is_ssn_level(level):
         or "8aad" in label
         or "grade 8" in label
     )
+
+
+def _is_ssn_class_for_level(year_class, level=None):
+    """Keep SSN assignment scopes limited to Form 4 and 8aad only."""
+    level = level or getattr(year_class, "academic_year_level", None)
+    if not year_class or not level:
+        return False
+    level_key = ssn_subject_level_key(
+        " ".join(
+            str(value or "")
+            for value in (
+                getattr(level, "name", None),
+                getattr(level, "school_stage", None),
+            )
+        )
+    )
+    class_key = ssn_class_scope_key(getattr(year_class, "name", None))
+    return (level_key == "secondary" and class_key == "form4") or (
+        level_key == "middle" and class_key == "grade8"
+    )
+
+
+def _ssn_teacher_assignment_scope_from_form(exam, subject):
+    """Resolve and validate the SSN-only level/class scope from an admin form."""
+    integration = SsnCoreIntegration.query.filter_by(ssn_exam_id=exam.id).first()
+    core_year_id = (
+        integration.core_exam.academic_year_id
+        if integration and integration.core_exam
+        else None
+    )
+    year_level_id = request.form.get("academic_year_level_id", type=int)
+    year_class_id = request.form.get("academic_year_class_id", type=int)
+    year_level = None
+    year_class = None
+    if not (year_level_id or year_class_id):
+        return None, None, None
+    if not core_year_id:
+        return None, None, "Marka hore ku xidh core exam-ka si loo doorto Heer iyo Fasal sax ah."
+    if year_level_id:
+        year_level = AcademicYearLevel.query.filter_by(
+            id=year_level_id,
+            academic_year_id=core_year_id,
+            is_active=True,
+        ).first()
+        if not year_level or not _is_ssn_level(year_level):
+            return None, None, "Heerka la doortay kuma jiro core setup-ka SSN."
+    if year_class_id:
+        year_class = AcademicYearClass.query.filter_by(
+            id=year_class_id,
+            is_active=True,
+        ).first()
+        if not year_class or year_class.academic_year_level.academic_year_id != core_year_id:
+            return None, None, "Fasalka la doortay kuma jiro sannad-dugsiyeedka core exam-kan."
+        if not year_level:
+            year_level = year_class.academic_year_level
+        if year_class.academic_year_level_id != year_level.id:
+            return None, None, "Heerka iyo fasalka la doortay isma laha."
+        if not _is_ssn_class_for_level(year_class, year_level):
+            return None, None, "Fasalkani kama tirsan Form 4 ama 8aad ee SSN."
+
+    if subject and year_level:
+        subject_mapping_query = (
+            db.session.query(SsnExamSubjectCoreMap.id)
+            .join(
+                AcademicYearSubject,
+                AcademicYearSubject.id == SsnExamSubjectCoreMap.core_year_subject_id,
+            )
+            .filter(
+                SsnExamSubjectCoreMap.ssn_subject_id == subject.id,
+                AcademicYearSubject.academic_year_id == core_year_id,
+                AcademicYearSubject.academic_year_level_id == year_level.id,
+                AcademicYearSubject.subject_kind == "exam",
+                AcademicYearSubject.is_active.is_(True),
+            )
+        )
+        if year_class:
+            subject_mapping_query = subject_mapping_query.outerjoin(
+                AcademicYearClassSubjectExclusion,
+                (AcademicYearClassSubjectExclusion.academic_year_subject_id == AcademicYearSubject.id)
+                & (AcademicYearClassSubjectExclusion.academic_year_class_id == year_class.id),
+            ).filter(AcademicYearClassSubjectExclusion.id.is_(None))
+        if subject_mapping_query.first() is None:
+            return None, None, "Maaddadan kuma xirna Heerka/Fasalka la doortay. Sync Setup-ka core marka hore."
+    return year_level, year_class, None
 
 
 def _core_setup_offerings(integration):
@@ -452,6 +538,7 @@ def detail(exam_id):
         .filter_by(academic_year_level_id=level.id, is_active=True)
         .order_by(AcademicYearClass.sort_order, AcademicYearClass.name)
         .all()
+        if _is_ssn_class_for_level(year_class, level)
     ]
     subjects = (
         SsnExamSubject.query
@@ -459,6 +546,18 @@ def detail(exam_id):
         .order_by(SsnExamSubject.sort_order.asc(), SsnExamSubject.name.asc())
         .all()
     )
+    subject_max_scores_by_level = {
+        subject.id: {
+            key: ssn_subject_max_score(exam.id, subject, level.name)
+            for level in core_setup_levels
+            for key in [ssn_subject_level_key(level.name)]
+            if key and any(
+                getattr(mapping.core_year_subject, "academic_year_level_id", None) == level.id
+                for mapping in (getattr(subject, "core_maps", None) or [])
+            )
+        }
+        for subject in subjects
+    }
     subject_level_groups = ssn_subject_level_groups(exam.id, subjects)
     core_subject_maps = {}
     for mapping in (
@@ -468,6 +567,10 @@ def detail(exam_id):
         .all()
     ):
         core_subject_maps.setdefault(mapping.ssn_subject_id, []).append(mapping)
+    subject_level_ids = {
+        subject_id: sorted({mapping.core_year_subject.academic_year_level_id for mapping in mappings})
+        for subject_id, mappings in core_subject_maps.items()
+    }
     teacher_assignments = (
         SsnTeacherAssignment.query
         .filter_by(exam_id=exam.id, is_active=True)
@@ -566,11 +669,13 @@ def detail(exam_id):
         school_stats=school_stats,
         core_exams=core_exams,
         subjects=subjects,
+        subject_max_scores_by_level=subject_max_scores_by_level,
         subject_level_groups=subject_level_groups,
         core_setup_offerings=core_setup_offerings,
         core_setup_levels=core_setup_levels,
         core_setup_classes=core_setup_classes,
         core_subject_maps=core_subject_maps,
+        subject_level_ids=subject_level_ids,
         teacher_assignments=teacher_assignments,
         teachers=teachers,
         candidate_change_request_rows=candidate_change_request_rows,
@@ -937,17 +1042,155 @@ def create_teacher_assignment(exam_id):
     if not teacher:
         flash("Macallinka la doortay lama xaqiijin karin.", "warning")
         return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
-    duplicate = SsnTeacherAssignment.query.filter_by(exam_id=exam.id, teacher_id=teacher.id).first()
+    subject_id = request.form.get("subject_id", type=int)
+    subject = None
+    if subject_id:
+        subject = SsnExamSubject.query.filter_by(
+            id=subject_id,
+            exam_id=exam.id,
+            is_active=True,
+        ).first()
+        if not subject:
+            flash("Maaddada la doortay kuma jirto SSN exam-kan.", "warning")
+            return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+    year_level, year_class, scope_error = _ssn_teacher_assignment_scope_from_form(exam, subject)
+    if scope_error:
+        flash(scope_error, "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+    assignment_key = SsnTeacherAssignment.make_assignment_key(
+        exam.id,
+        teacher.id,
+        subject.id if subject else None,
+        None,
+        year_level.id if year_level else None,
+        year_class.id if year_class else None,
+    )
+    duplicate = SsnTeacherAssignment.query.filter(
+        SsnTeacherAssignment.exam_id == exam.id,
+        SsnTeacherAssignment.teacher_id == teacher.id,
+        SsnTeacherAssignment.assignment_key == assignment_key,
+    ).first()
+    # Rows created before the scope key was introduced remain usable.
+    if not duplicate:
+        duplicate = SsnTeacherAssignment.query.filter_by(
+            exam_id=exam.id,
+            teacher_id=teacher.id,
+            ssn_subject_id=subject.id if subject else None,
+            exam_school_id=None,
+            academic_year_level_id=year_level.id if year_level else None,
+            academic_year_class_id=year_class.id if year_class else None,
+        ).first()
     if duplicate:
-        flash("Assignment-kan hore ayuu u jiraa.", "warning")
+        duplicate.assignment_key = assignment_key
+        if not duplicate.is_active:
+            duplicate.is_active = True
+            db.session.commit()
+            flash("Xilsaaristii hore ayaa dib loo hawlgeliyey.", "success")
+        else:
+            scope_label = subject.name if subject else "dhammaan maadooyinka"
+            flash(f"{teacher.full_name} hore ayaa loogu xilsaaray {scope_label}.", "warning")
         return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
     db.session.add(SsnTeacherAssignment(
         exam_id=exam.id,
         teacher_id=teacher.id,
+        ssn_subject_id=subject.id if subject else None,
+        academic_year_level_id=year_level.id if year_level else None,
+        academic_year_class_id=year_class.id if year_class else None,
+        assignment_key=assignment_key,
         created_by_id=current_user.id,
     ))
     db.session.commit()
-    flash(f"{teacher.full_name} waxaa loo xilsaaray gelinta natiijooyinka SSN exam-kan.", "success")
+    scope_label = " · ".join(
+        item for item in (
+            year_level.name if year_level else "Dhammaan heerarka",
+            year_class.name if year_class else "Dhammaan fasallada",
+            subject.name if subject else "Dhammaan maaddooyinka",
+        )
+    )
+    flash(f"{teacher.full_name} waxaa loo xilsaaray {scope_label} ee SSN exam-kan.", "success")
+    return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/teacher-assignments/<int:assignment_id>/edit")
+@ssn_admin_required
+def edit_teacher_assignment(exam_id, assignment_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    assignment = SsnTeacherAssignment.query.filter_by(
+        id=assignment_id,
+        exam_id=exam.id,
+    ).first_or_404()
+    if exam.status not in {"draft", "registration"}:
+        flash("Xilsaarista macallimiinta lama beddeli karo marka exam-ku xirmo.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+    teacher_id = request.form.get("teacher_id", type=int)
+    teacher = Teacher.query.filter_by(
+        id=teacher_id,
+        is_active=True,
+        employment_status="Active",
+    ).first()
+    if not teacher:
+        flash("Macallinka la doortay lama xaqiijin karin.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+    subject_id = request.form.get("subject_id", type=int)
+    subject = None
+    if subject_id:
+        subject = SsnExamSubject.query.filter_by(
+            id=subject_id,
+            exam_id=exam.id,
+            is_active=True,
+        ).first()
+        if not subject:
+            flash("Maaddada la doortay kuma jirto SSN exam-kan.", "warning")
+            return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+    year_level, year_class, scope_error = _ssn_teacher_assignment_scope_from_form(exam, subject)
+    if scope_error:
+        flash(scope_error, "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+    subject_scope_id = subject.id if subject else None
+    level_scope_id = year_level.id if year_level else None
+    class_scope_id = year_class.id if year_class else None
+    assignment_key = SsnTeacherAssignment.make_assignment_key(
+        exam.id,
+        teacher.id,
+        subject_scope_id,
+        None,
+        level_scope_id,
+        class_scope_id,
+    )
+    duplicate = SsnTeacherAssignment.query.filter(
+        SsnTeacherAssignment.id != assignment.id,
+        SsnTeacherAssignment.exam_id == exam.id,
+        SsnTeacherAssignment.teacher_id == teacher.id,
+        SsnTeacherAssignment.assignment_key == assignment_key,
+    ).first()
+    if not duplicate:
+        duplicate = SsnTeacherAssignment.query.filter(
+            SsnTeacherAssignment.id != assignment.id,
+            SsnTeacherAssignment.exam_id == exam.id,
+            SsnTeacherAssignment.teacher_id == teacher.id,
+            SsnTeacherAssignment.ssn_subject_id == subject_scope_id,
+            SsnTeacherAssignment.exam_school_id.is_(None),
+            SsnTeacherAssignment.academic_year_level_id == level_scope_id,
+            SsnTeacherAssignment.academic_year_class_id == class_scope_id,
+        ).first()
+    if duplicate:
+        flash("Xilsaaristan hore ayay ugu jirtaa macallinkan isla Heer/Fasal/Maaddo.", "warning")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+    assignment.teacher_id = teacher.id
+    assignment.ssn_subject_id = subject_scope_id
+    assignment.exam_school_id = None
+    assignment.academic_year_level_id = level_scope_id
+    assignment.academic_year_class_id = class_scope_id
+    assignment.assignment_key = assignment_key
+    db.session.commit()
+    flash("Xilsaarista macallinka si guul leh ayaa loo cusboonaysiiyey.", "success")
     return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
 
 
@@ -2579,7 +2822,7 @@ def _ssn_paper_payload(paper):
         "class": candidate.class_label,
         "subject_id": subject.id,
         "subject": subject.name,
-        "max_score": float(subject.max_score),
+        "max_score": float(ssn_subject_max_score(candidate.exam_id, subject, candidate.level_label)),
         "exam_id": candidate.exam_id,
         "exam_title": candidate.exam.title,
         "result_status": (
@@ -2702,9 +2945,9 @@ def _publish_ssn_result_to_core(result):
         .order_by(AcademicYearSubject.sort_order, AcademicYearSubject.id)
         .all()
     )
-    core_subject = next(
+    core_subject_mapping = next(
         (
-            item.core_subject
+            item
             for item in subject_maps
             if item.core_subject
             and item.core_subject.is_active
@@ -2712,11 +2955,18 @@ def _publish_ssn_result_to_core(result):
         ),
         None,
     )
-    if not core_subject:
+    if not core_subject_mapping:
         raise ValueError(
             f"Maaddada {subject_name} si sax ah looguma xirin heerka ardaygan. "
             "Admin-ka ha sameeyo Sync Setup-ka core."
         )
+    core_subject = core_subject_mapping.core_subject
+    core_max_score = resolve_subject_max_score(
+        core_subject,
+        exam=integration.core_exam,
+        academic_year_level_id=core_subject_mapping.core_year_subject.academic_year_level_id,
+        academic_level_id=mapping.core_student.academic_level_id,
+    )
 
     core_result = Result.query.filter_by(
         student_id=mapping.core_student_id,
@@ -2731,7 +2981,13 @@ def _publish_ssn_result_to_core(result):
         )
         db.session.add(core_result)
     kind = _ssn_result_kind(result.status)
-    core_result.score = result.points if result.points is not None else Decimal("0")
+    if result.points is None or core_max_score <= 0:
+        core_result.score = Decimal("0")
+    else:
+        # Core Result stores the raw mark for its own configured maximum.
+        # This keeps a legacy SSN 88/100 and a current SSN 8.8/10 identical
+        # after publication, without rewriting the historical SSN snapshot.
+        core_result.score = ssn_score_for_core(result.points, result.max_score, core_max_score)
     core_result.grade_override = {"absent": "Maqan", "withheld": "Withheld"}.get(kind)
     core_result.comment = f"SSN · {result.candidate.exam.title} · {kind}" if kind != "present" else f"SSN · {result.candidate.exam.title}"
     core_result.is_published = True
@@ -2771,8 +3027,7 @@ def scan_ssn_candidate(token):
             abort(403, description="Macallinkan looma xilsaarin SSN exam-kan.")
         return redirect(url_for(
             "teacher_portal.ssn_result_entry",
-            assignment_id=assignment.id,
-            candidate_id=candidate.id,
+            qr_token=candidate.qr_token,
         ))
 
     subjects = ssn_subjects_for_level(candidate.exam_id, candidate.level_label)
@@ -2785,6 +3040,26 @@ def scan_ssn_candidate(token):
         .filter_by(candidate_id=candidate.id, subject_id=selected_subject.id)
         .first()
         if selected_subject else None
+    )
+    subject_max_scores = {
+        subject.id: ssn_subject_max_score(candidate.exam_id, subject, candidate.level_label)
+        for subject in subjects
+    }
+    selected_max_score = subject_max_scores.get(selected_subject.id) if selected_subject else None
+    existing_display_points = (
+        ssn_rescale_score(existing_result.points, existing_result.max_score, selected_max_score)
+        if existing_result and existing_result.points is not None and selected_max_score is not None
+        else existing_result.points if existing_result and existing_result.points is not None else None
+    )
+    existing_grade = (
+        ssn_grade_details(
+            candidate.exam_id,
+            existing_display_points,
+            selected_max_score,
+            level_label=candidate.level_label,
+        )["grade"]
+        if existing_result and existing_display_points is not None and selected_max_score and _ssn_result_kind(existing_result.status) == "present"
+        else None
     )
     school = candidate.exam_school.school if candidate.exam_school else None
     payload = {
@@ -2800,7 +3075,7 @@ def scan_ssn_candidate(token):
         "exam_id": candidate.exam_id,
         "exam_title": candidate.exam.title,
         "subjects": [
-            {"id": subject.id, "name": subject.name, "max_score": float(subject.max_score)}
+            {"id": subject.id, "name": subject.name, "max_score": float(subject_max_scores[subject.id])}
             for subject in subjects
         ],
         "selected_subject_id": selected_subject.id if selected_subject else None,
@@ -2815,6 +3090,10 @@ def scan_ssn_candidate(token):
         subjects=subjects,
         selected_subject=selected_subject,
         existing_result=existing_result,
+        existing_display_points=existing_display_points,
+        existing_grade=existing_grade,
+        subject_max_scores=subject_max_scores,
+        selected_max_score=selected_max_score,
         scan_url=url_for("ssn_submission.scan_ssn_candidate", token=candidate.qr_token, _external=True),
     )
 
@@ -2868,18 +3147,19 @@ def save_ssn_candidate_result(token):
         flash("Xaaladda natiijada lama aqoonsan.", "warning")
         return redirect(url_for("ssn_submission.scan_ssn_candidate", token=token, subject_id=subject.id))
 
+    configured_max_score = ssn_subject_max_score(candidate.exam_id, subject, candidate.level_label)
+    # Grade Management is the live source of truth. An old /100 snapshot must
+    # not allow the QR entry page to accept a new score above the current /10.
+    max_score = configured_max_score
     points = None
     if result_state == "present":
-        try:
-            points = Decimal(str(request.form.get("points") or "").strip())
-        except (InvalidOperation, ValueError):
-            flash("Dhibcaha waa inay noqdaan number sax ah.", "warning")
-            return redirect(url_for("ssn_submission.scan_ssn_candidate", token=token, subject_id=subject.id))
-        max_score = Decimal(str(subject.max_score))
-        if not points.is_finite() or points < 0 or points > max_score:
+        points, score_error = ssn_parse_score_input(request.form.get("points"), max_score)
+        if score_error == "over_max":
             flash(f"Dhibcaha waa inay u dhexeeyaan 0 iyo {max_score}. ", "warning")
             return redirect(url_for("ssn_submission.scan_ssn_candidate", token=token, subject_id=subject.id))
-        points = points.quantize(Decimal("0.01"))
+        if score_error:
+            flash("Dhibcaha waa inay noqdaan number sax ah oo leh ugu badnaan laba meelood oo jajab ah.", "warning")
+            return redirect(url_for("ssn_submission.scan_ssn_candidate", token=token, subject_id=subject.id))
 
     if not existing:
         existing = SsnCandidateResult(
@@ -2892,7 +3172,7 @@ def save_ssn_candidate_result(token):
     save_mode = (request.form.get("save_mode") or "draft").strip().lower()
     phase = "submitted" if save_mode == "submit" else "draft"
     existing.points = points
-    existing.max_score = subject.max_score
+    existing.max_score = max_score
     existing.status = _ssn_result_status(result_state, phase)
     existing.entered_by_id = current_user.id
     existing.submitted_at = datetime.utcnow()
@@ -2907,7 +3187,7 @@ def save_ssn_candidate_result(token):
     )
     db.session.commit()
     label = {
-        "present": f"{points} / {subject.max_score}",
+        "present": f"{points} / {max_score}",
         "absent": "Maqan",
         "withheld": "Withheld",
     }[result_state]
@@ -2950,10 +3230,22 @@ def ssn_result_review(exam_id):
         submission_count = int(item.submission_count or 0)
         if not submission_count and phase in {"submitted", "approved", "locked"}:
             submission_count = 1
+        grade_details = (
+            ssn_grade_details(
+                item.exam_id,
+                item.points,
+                item.max_score,
+                level_label=item.candidate.level_label,
+            )
+            if _ssn_result_kind(item.status) == "present" and item.points is not None
+            else {"percentage": None, "grade": None}
+        )
         review_rows.append({
             "result": item,
             "phase": phase,
             "kind": _ssn_result_kind(item.status),
+            "percentage": grade_details["percentage"],
+            "grade": grade_details["grade"],
             "submission_count": max(0, submission_count),
             "submission_limit": 5,
             "history": history,

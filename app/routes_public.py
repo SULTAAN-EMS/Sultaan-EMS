@@ -51,6 +51,7 @@ from .student_results_visibility import (
 )
 from .cloudinary_service import cloudinary_thumbnail_url
 from .ssn_exam_models import SsnCandidateCoreMap, SsnCandidateResult, SsnCoreIntegration, SsnExamCandidate
+from .ssn_exam_service import ssn_grade_details
 
 public_bp = Blueprint("public", __name__)
 
@@ -174,13 +175,23 @@ def _ssn_student_portal_context(candidate):
             total += points
         maximum += result.max_score or Decimal("0")
         percentage = float((points / result.max_score * Decimal("100")).quantize(Decimal("0.01"))) if points is not None and result.max_score else None
+        grade_details = (
+            ssn_grade_details(
+                candidate.exam_id,
+                points,
+                result.max_score,
+                level_label=candidate.level_label,
+            )
+            if points is not None
+            else {"percentage": None, "grade": None}
+        )
         subject_rows.append({
             "name": result.subject.name if result.subject else "Maaddo",
             "points": float(points) if points is not None else None,
             "max_score": float(result.max_score or 0),
-            "percentage": percentage,
+            "percentage": grade_details["percentage"] if grade_details["percentage"] is not None else percentage,
             "kind": kind,
-            "grade": grade_for(percentage, core_exam.id) if percentage is not None and core_exam else None,
+            "grade": grade_details["grade"],
         })
     average = float((total / maximum * Decimal("100")).quantize(Decimal("0.01"))) if maximum else None
     core_student = None
@@ -202,9 +213,13 @@ def _ssn_student_portal_context(candidate):
         "maximum": float(maximum),
         "average": average,
         "overall_grade": (
-            grade_for(average, core_exam.id)
-            if average is not None and core_exam
-            else None
+            ssn_grade_details(
+                candidate.exam_id,
+                total,
+                maximum,
+                level_label=candidate.level_label,
+            )["grade"]
+            if maximum else None
         ),
         "top10": _ssn_student_portal_top10(candidate),
         "core_exam": core_exam,

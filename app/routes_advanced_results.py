@@ -915,7 +915,7 @@ def setup_add_level():
     if not name:
         flash("Level name is required.", "danger")
         return redirect(url_for("admin_advanced_results.new_setup"))
-    
+
     # Get max sort_order
     from sqlalchemy import func
     max_order = db.session.query(func.max(AcademicLevel.sort_order)).scalar() or 0
@@ -925,7 +925,7 @@ def setup_add_level():
         sort_order=max_order + 1,
         is_active=True
     )
-    
+
     db.session.add(level)
     audit("System Setup", f"Added academic level: {level.name}")
     db.session.commit()
@@ -5246,6 +5246,10 @@ def grade_management():
     selected_exam = db.session.get(Exam, exam_id) if exam_id else None
     if selected_exam and selected_year and selected_exam.academic_year_id != selected_year.id:
         selected_exam = None
+    ssn_linked_exam = (
+        SsnCoreIntegration.query.filter_by(core_exam_id=selected_exam.id).first()
+        if selected_exam else None
+    )
     
     # Get all years, exams, and levels for selectors
     years = AcademicYear.query.order_by(AcademicYear.name.desc()).all()
@@ -5352,6 +5356,7 @@ def grade_management():
         decimal_step=decimal_step,
         weak_tier_config=report_tiers["weak"],
         fail_tier_config=report_tiers["fail"],
+        ssn_linked_exam=ssn_linked_exam,
         settings=get_settings(),
     )
 

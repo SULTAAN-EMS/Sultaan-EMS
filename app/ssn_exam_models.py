@@ -325,7 +325,12 @@ class SsnExamSubjectCoreMap(db.Model):
 
 
 class SsnTeacherAssignment(db.Model):
-    """SSN-only exam assignment; school and subject are chosen at scan time."""
+    """SSN-only result-entry assignment.
+
+    A teacher may have several rows for one SSN exam and several teachers may
+    share the same subject.  ``ssn_subject_id is NULL`` is retained as the
+    backwards-compatible "all SSN subjects" assignment.
+    """
 
     __tablename__ = "ssn_teacher_assignments"
 
@@ -370,6 +375,9 @@ class SsnTeacherAssignment(db.Model):
     created_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+    # Stable, non-null for every newly-created row.  It lets PostgreSQL and
+    # SQLite enforce the assignment scope without NULL uniqueness surprises.
+    assignment_key = db.Column(db.String(255), nullable=True, unique=True, index=True)
 
     exam = db.relationship("SsnJointExam")
     exam_school = db.relationship("SsnExamSchool")
@@ -383,9 +391,33 @@ class SsnTeacherAssignment(db.Model):
         db.UniqueConstraint(
             "exam_id",
             "teacher_id",
-            name="uq_ssn_teacher_assignment_exam",
+            "ssn_subject_id",
+            "exam_school_id",
+            "academic_year_level_id",
+            "academic_year_class_id",
+            name="uq_ssn_teacher_assignment_scope",
         ),
     )
+
+    @staticmethod
+    def make_assignment_key(
+        exam_id,
+        teacher_id,
+        ssn_subject_id=None,
+        exam_school_id=None,
+        academic_year_level_id=None,
+        academic_year_class_id=None,
+    ):
+        """Return the canonical key for one SSN teacher/scope assignment."""
+        values = (
+            exam_id,
+            teacher_id,
+            ssn_subject_id,
+            exam_school_id,
+            academic_year_level_id,
+            academic_year_class_id,
+        )
+        return "|".join(str(value if value is not None else 0) for value in values)
 
 
 class SsnCandidatePaper(db.Model):

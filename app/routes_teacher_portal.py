@@ -17,7 +17,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from sqlalchemy import and_, func, or_
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import joinedload, selectinload
 
 from . import db
@@ -98,7 +98,7 @@ from .teacher_notifications import (
     TeacherAnnouncementTarget,
 )
 from .workspace_context import WORKSPACE_SESSION_KEY, WORKSPACE_SSN, WORKSPACE_TAYSIIR
-from .ssn_exam_service import ssn_subject_level_key, ssn_subjects_for_level
+from .ssn_exam_service import ssn_class_scope_key, ssn_grade_details, ssn_grade_scale_rows, ssn_parse_score_input, ssn_rescale_score, ssn_subject_level_key, ssn_subject_max_score, ssn_subjects_for_level
 
 teacher_portal_bp = Blueprint("teacher_portal", __name__)
 
@@ -575,6 +575,76 @@ def _ssn_teacher_assignments_for(teacher):
     )
 
 
+def _ssn_compact_scope_label(value):
+    return re.sub(r"[^a-z0-9]+", "", str(value or "").casefold())
+
+
+def _ssn_teacher_assignment_matches_candidate(assignment, candidate):
+    """Check the stored SSN assignment scope against the immutable candidate snapshot."""
+    if not assignment or not candidate:
+        return False
+    if assignment.exam_school_id and assignment.exam_school_id != candidate.exam_school_id:
+        return False
+
+    if assignment.academic_year_level_id:
+        year_level = assignment.academic_year_level
+        candidate_level_key = ssn_subject_level_key(candidate.level_label)
+        assignment_level_key = ssn_subject_level_key(
+            " ".join(
+                str(value or "")
+                for value in (
+                    getattr(year_level, "name", None),
+                    getattr(year_level, "school_stage", None),
+                )
+            )
+        ) if year_level else None
+        if candidate_level_key and assignment_level_key:
+            if candidate_level_key != assignment_level_key:
+                return False
+        elif year_level and _ssn_compact_scope_label(candidate.level_label) != _ssn_compact_scope_label(year_level.name):
+            return False
+
+    if assignment.academic_year_class_id:
+        year_class = assignment.academic_year_class
+        candidate_class_key = ssn_class_scope_key(candidate.class_label)
+        assignment_class_key = ssn_class_scope_key(getattr(year_class, "name", None)) if year_class else None
+        if candidate_class_key and assignment_class_key:
+            if candidate_class_key != assignment_class_key:
+                return False
+        elif year_class and _ssn_compact_scope_label(candidate.class_label) != _ssn_compact_scope_label(year_class.name):
+            return False
+    return True
+
+
+def _ssn_teacher_assignment_priority(assignment, subject_id=None):
+    """Prefer a subject-specific, class-specific assignment for one candidate."""
+    return (
+        1 if subject_id is not None and assignment.ssn_subject_id == subject_id else 0,
+        1 if assignment.academic_year_class_id else 0,
+        1 if assignment.academic_year_level_id else 0,
+        1 if assignment.exam_school_id else 0,
+        assignment.id or 0,
+    )
+
+
+def _ssn_teacher_assignments_for_candidate(assignments, candidate):
+    return [
+        item for item in (assignments or [])
+        if item.exam_id == candidate.exam_id
+        and _ssn_teacher_assignment_matches_candidate(item, candidate)
+    ]
+
+
+def _ssn_teacher_subjects_for_assignment(assignment, candidate):
+    """Return only subjects this teacher may enter for this candidate."""
+    if not assignment or not candidate or not _ssn_teacher_assignment_matches_candidate(assignment, candidate):
+        return []
+    subjects = ssn_subjects_for_level(assignment.exam_id, candidate.level_label)
+    if assignment.ssn_subject_id is None:
+        return subjects
+    return [subject for subject in subjects if subject.id == assignment.ssn_subject_id]
+
+
 def _ssn_teacher_assignment_or_404(teacher, assignment_id):
     return (
         SsnTeacherAssignment.query
@@ -626,11 +696,39 @@ def _ssn_teacher_result_rows(assignment, candidates, subject_id=None):
     rows = []
     for candidate in candidates:
         result = results.get(candidate.id)
+        current_max_score = (
+            ssn_subject_max_score(
+                assignment.exam_id,
+                result.subject if result else None,
+                candidate.level_label,
+                subject_id=subject_id,
+            )
+            if result
+            else None
+        )
+        display_points = (
+            ssn_rescale_score(result.points, result.max_score, current_max_score)
+            if result and result.points is not None and current_max_score is not None
+            else result.points if result else None
+        )
+        grade_details = (
+            ssn_grade_details(
+                assignment.exam_id,
+                display_points,
+                current_max_score,
+                level_label=candidate.level_label,
+            )
+            if result and display_points is not None and current_max_score and _ssn_teacher_result_kind(result.status) == "present"
+            else {"percentage": None, "grade": None}
+        )
         rows.append({
             "candidate": candidate,
             "result": result,
+            "display_points": display_points,
             "kind": _ssn_teacher_result_kind(result.status) if result else "present",
             "phase": _ssn_teacher_result_phase(result.status) if result else "draft",
+            "percentage": grade_details["percentage"],
+            "grade": grade_details["grade"],
             "submission_count": _ssn_teacher_submission_count(result),
             "submission_limit": SSN_RESULT_MAX_SUBMISSIONS,
         })
@@ -1324,34 +1422,61 @@ def ssn_result_entry():
     _, ssn_organization = _teacher_login_brand("/teacher/ssn-result-entry")
     assignments = _ssn_teacher_assignments_for(teacher)
     selected_id = request.args.get("assignment_id", type=int)
+    explicit_assignment = bool(selected_id)
     assignment = None
     if selected_id:
         assignment = next((item for item in assignments if item.id == selected_id), None)
         if assignment is None:
             abort(404)
-    elif assignments:
-        assignment = assignments[0]
 
     candidate_id = request.args.get("candidate_id", type=int)
     candidate_code = (request.args.get("candidate_code") or "").strip()
     qr_token = (request.args.get("qr_token") or "").strip()
     candidate = None
     lookup_error = None
-    if assignment and candidate_id:
+    # A QR sticker identifies the candidate, not a subject.  When the scan
+    # arrives without an explicit assignment, resolve the exam first and then
+    # combine all subject assignments that belong to this teacher.
+    if not explicit_assignment and assignments and (candidate_id or qr_token or candidate_code):
+        exam_ids = {item.exam_id for item in assignments}
+        candidate_query = SsnExamCandidate.query.filter(
+            SsnExamCandidate.exam_id.in_(exam_ids),
+            SsnExamCandidate.status.notin_(("withdrawn", "deleted")),
+        )
+        if candidate_id:
+            candidate = candidate_query.filter(SsnExamCandidate.id == candidate_id).first()
+        elif qr_token:
+            candidate = candidate_query.filter(SsnExamCandidate.qr_token == qr_token).first()
+        elif candidate_code:
+            candidate = candidate_query.filter(
+                func.upper(SsnExamCandidate.candidate_code) == candidate_code.upper()
+            ).first()
+        if candidate:
+            candidate_assignments = _ssn_teacher_assignments_for_candidate(assignments, candidate)
+            if candidate_assignments:
+                assignment = max(candidate_assignments, key=_ssn_teacher_assignment_priority)
+            else:
+                assignment = next((item for item in assignments if item.exam_id == candidate.exam_id), None)
+        elif assignments:
+            assignment = assignments[0]
+    elif assignments:
+        assignment = assignments[0]
+
+    if assignment and candidate_id and candidate is None:
         candidate = SsnExamCandidate.query.filter_by(
             id=candidate_id,
             exam_id=assignment.exam_id,
         ).filter(SsnExamCandidate.status.notin_(("withdrawn", "deleted"))).first()
         if not candidate:
             lookup_error = "Ardaygaas kuma jiro SSN exam-kan."
-    elif assignment and qr_token:
+    elif assignment and qr_token and candidate is None:
         candidate = SsnExamCandidate.query.filter_by(
             qr_token=qr_token,
             exam_id=assignment.exam_id,
         ).filter(SsnExamCandidate.status.notin_(("withdrawn", "deleted"))).first()
         if not candidate:
             lookup_error = "QR-gaasi kuma xirna imtixaan-gale SSN-kan."
-    elif assignment and candidate_code:
+    elif assignment and candidate_code and candidate is None:
         # Prefer the immutable SSN reference code. A name is only a fallback,
         # and ambiguous names must never silently select the wrong candidate.
         active_candidate_query = SsnExamCandidate.query.filter(
@@ -1413,13 +1538,54 @@ def ssn_result_entry():
 
     candidates = [candidate] if candidate else []
     selected_subject_id = request.args.get("subject_id", type=int)
-    subjects = (
-        ssn_subjects_for_level(assignment.exam_id, candidate.level_label)
-        if assignment and candidate else []
-    )
+    subject_assignment_ids = {}
+    if candidate:
+        matching_assignments = _ssn_teacher_assignments_for_candidate(assignments, candidate)
+        if matching_assignments:
+            # assignment_id selects the SSN exam context only.  A teacher can
+            # have several scoped rows, so always aggregate every matching
+            # level/class/subject assignment for the scanned candidate.
+            assignment = max(matching_assignments, key=_ssn_teacher_assignment_priority)
+
+        subjects_by_id = {}
+        for subject_assignment in matching_assignments:
+            for subject in _ssn_teacher_subjects_for_assignment(subject_assignment, candidate):
+                subjects_by_id.setdefault(subject.id, subject)
+        subjects = sorted(
+            subjects_by_id.values(),
+            key=lambda item: (item.sort_order or 0, (item.name or "").casefold(), item.id),
+        )
+        for subject in subjects:
+            eligible_assignments = [
+                item for item in matching_assignments
+                if subject in _ssn_teacher_subjects_for_assignment(item, candidate)
+            ]
+            if eligible_assignments:
+                subject_assignment_ids[subject.id] = max(
+                    eligible_assignments,
+                    key=lambda item: _ssn_teacher_assignment_priority(item, subject.id),
+                ).id
+        if not subjects and not lookup_error:
+            lookup_error = "Macallinkan maaddo SSN ah looma xilsaarin heerka ardaygan."
+    else:
+        subjects = []
     if selected_subject_id and not any(subject.id == selected_subject_id for subject in subjects):
         selected_subject_id = None
+    subject_max_scores = {
+        subject.id: ssn_subject_max_score(assignment.exam_id, subject, candidate.level_label)
+        for subject in subjects
+    } if assignment and candidate else {}
     rows = _ssn_teacher_result_rows(assignment, candidates, selected_subject_id) if assignment else []
+    selected_row = rows[0] if rows else None
+    selected_result = selected_row.get("result") if selected_row else None
+    # Grade Management is the live source of truth. Do not let an older
+    # result snapshot (often /100) widen the current entry field when the
+    # configured maximum is /10.
+    entry_max_score = subject_max_scores.get(selected_subject_id)
+    ssn_grade_scales = ssn_grade_scale_rows(
+        assignment.exam_id,
+        candidate.level_label if candidate else None,
+    ) if assignment else []
     subject_scope_label = {
         "secondary": "Dugsi Sare · Form 4",
         "middle": "Dugsi Dhexe · 8aad",
@@ -1442,6 +1608,10 @@ def ssn_result_entry():
         subjects=subjects,
         subject_scope_label=subject_scope_label,
         selected_subject_id=selected_subject_id,
+        subject_assignment_ids=subject_assignment_ids,
+        ssn_grade_scales=ssn_grade_scales,
+        subject_max_scores=subject_max_scores,
+        entry_max_score=entry_max_score,
         lookup_error=lookup_error,
         editing_locked=editing_locked,
         now=datetime.utcnow(),
@@ -1516,7 +1686,7 @@ def ssn_result_entry_save():
         exam_id=assignment.exam_id,
         is_active=True,
     ).first() if subject_id else None
-    allowed_subjects = ssn_subjects_for_level(assignment.exam_id, candidate.level_label)
+    allowed_subjects = _ssn_teacher_subjects_for_assignment(assignment, candidate)
     allowed_subject_ids = {item.id for item in allowed_subjects}
     if not subject:
         flash("Dooro maaddada SSN ee natiijada.", "warning")
@@ -1533,14 +1703,33 @@ def ssn_result_entry_save():
             subject_id=subject.id,
         ).filter(SsnCandidateResult.candidate_id.in_(list(candidate_by_id))).all()
     } if candidate_by_id else {}
-    max_score = Decimal(str(subject.max_score or "100"))
+    configured_max_score = ssn_subject_max_score(
+        assignment.exam_id,
+        subject,
+        candidate.level_label,
+    )
     errors = []
     changed = 0
     now = datetime.utcnow()
 
     for candidate in candidates:
         result = existing_by_candidate.get(candidate.id)
+        # Always validate against the live Grade Management maximum. A
+        # historical result snapshot must never make a current /10 field
+        # accept /100 values.
+        row_max_score = configured_max_score
         phase = _ssn_teacher_result_phase(result.status) if result else "draft"
+        if (
+            result
+            and result.entered_by_id
+            and result.entered_by_id != current_user.id
+            and phase not in {"approved", "locked"}
+        ):
+            errors.append(
+                f"{candidate.full_name_snapshot} · {subject.name} waxaa hadda haya macallin kale; "
+                "admin-ku ha dib u furo ama ha beddelo xilsaarista ka hor sixid."
+            )
+            continue
         raw_state = request.form.get(f"state_{candidate.id}")
         raw_points = request.form.get(f"points_{candidate.id}")
         # A published/locked result remains protected. A submitted result may
@@ -1574,12 +1763,15 @@ def ssn_result_entry_save():
                     # A draft may be created before the marker has entered a score.
                     points = None
             else:
-                points, error = _parse_result_entry_score(raw_points)
+                points, error = ssn_parse_score_input(raw_points, row_max_score)
                 if error:
-                    errors.append(f"Dhibcaha {candidate.full_name_snapshot} waa khaldan yihiin.")
+                    if error == "over_max":
+                        errors.append(f"Dhibcaha {candidate.full_name_snapshot} kama badnaan karaan {row_max_score}.")
+                    else:
+                        errors.append(f"Dhibcaha {candidate.full_name_snapshot} waa khaldan yihiin.")
                     continue
-                if points > max_score:
-                    errors.append(f"Dhibcaha {candidate.full_name_snapshot} kama badnaan karaan {max_score}.")
+                if points > row_max_score:
+                    errors.append(f"Dhibcaha {candidate.full_name_snapshot} kama badnaan karaan {row_max_score}.")
                     continue
 
         if result is None:
@@ -1587,7 +1779,7 @@ def ssn_result_entry_save():
                 exam_id=assignment.exam_id,
                 candidate_id=candidate.id,
                 subject_id=subject.id,
-                max_score=max_score,
+                max_score=row_max_score,
                 submission_count=1 if action == "submit" else 0,
             )
             db.session.add(result)
@@ -1613,7 +1805,7 @@ def ssn_result_entry_save():
             if action == "submit":
                 result.submission_count = next_submission_count
         result.points = points
-        result.max_score = max_score
+        result.max_score = row_max_score
         result.status = _ssn_teacher_result_status(raw_state, "submitted" if action == "submit" else "draft")
         result.entered_by_id = current_user.id
         result.submitted_at = now if action == "submit" else None
@@ -1644,7 +1836,24 @@ def ssn_result_entry_save():
                 "submission_limit": SSN_RESULT_MAX_SUBMISSIONS,
             },
         )
-        db.session.commit()
+        try:
+            db.session.commit()
+        except IntegrityError:
+            # Two teachers can submit at the same moment.  The SSN
+            # candidate/subject unique key wins atomically; never create a
+            # second result or leak a legacy Taysiir record.
+            db.session.rollback()
+            flash(
+                "Natiijadan waxaa isla waqtigaas gelinaya macallin kale. "
+                "Fadlan dib u akhri xaaladda oo isku day mar kale.",
+                "warning",
+            )
+            return redirect(url_for(
+                "teacher_portal.ssn_result_entry",
+                assignment_id=assignment.id,
+                candidate_id=candidate.id,
+                subject_id=subject.id,
+            ))
         if action == "submit":
             flash(
                 f"Guul: {candidate.full_name_snapshot} · {subject.name} waxaa loo gudbiyey Review. "

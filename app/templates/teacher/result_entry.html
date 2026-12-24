@@ -44,7 +44,7 @@
       <section class="ssn-teacher-bridge" aria-label="Xilsaarista SSN">
         <div class="ssn-teacher-bridge-copy"><span class="ssn-teacher-bridge-mark"><i class="fa-solid fa-globe" aria-hidden="true"></i></span><div><strong>Waxaad leedahay xilsaaris SSN</strong><small>Gelinta SSN waxay ku jirtaa bog gaar ah; xogta Taysiir halkaan lama beddelayo.</small></div></div>
         <div class="ssn-teacher-bridge-links">
-          {% for ssn_assignment in ssn_teacher_assignments %}<a class="ssn-teacher-bridge-link" href="{{ url_for('teacher_portal.ssn_result_entry', assignment_id=ssn_assignment.id) }}"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i><span>{{ ssn_assignment.exam.title }} · {{ ssn_assignment.ssn_subject.name }}</span></a>{% endfor %}
+          {% for ssn_assignment in ssn_teacher_assignments %}<a class="ssn-teacher-bridge-link" href="{{ url_for('teacher_portal.ssn_result_entry', assignment_id=ssn_assignment.id) }}"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i><span>{{ ssn_assignment.exam.title }} · {{ ssn_assignment.ssn_subject.name if ssn_assignment.ssn_subject else 'Dhammaan maaddooyinka' }}</span></a>{% endfor %}
         </div>
       </section>
     {% endif %}

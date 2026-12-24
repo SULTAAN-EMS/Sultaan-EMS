@@ -4,13 +4,14 @@ import secrets
 import re
 import string
 import unicodedata
+from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import func
 from sqlalchemy.orm import joinedload
 
 from . import db
 from .enrollment_service import create_enrollment
-from .models import AcademicYearClass, AcademicYearLevel, AcademicYearSubject, Student
+from .models import AcademicYearClass, AcademicYearLevel, AcademicYearSubject, Exam, Student
 from .ssn_exam_models import (
     SsnAdmissionCard,
     SsnCandidateCoreMap,
@@ -19,6 +20,7 @@ from .ssn_exam_models import (
     SsnExamSubject,
     SsnExamSubjectCoreMap,
     SsnJointExam,
+    SsnCoreIntegration,
     SsnOrganization,
     SsnSchool,
 )
@@ -39,6 +41,17 @@ def ssn_subject_level_key(value):
     if any(token in normalized for token in ("dugsi dhexe", "middle", "primary", "upper primary", "lower primary", "grade 8", "8aad", "8 aad", "8th")):
         return "middle"
     return None
+
+
+def ssn_class_scope_key(value):
+    """Normalize SSN class labels so equivalent labels share one scope."""
+    normalized = " ".join(str(value or "").casefold().replace("-", " ").split())
+    compact = re.sub(r"[^a-z0-9]+", "", normalized)
+    if re.search(r"(?:form|f)\s*\.?\s*4\b", normalized) or "12aad" in compact or compact == "12":
+        return "form4"
+    if re.search(r"(?:grade|class|fasal)?\s*8\s*(?:aad|th|)?\b", normalized) or compact in {"8aad", "8th", "grade8", "class8", "8"}:
+        return "grade8"
+    return compact
 
 
 def ssn_subject_level_groups(exam_id, subjects=None):
@@ -102,6 +115,233 @@ def ssn_subjects_for_level(exam_id, level_label):
     if not key:
         return []
     return ssn_subject_level_groups(exam_id).get(key, [])
+
+
+def ssn_core_exam_id(ssn_exam_id):
+    """Return the central Results Hub exam connected to an SSN exam.
+
+    SSN deliberately keeps its candidate/result rows isolated.  Grade rules
+    are the exception: the central Grade Management page is the single source
+    of truth, so this small bridge is used by every SSN result consumer.
+    """
+    if not ssn_exam_id:
+        return None
+    integration = SsnCoreIntegration.query.filter_by(ssn_exam_id=ssn_exam_id).first()
+    return integration.core_exam_id if integration else None
+
+
+def ssn_core_level_id(ssn_exam_id, level_label=None, subject_id=None):
+    """Resolve the exact core academic level for an SSN candidate.
+
+    The linked core exam can contain both SSN scopes.  Looking up a marking
+    configuration by exam alone therefore gives the wrong full mark whenever
+    Form 4 and 8aad have different configurations.  Subject mappings are the
+    stable bridge because they already carry the year-level identity.
+    """
+    level_key = ssn_subject_level_key(level_label)
+    query = (
+        SsnExamSubjectCoreMap.query
+        .join(SsnExamSubject, SsnExamSubject.id == SsnExamSubjectCoreMap.ssn_subject_id)
+        .filter(SsnExamSubject.exam_id == ssn_exam_id)
+        .options(
+            joinedload(SsnExamSubjectCoreMap.core_year_subject)
+            .joinedload(AcademicYearSubject.academic_year_level),
+        )
+    )
+    if subject_id:
+        query = query.filter(SsnExamSubjectCoreMap.ssn_subject_id == subject_id)
+
+    matches = []
+    for mapping in query.all():
+        level = getattr(mapping.core_year_subject, "academic_year_level", None)
+        key = ssn_subject_level_key(
+            " ".join(
+                str(value or "")
+                for value in (getattr(level, "name", None), getattr(level, "school_stage", None))
+            )
+        )
+        if key:
+            matches.append((key, level.id))
+
+    if level_key:
+        exact = [level_id for key, level_id in matches if key == level_key]
+        return exact[0] if exact else None
+    unique_level_ids = list(dict.fromkeys(level_id for _key, level_id in matches))
+    return unique_level_ids[0] if len(unique_level_ids) == 1 else None
+
+
+def ssn_marking_configuration(ssn_exam_id, level_label=None, subject_id=None):
+    """Return the Grade Management configuration for one SSN level."""
+    core_exam_id = ssn_core_exam_id(ssn_exam_id)
+    if not core_exam_id:
+        return None
+    core_exam = db.session.get(Exam, core_exam_id)
+    core_level_id = ssn_core_level_id(ssn_exam_id, level_label, subject_id=subject_id)
+    if not core_exam or not core_level_id:
+        return None
+    from .services import get_exam_marking_configuration
+
+    return get_exam_marking_configuration(core_exam, academic_year_level_id=core_level_id)
+
+
+def ssn_subject_max_score(ssn_exam_id, subject, level_label=None, *, subject_id=None):
+    """Return the SSN entry maximum from Grade Management, with safe fallback.
+
+    ``SsnExamSubject.max_score`` remains a snapshot for compatibility and for
+    historical papers.  New SSN entry surfaces use the exact core
+    exam/level configuration when one exists; this keeps the SSN page and the
+    Grade Management page on one live source without rewriting old results.
+    """
+    fallback = getattr(subject, "max_score", None) if subject is not None else None
+    try:
+        fallback = Decimal(str(fallback or "100"))
+    except (InvalidOperation, TypeError, ValueError):
+        fallback = Decimal("100")
+    configuration = ssn_marking_configuration(
+        ssn_exam_id,
+        level_label,
+        subject_id=subject_id or getattr(subject, "id", None),
+    )
+    if configuration and configuration.default_full_marks is not None:
+        try:
+            configured = Decimal(str(configuration.default_full_marks))
+            if configured.is_finite() and configured > 0:
+                return configured
+        except (InvalidOperation, TypeError, ValueError):
+            pass
+    return fallback
+
+
+def ssn_score_for_core(points, source_max_score, core_max_score):
+    """Convert an SSN raw mark to the linked core exam's raw maximum."""
+    try:
+        source_max = Decimal(str(source_max_score))
+        core_max = Decimal(str(core_max_score))
+        value = Decimal(str(points or 0))
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValueError("SSN natiijadan max score sax ah ma leh.")
+    if not source_max.is_finite() or not core_max.is_finite() or source_max <= 0 or core_max <= 0:
+        raise ValueError("SSN natiijadan max score sax ah ma leh.")
+    if not value.is_finite():
+        raise ValueError("SSN natiijada dhibcaheedu sax ma aha.")
+    return (value / source_max * core_max).quantize(Decimal("0.01"))
+
+
+def ssn_parse_score_input(raw_value, max_score):
+    """Parse an SSN mark, including the two-decimal keypad shortcut.
+
+    A marker may type ``4567`` for ``45.67`` or ``898`` for ``8.98``. The
+    shortcut is used only when the direct integer is above the configured
+    maximum; normal values such as ``45`` and ``100`` remain unchanged.
+    """
+    raw = str(raw_value or "").strip().replace(",", ".")
+    if not raw or not re.fullmatch(r"\d+(?:\.\d+)?", raw):
+        return None, "invalid"
+    try:
+        maximum = Decimal(str(max_score))
+        value = Decimal(raw)
+    except (InvalidOperation, TypeError, ValueError):
+        return None, "invalid"
+    if not maximum.is_finite() or maximum <= 0 or not value.is_finite() or value < 0:
+        return None, "invalid"
+
+    max_integer_digits = len(str(int(maximum)))
+    if (
+        "." not in raw
+        and value > maximum
+        and len(raw) > max_integer_digits
+        and not raw.endswith("00")
+    ):
+        shortcut = Decimal(f"{raw[:-2]}.{raw[-2:]}")
+        if shortcut <= maximum:
+            value = shortcut
+
+    if value > maximum:
+        return None, "over_max"
+    try:
+        normalized = value.quantize(Decimal("0.01"))
+    except InvalidOperation:
+        return None, "invalid"
+    if value != normalized:
+        return None, "precision"
+    return normalized, None
+
+
+def ssn_rescale_score(points, source_max_score, target_max_score):
+    """Display an older SSN mark on the currently configured maximum.
+
+    SSN results keep the maximum that was active when they were saved. When
+    Grade Management changes that maximum, entry pages still need to show the
+    same percentage on the new scale instead of exposing an old ``/100``
+    value in a ``/10`` field.
+    """
+    try:
+        value = Decimal(str(points))
+        source_max = Decimal(str(source_max_score))
+        target_max = Decimal(str(target_max_score))
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+    if not all(item.is_finite() for item in (value, source_max, target_max)):
+        return None
+    if source_max <= 0 or target_max <= 0 or value < 0:
+        return None
+    return (value / source_max * target_max).quantize(Decimal("0.01"))
+
+
+def ssn_grade_details(ssn_exam_id, points, max_score, level_label=None):
+    """Resolve an SSN mark through the central Grade Management scale.
+
+    SSN subjects can have a raw maximum other than 100.  Grade scales are
+    configured in the main system and are evaluated in percentage space, so
+    the raw SSN mark is normalized before the shared resolver is called.
+    """
+    try:
+        raw_points = Decimal(str(points))
+        raw_max = Decimal(str(max_score))
+    except (InvalidOperation, TypeError, ValueError):
+        return {"percentage": None, "grade": None}
+    if not raw_points.is_finite() or not raw_max.is_finite() or raw_max <= 0:
+        return {"percentage": None, "grade": None}
+
+    percentage = (raw_points / raw_max * Decimal("100")).quantize(Decimal("0.01"))
+    from .services import grade_for, grade_for_from_cache, load_grade_scale_cache
+
+    core_exam_id = ssn_core_exam_id(ssn_exam_id)
+    configuration = ssn_marking_configuration(ssn_exam_id, level_label)
+    cache = load_grade_scale_cache(
+        core_exam_id,
+        full_marks=configuration.default_full_marks if configuration else None,
+    ) if core_exam_id else None
+    grade = (
+        grade_for_from_cache(percentage, cache)
+        if cache is not None
+        else grade_for(percentage, exam_id=core_exam_id)
+    )
+
+    return {
+        "percentage": float(percentage),
+        "grade": grade,
+    }
+
+
+def ssn_grade_scale_rows(ssn_exam_id, level_label=None):
+    """Return the active central scale in percentage space for SSN live UI."""
+    from .services import load_grade_scale_cache
+
+    configuration = ssn_marking_configuration(ssn_exam_id, level_label)
+    cache = load_grade_scale_cache(
+        ssn_core_exam_id(ssn_exam_id),
+        full_marks=configuration.default_full_marks if configuration else None,
+    )
+    rows = cache.get("exam") or cache.get("global") or cache.get("fallback") or []
+    return [
+        {
+            "min_score": float(row["min_score"]),
+            "max_score": float(row["max_score"]),
+            **row["payload"],
+        }
+        for row in rows
+    ]
 
 
 def _reference_code_config(organization=None):

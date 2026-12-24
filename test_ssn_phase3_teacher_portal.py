@@ -46,12 +46,31 @@ class SsnPhase3TeacherPortalTests(unittest.TestCase):
         self.assertTrue(table.c.exam_school_id.nullable)
         self.assertTrue(table.c.ssn_subject_id.nullable)
         self.assertTrue(table.c.academic_year_level_id.nullable)
+        self.assertIn("assignment_key", table.c)
         unique_columns = {
             tuple(column.name for column in constraint.columns)
             for constraint in table.constraints
-            if getattr(constraint, "name", "") == "uq_ssn_teacher_assignment_exam"
+            if getattr(constraint, "name", "") == "uq_ssn_teacher_assignment_scope"
         }
-        self.assertIn(("exam_id", "teacher_id"), unique_columns)
+        self.assertIn(
+            (
+                "exam_id",
+                "teacher_id",
+                "ssn_subject_id",
+                "exam_school_id",
+                "academic_year_level_id",
+                "academic_year_class_id",
+            ),
+            unique_columns,
+        )
+
+    def test_ssn_assignment_keys_allow_shared_subjects_without_duplicates(self):
+        first_teacher = SsnTeacherAssignment.make_assignment_key(1, 10, 20)
+        second_teacher = SsnTeacherAssignment.make_assignment_key(1, 11, 20)
+        second_subject = SsnTeacherAssignment.make_assignment_key(1, 10, 21)
+        self.assertNotEqual(first_teacher, second_teacher)
+        self.assertNotEqual(first_teacher, second_subject)
+        self.assertEqual(first_teacher, SsnTeacherAssignment.make_assignment_key(1, 10, 20))
 
     def test_ssn_teacher_console_uses_scan_or_manual_lookup(self):
         source = Path("app/templates/teacher/ssn_result_entry.html").read_text(encoding="utf-8")

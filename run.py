@@ -12,6 +12,7 @@ from migrations.phase_68_ssn_result_resubmission import upgrade as make_ssn_resu
 from migrations.phase_69_ssn_import_dedupe import upgrade as make_ssn_import_dedupe
 from migrations.phase_70_ssn_reference_code_backfill import upgrade as backfill_ssn_reference_codes
 from migrations.phase_71_ssn_canonical_level_class import upgrade as canonicalize_ssn_level_class
+from migrations.phase_72_ssn_multi_teacher_subject_assignments import upgrade as make_ssn_multi_teacher_subject_assignments
 
 apply_teacher_result_report_migrations(os.getenv("DATABASE_URL"))
 # The local SQLite process does not use the production migration chain, but it
@@ -32,6 +33,9 @@ backfill_ssn_reference_codes()
 # Keep every SSN candidate snapshot canonical: level is Dugsi Sare/Dugsi Dhexe,
 # while Form 4/8aad remain class values. This is SSN-only data repair.
 canonicalize_ssn_level_class()
+# Allow several teachers to share one SSN subject and one teacher to receive
+# several subject assignments without touching legacy teacher-result tables.
+make_ssn_multi_teacher_subject_assignments()
 
 app = create_app()
 

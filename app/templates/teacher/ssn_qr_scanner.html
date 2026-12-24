@@ -26,7 +26,7 @@
   const video = document.getElementById('ssnQrVideo');
   const status = document.getElementById('ssnScanStatus');
   const retry = document.getElementById('ssnScanRetry');
-  const entryUrl = {{ url_for('teacher_portal.ssn_result_entry', assignment_id=assignment.id)|tojson }};
+  const entryUrl = {{ url_for('teacher_portal.ssn_result_entry')|tojson }};
   let scanner;
   let navigating = false;
   function setStatus(message, type) {

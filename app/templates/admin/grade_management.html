@@ -61,6 +61,11 @@
         <p><strong>Global Scale:</strong> This exam uses the global grade scale until custom rows are saved for the selected exam.</p>
       </div>
     {% endif %}
+    {% if ssn_linked_exam %}
+      <div class="results-info-banner" style="border-color:#b7e4d9; background:#f0fdf9; color:#116b61;">
+        <p><i class="fa-solid fa-link"></i> <strong>SSN ku xiran:</strong> {{ ssn_linked_exam.ssn_exam.title }} wuxuu si toos ah u isticmaalaa grade scale-kan. Isbeddel kasta oo la keydiyo wuxuu ka muuqanayaa SSN teacher entry, review, portalka ardayga iyo PDF-yada.</p>
+      </div>
+    {% endif %}
 
     <section class="rh-table-card" style="padding: 24px; margin-bottom: 24px; border-radius: 16px; border-left: 5px solid #2563eb; background: linear-gradient(135deg, #eff6ff, #ffffff 58%);">
       <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:18px;">
