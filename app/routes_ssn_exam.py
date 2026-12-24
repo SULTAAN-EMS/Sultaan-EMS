@@ -20,7 +20,6 @@ from werkzeug.security import check_password_hash
 from . import db
 from .cloudinary_service import upload_image
 from .models import (
-    AcademicClass,
     AcademicYearClass,
     AcademicYearClassSubjectExclusion,
     AcademicYearLevel,
@@ -55,7 +54,7 @@ from .ssn_exam_models import (
     SsnTeacherAssignment,
 )
 from .ssn_exam_service import _new_candidate_code, _reference_code_config, _reference_code_matches_config, copy_student_snapshot, create_external_snapshot, ensure_candidate_reference_code, issue_admission_card, migrate_legacy_school_student_ids, prepare_core_roster, preview_next_school_student_id, ssn_class_scope_key, ssn_grade_details, ssn_parse_score_input, ssn_rescale_score, ssn_score_for_core, ssn_subject_level_groups, ssn_subject_level_key, ssn_subject_max_score, ssn_subjects_for_level, sync_copied_candidate_maps
-from .ssn_import import build_import_summary, create_ssn_candidate_template, import_candidate_rows, is_middle_level, is_secondary_level, parse_candidate_file, validate_against_exam, validate_candidate_fields
+from .ssn_import import SSN_CLASS_FORM4, SSN_CLASS_GRADE8, SSN_LEVEL_MIDDLE, SSN_LEVEL_SECONDARY, build_import_summary, create_ssn_candidate_template, import_candidate_rows, is_middle_level, is_secondary_level, parse_candidate_file, validate_against_exam, validate_candidate_fields
 from .ssn_duplicates import find_candidate_duplicate_groups
 from .security import ALLOWED_PHOTOS, allowed_file
 from .services import resolve_subject_max_score
@@ -2429,38 +2428,16 @@ def _apply_candidate_change_snapshot(candidate, snapshot):
 
 
 def _ssn_submission_class_options():
-    """Return active SSN classes with a separate Level scope."""
-    rows = (
-        AcademicClass.query
-        .filter_by(is_active=True)
-        .order_by(AcademicClass.sort_order.asc(), AcademicClass.name.asc())
-        .all()
-    )
-    options = []
-    seen = set()
-    for row in rows:
-        label = (row.name or "").strip()
-        normalized = label.casefold().replace("-", " ")
-        if not label:
-            continue
-        if "form 4" in normalized or "form four" in normalized or "4aad" in normalized:
-            scope = "Dugsi Sare"
-            display_label = "Form 4" if normalized in {"form 4", "form four", "4aad"} else label
-        elif "grade 8" in normalized or "8aad" in normalized or "class 8" in normalized:
-            scope = "Dugsi Dhexe"
-            display_label = "8aad" if normalized in {"grade 8", "8aad", "class 8"} else label
-        else:
-            continue
-        key = (scope, display_label.casefold())
-        if key in seen:
-            continue
-        seen.add(key)
-        options.append({"label": display_label, "scope": scope})
-    if not any(item["scope"] == "Dugsi Sare" for item in options):
-        options.append({"label": "Form 4", "scope": "Dugsi Sare"})
-    if not any(item["scope"] == "Dugsi Dhexe" for item in options):
-        options.append({"label": "8aad", "scope": "Dugsi Dhexe"})
-    return options
+    """Return the fixed SSN-only level/class choices.
+
+    SSN is an isolated exam workspace.  It must never read the legacy
+    ``AcademicClass`` table because that table belongs to the original Taysiir
+    system and may contain unrelated classes, sections, or school setup.
+    """
+    return [
+        {"label": SSN_CLASS_FORM4, "scope": SSN_LEVEL_SECONDARY},
+        {"label": SSN_CLASS_GRADE8, "scope": SSN_LEVEL_MIDDLE},
+    ]
 
 
 @ssn_submission_bp.route("/submit/login", methods=["GET", "POST"])

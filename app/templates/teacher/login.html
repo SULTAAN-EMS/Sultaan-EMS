@@ -76,7 +76,7 @@
         {% if ssn_login %}<p>Waaxda gelinta natiijooyinka SSN</p>{% endif %}
       </div>
 
-      <form class="tl-form" method="post" action="{{ url_for('teacher_portal.login', next=request.args.get('next')) }}">
+      <form class="tl-form" method="post" action="{{ url_for('teacher_portal.login', next=request.args.get('next')) }}" autocomplete="on">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label class="tl-field" for="tl-username">
           <span>Magaca isticmaalaha</span>

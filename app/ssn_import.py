@@ -108,9 +108,11 @@ def _compact_label(value):
 def _class_scope(value):
     """Return the SSN level and canonical class represented by a class value."""
     compact = _compact_label(value)
-    if re.search(r"\bform\s*(4|four)\b|\bf\s*\.?\s*4\b|\b12\s*aad\b|\bgrade\s*12\b", compact):
+    # SSN has one class per level. Keep section variants such as "Form 4-A"
+    # and unrelated legacy/Taysiir classes out of the isolated SSN roster.
+    if compact in {"form 4", "form four", "f 4", "f4", "4aad", "12 aad", "12aad", "grade 12"}:
         return SSN_LEVEL_SECONDARY, SSN_CLASS_FORM4
-    if re.search(r"\bgrade\s*8\b|\b8\s*aad\b|\bclass\s*8\b|\bg\s*8\b", compact):
+    if compact in {"grade 8", "8 aad", "8aad", "class 8", "g 8", "g8", "8th"}:
         return SSN_LEVEL_MIDDLE, SSN_CLASS_GRADE8
     return None, None
 

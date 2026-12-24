@@ -27,6 +27,9 @@
       --danger: #c43d50;
     }
     * { box-sizing: border-box; }
+    .ssn-draft-notice { display: flex; align-items: center; gap: 9px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid #b9e8dc; border-radius: 12px; color: #075e58; background: #effcf8; font-size: .72rem; font-weight: 800; line-height: 1.35; }
+    .ssn-draft-notice i { color: #0f8b83; }
+    .ssn-draft-notice button { margin-left: auto; flex: 0 0 auto; border: 0; border-radius: 8px; padding: 6px 9px; color: #0b625b; background: #d8f5ed; font: inherit; font-size: .67rem; font-weight: 900; cursor: pointer; }
     body {
       margin: 0;
       min-height: 100vh;
@@ -372,7 +375,9 @@
     <section class="workspace">
       <section class="panel">
         <div class="panel-head"><div class="panel-title"><span class="panel-icon"><i class="fa-solid fa-user-plus" aria-hidden="true"></i></span><div><h2>Diiwaangeli Imtixaan-gale</h2></div></div><span class="panel-badge"><i class="fa-solid fa-lock" aria-hidden="true"></i> Secure</span></div>
-        <form class="form candidate-form" method="post" enctype="multipart/form-data" action="{{ url_for('ssn_submission.submit_candidate') }}" novalidate>
+        <div data-ssn-draft-scope>
+        <div class="ssn-draft-notice" data-ssn-draft-notice hidden><i class="fa-solid fa-rotate-left" aria-hidden="true"></i><span>Xogtii foomka ee hore ayaa la soo celiyey. Waxaad sii wadan kartaa ama nadiifin kartaa.</span><button type="button" data-ssn-draft-clear>Nadiifi</button></div>
+        <form class="form candidate-form" method="post" enctype="multipart/form-data" action="{{ url_for('ssn_submission.submit_candidate') }}" data-ssn-draft-key="candidate-{{ membership.id }}" novalidate>
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <div class="field full"><label for="fullName"><i class="fa-solid fa-id-card" aria-hidden="true"></i> Magaca oo buuxa <span class="required-mark" aria-hidden="true">*</span></label><span class="control name-control"><i class="fa-solid fa-user" aria-hidden="true"></i><input id="fullName" name="full_name" autocomplete="name" placeholder="Geli ugu yaraan 4 magac, tusaale Maxamed Cabdi Xasan Cali" aria-describedby="fullNameHint" required><span id="nameStatus" class="name-status" role="status" aria-live="polite"><span id="nameStatusMark" class="name-status-mark" aria-hidden="true">×</span><span id="nameStatusText">Geli 4 magac</span></span></span><small id="fullNameHint" class="field-hint"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Magacu waa inuu ka koobnaadaa ugu yaraan 4 magac; xarafka koowaad si toos ah ayuu u weynaanayaa.</small></div>
           <div class="field"><label for="motherName"><i class="fa-solid fa-person-dress" aria-hidden="true"></i> Magaca Hooyada <span class="required-mark" aria-hidden="true">*</span></label><span class="control name-control"><i class="fa-solid fa-heart" aria-hidden="true"></i><input id="motherName" name="mother_name" autocomplete="off" placeholder="Geli ugu yaraan 3 magac" required><span id="motherStatus" class="name-status" role="status" aria-live="polite"><span id="motherStatusMark" class="name-status-mark" aria-hidden="true">×</span><span id="motherStatusText">Geli 3 magac</span></span></span></div>
@@ -384,6 +389,7 @@
           <div class="field photo-field"><label for="photo"><i class="fa-solid fa-camera" aria-hidden="true"></i> Sawirka ardayga <span class="required-mark" aria-hidden="true">*</span></label><label class="photo-drop" for="photo" id="photoDrop"><span class="photo-preview" id="photoPreview"><i class="fa-solid fa-image" aria-hidden="true"></i><img id="photoPreviewImage" alt="Preview-ga sawirka ardayga"></span><span class="photo-copy"><strong>Dooro sawirka ardayga</strong><span id="photoFileName">JPG, PNG ama WEBP · riix si aad u doorato</span></span><input id="photo" class="photo-input" name="photo" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" required></label></div>
           <button class="primary-btn candidate-submit" type="submit"><i class="fa-solid fa-user-check" aria-hidden="true"></i> Kaydi imtixaan-gale</button>
         </form>
+        </div>
 
         <div class="import-box">
           <div class="import-box-head">
@@ -488,6 +494,7 @@
       </section>
     </section>
   </main>
+  <script src="{{ url_for('static', filename='js/ssn-smart-drafts.js', v='ssn-smart-drafts-20261201') }}"></script>
   <script>
     document.addEventListener("DOMContentLoaded", function () {
       const level = document.getElementById("levelLabel");
@@ -848,7 +855,18 @@
       if (reviewCancel) reviewCancel.addEventListener("click", closeReviewDialog);
       if (reviewConfirm) reviewConfirm.addEventListener("click", function () {
         closeReviewDialog();
+        if (candidateForm && window.ssnSmartDrafts) window.ssnSmartDrafts.clear(candidateForm);
         candidateForm.submit();
+      });
+      const candidateDraftClear = document.querySelector("[data-ssn-draft-clear]");
+      if (candidateDraftClear && candidateForm) candidateDraftClear.addEventListener("click", function () {
+        if (window.ssnSmartDrafts) window.ssnSmartDrafts.clear(candidateForm);
+        candidateForm.reset();
+        syncClasses();
+        updateIdPreview();
+        updateNameStatus();
+        updateMotherStatus();
+        candidateDraftClear.closest("[data-ssn-draft-notice]").hidden = true;
       });
       if (reviewModal) {
         reviewModal.addEventListener("click", function (event) {

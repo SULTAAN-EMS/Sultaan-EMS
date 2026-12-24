@@ -92,10 +92,10 @@
         {% with messages=get_flashed_messages() %}
           {% for message in messages %}<div class="flash"><i class="fa-solid fa-circle-exclamation"></i><span>{{ message }}</span></div>{% endfor %}
         {% endwith %}
-        <form class="login-form" method="post">
+        <form class="login-form" method="post" autocomplete="on">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <label class="field">Username-ka
-            <span class="field-control"><i class="fa-solid fa-user"></i><input name="username" autocomplete="username" placeholder="Geli username-ka" required></span>
+            <span class="field-control"><i class="fa-solid fa-user"></i><input id="ssnUsername" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Geli username-ka" required></span>
           </label>
           <label class="field">Password-ka
             <span class="field-control"><i class="fa-solid fa-key"></i><input id="ssnPassword" name="password" type="password" autocomplete="current-password" placeholder="Geli password-ka" required><button class="password-toggle" type="button" data-toggle-password aria-label="Muuji password-ka" title="Muuji ama qari password-ka"><i class="fa-solid fa-eye"></i></button></span>
