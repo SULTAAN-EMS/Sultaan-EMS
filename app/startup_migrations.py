@@ -3,8 +3,12 @@
 
 def apply_teacher_result_report_migrations(database_url):
     url = str(database_url or "").strip().lower()
+    # The SSN identity ledger is also needed by local development. Without
+    # this additive migration, candidates deleted before phase 74 keep their
+    # old live-looking ID and the next-ID preview cannot reuse it.
+    from migrations.phase_74_ssn_reusable_deleted_ids import upgrade as release_deleted_ssn_ids
     if not url.startswith(("postgres://", "postgresql://", "postgresql+")):
-        return False
+        return release_deleted_ssn_ids()
 
     from migrations.phase_27_teacher_missing_mark_reports import upgrade as create_reports
     from migrations.phase_28_teacher_missing_mark_unreadable_reason import upgrade as extend_reasons
@@ -27,8 +31,6 @@ def apply_teacher_result_report_migrations(database_url):
     from migrations.phase_64_ssn_teacher_subject_bridges import upgrade as add_ssn_teacher_subject_bridges
     from migrations.phase_65_ssn_exam_teacher_scope import upgrade as add_ssn_exam_teacher_scope
     from migrations.phase_72_ssn_multi_teacher_subject_assignments import upgrade as add_ssn_multi_teacher_subject_assignments
-    from migrations.phase_74_ssn_reusable_deleted_ids import upgrade as release_deleted_ssn_ids
-
     create_reports()
     extend_reasons()
     # The Render service starts through ``run:app``. Keep the announcement
