@@ -466,6 +466,15 @@ def detail(exam_id):
         .order_by(SsnSchool.name.asc())
         .all()
     )
+    repaired_deleted_ids = repair_deleted_school_student_ids(
+        organization_id=exam.organization_id,
+    )
+    if repaired_deleted_ids:
+        db.session.commit()
+    next_school_student_id = (
+        preview_next_school_student_id(schools[0])
+        if schools else None
+    )
     candidates = (
         SsnExamCandidate.query
         .filter(
@@ -686,6 +695,7 @@ def detail(exam_id):
         unmapped_count=unmapped_count,
         organization=exam.organization,
         legacy_candidate_count=legacy_candidate_count,
+        next_school_student_id=next_school_student_id,
         class_options=_ssn_submission_class_options(),
     )
 

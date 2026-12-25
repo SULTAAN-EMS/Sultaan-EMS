@@ -272,7 +272,7 @@
   <section class="ssn-panel ssn-id-format-panel">
     <div class="ssn-panel-header" style="margin-bottom:0">
       <div class="ssn-panel-title"><i class="fa-solid fa-fingerprint"></i><div><h2>Horgalaha Guud ID-ga SSN</h2></div></div>
-      <div class="ssn-id-format-preview"><div><small>Xiga:</small><strong>{{ organization.candidate_id_constant or 'SSN' }}{{ organization.candidate_id_separator or '-' }}{{ preview_school_prefix }}{{ organization.candidate_id_separator or '-' }}{{ '%0*d'|format(organization.candidate_id_padding or 4, organization.next_candidate_serial or 1) }}</strong></div><button class="ssn-btn secondary" type="button" data-open-dialog="idFormatDialog"><i class="fa-solid fa-sliders"></i> Wax ka beddel</button></div>
+      <div class="ssn-id-format-preview"><div><small>Xiga:</small><strong>{{ next_school_student_id or (organization.candidate_id_constant or 'SSN') ~ (organization.candidate_id_separator or '-') ~ preview_school_prefix ~ (organization.candidate_id_separator or '-') ~ ('%0*d'|format(organization.candidate_id_padding or 4, organization.next_candidate_serial or 1)) }}</strong></div><button class="ssn-btn secondary" type="button" data-open-dialog="idFormatDialog"><i class="fa-solid fa-sliders"></i> Wax ka beddel</button></div>
     </div>
   </section>
 
