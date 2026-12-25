@@ -53,7 +53,7 @@ from .ssn_exam_models import (
     SsnSchool,
     SsnTeacherAssignment,
 )
-from .ssn_exam_service import _new_candidate_code, _reference_code_config, _reference_code_matches_config, copy_student_snapshot, create_external_snapshot, ensure_candidate_reference_code, issue_admission_card, migrate_legacy_school_student_ids, prepare_core_roster, preview_next_school_student_id, release_school_student_identity, ssn_class_scope_key, ssn_grade_details, ssn_parse_score_input, ssn_rescale_score, ssn_score_for_core, ssn_subject_core_mappings, ssn_subject_level_groups, ssn_subject_level_key, ssn_subject_max_score, ssn_subjects_for_level, sync_copied_candidate_maps
+from .ssn_exam_service import _new_candidate_code, _reference_code_config, _reference_code_matches_config, copy_student_snapshot, create_external_snapshot, ensure_candidate_reference_code, issue_admission_card, migrate_legacy_school_student_ids, prepare_core_roster, preview_next_school_student_id, release_school_student_identity, repair_deleted_school_student_ids, ssn_class_scope_key, ssn_grade_details, ssn_parse_score_input, ssn_rescale_score, ssn_score_for_core, ssn_subject_core_mappings, ssn_subject_level_groups, ssn_subject_level_key, ssn_subject_max_score, ssn_subjects_for_level, sync_copied_candidate_maps
 from .ssn_import import SSN_CLASS_FORM4, SSN_CLASS_GRADE8, SSN_LEVEL_MIDDLE, SSN_LEVEL_SECONDARY, build_import_summary, create_ssn_candidate_template, import_candidate_rows, is_middle_level, is_secondary_level, parse_candidate_file, validate_against_exam, validate_candidate_fields
 from .ssn_duplicates import find_candidate_duplicate_groups
 from .security import ALLOWED_PHOTOS, allowed_file
@@ -2496,6 +2496,12 @@ def dashboard():
     if not account:
         return redirect(url_for("ssn_submission.submission_login"))
     membership = account.exam_school
+    repaired_deleted_ids = repair_deleted_school_student_ids(
+        organization_id=membership.exam.organization_id,
+        school_id=membership.school_id,
+    )
+    if repaired_deleted_ids:
+        db.session.commit()
     candidates = (
         SsnExamCandidate.query
         .filter(

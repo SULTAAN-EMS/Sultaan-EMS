@@ -575,6 +575,10 @@ def _new_school_student_identity(exam_school):
         .with_for_update()
         .one()
     )
+    repair_deleted_school_student_ids(
+        organization_id=organization.id,
+        school_id=school.id,
+    )
     reusable = _find_reusable_school_student_id(exam_school, lock=True)
     if reusable:
         reusable.status = "reused"
@@ -638,16 +642,50 @@ def release_school_student_identity(candidate):
         card.revoked_at = datetime.utcnow()
 
     if serial is not None:
-        db.session.add(SsnStudentIdHistory(
-            organization_id=candidate.exam.organization_id,
-            school_id=candidate.school_id,
-            exam_id=candidate.exam_id,
+        existing_history = SsnStudentIdHistory.query.filter_by(
             candidate_id=candidate.id,
             student_id=current_id,
-            released_id=released_id,
-            serial=int(serial),
-        ))
+        ).first()
+        if not existing_history:
+            db.session.add(SsnStudentIdHistory(
+                organization_id=candidate.exam.organization_id,
+                school_id=candidate.school_id,
+                exam_id=candidate.exam_id,
+                candidate_id=candidate.id,
+                student_id=current_id,
+                released_id=released_id,
+                serial=int(serial),
+            ))
     return current_id, released_id
+
+
+def repair_deleted_school_student_ids(*, organization_id=None, school_id=None):
+    """Release old deleted IDs that predate the reusable-ID ledger.
+
+    This is intentionally idempotent so the school portal can self-heal a
+    database where the startup migration was skipped or an older delete path
+    ran before the reusable-ID ledger existed.
+    """
+    query = SsnExamCandidate.query.join(
+        SsnJointExam,
+        SsnJointExam.id == SsnExamCandidate.exam_id,
+    ).filter(
+        SsnExamCandidate.status == "deleted",
+        SsnExamCandidate.school_student_id.isnot(None),
+    )
+    if organization_id is not None:
+        query = query.filter(SsnJointExam.organization_id == organization_id)
+    if school_id is not None:
+        query = query.filter(SsnExamCandidate.school_id == school_id)
+
+    repaired = 0
+    for candidate in query.all():
+        current_id = (candidate.school_student_id or "").strip()
+        if not current_id or current_id.upper().startswith("EX-"):
+            continue
+        release_school_student_identity(candidate)
+        repaired += 1
+    return repaired
 
 
 def migrate_legacy_school_student_ids(*, organization):

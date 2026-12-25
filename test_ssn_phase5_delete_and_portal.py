@@ -14,7 +14,11 @@ from app.routes_ssn_exam import (
     _delete_ssn_candidate_snapshot,
     _delete_ssn_school_membership,
 )
-from app.ssn_exam_service import create_external_snapshot
+from app.ssn_exam_service import (
+    create_external_snapshot,
+    preview_next_school_student_id,
+    repair_deleted_school_student_ids,
+)
 from app.ssn_import import validate_against_exam
 from app.ssn_exam_models import (
     SsnCandidateChangeRequest,
@@ -200,6 +204,26 @@ class SsnPhase5DeleteAndPortalTests(unittest.TestCase):
         self.assertEqual(replacement.school_student_id, old_student_id)
         self.assertEqual(replacement.global_student_serial, released.serial)
         self.assertEqual(released.status, "reused")
+
+    def test_old_deleted_candidate_is_repaired_before_next_id_preview(self):
+        candidate = self._candidate()
+        membership = candidate.exam_school
+        old_student_id = candidate.school_student_id
+        candidate.status = "deleted"
+        db.session.commit()
+
+        repaired = repair_deleted_school_student_ids(
+            organization_id=candidate.exam.organization_id,
+            school_id=candidate.school_id,
+        )
+        db.session.commit()
+
+        self.assertEqual(repaired, 1)
+        self.assertEqual(candidate.school_student_id, f"EX-{old_student_id}")
+        self.assertEqual(
+            preview_next_school_student_id(membership),
+            old_student_id,
+        )
 
     def test_school_delete_removes_the_full_ssn_graph_and_keeps_code_reservation(self):
         candidate = self._candidate()
