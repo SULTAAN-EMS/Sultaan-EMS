@@ -1,62 +1,485 @@
 {% extends "admin/base.html" %}
-{% block title %}Review natiijooyinka · {{ exam.title }}{% endblock %}
+{% block title %}Maamulka natiijooyinka · {{ exam.title }}{% endblock %}
 {% block admin_content %}
 <style>
-  .review-shell{width:100%;box-sizing:border-box;padding:26px clamp(16px,2vw,30px) 64px;color:#102a43}
-  .review-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:24px 26px;border:1px solid #1a6681;border-radius:22px;background:linear-gradient(118deg,#071d49,#0b4168 58%,#0f766e);color:#fff;box-shadow:0 18px 42px rgba(7,29,73,.16)}
-  .review-head h1{margin:7px 0 4px;color:#fff;font-size:clamp(1.35rem,2.5vw,2rem)}.review-head p{margin:0;color:#dbeafe;font-size:.82rem}
-  .review-back{display:inline-flex;align-items:center;gap:7px;color:#baf3df;text-decoration:none;font-size:.78rem;font-weight:900}.review-badge{display:inline-flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid #ffffff44;border-radius:999px;color:#d9f7ee;background:#ffffff14;font-size:.72rem;font-weight:900}
-  .review-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin:15px 0}.review-stat{padding:14px;border:1px solid #d7e5ef;border-radius:14px;background:#fff;box-shadow:0 8px 22px rgba(15,43,70,.05)}.review-stat small{display:block;color:#627d98;font-size:.7rem;font-weight:850}.review-stat strong{display:block;margin-top:4px;color:#102a43;font-size:1.2rem}
-  .review-panel{margin-top:15px;padding:18px;border:1px solid #d7e5ef;border-radius:18px;background:#fff;box-shadow:0 9px 28px rgba(15,43,70,.055)}.review-note{display:flex;align-items:flex-start;gap:9px;margin:0 0 14px;padding:11px 13px;border:1px solid #b9d8ed;border-radius:12px;color:#24577c;background:#f4fbff;font-size:.78rem;line-height:1.45}.review-note i{margin-top:2px;color:#1769d1}
-  .review-table-wrap{overflow:auto;border:1px solid #dbe7f0;border-radius:13px}.review-table{width:100%;border-collapse:collapse;min-width:1040px}.review-table th{padding:11px;background:#0d3b66;color:#fff;text-align:left;font-size:.7rem}.review-table td{padding:11px;border-top:1px solid #e4edf4;font-size:.78rem;vertical-align:middle}.review-table tr:hover{background:#f8fbff}
-  .review-candidate{display:flex;align-items:center;gap:9px;min-width:220px}.review-avatar{display:grid;place-items:center;width:35px;height:35px;border-radius:11px;color:#fff;background:linear-gradient(135deg,#2563eb,#7c3aed);font-weight:950}.review-candidate strong{display:block;color:#102a43;font-size:.79rem}.review-candidate small{display:block;margin-top:3px;color:#075985;font-family:ui-monospace,Consolas,monospace;font-size:.66rem;font-weight:850}.review-school{color:#243b53;font-weight:800}.review-school small{display:block;margin-top:3px;color:#627d98;font-weight:700}.review-subject{font-weight:900;color:#102a43}.review-subject small{display:block;margin-top:3px;color:#627d98;font-weight:700}.review-score{font-family:ui-monospace,Consolas,monospace;color:#075985;font-weight:950}.review-score small{display:block;margin-top:5px;color:#1769d1;font-family:inherit;font-size:.68rem;font-weight:900}
-  .review-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 8px;border-radius:999px;font-size:.68rem;font-weight:900}.review-chip.draft{color:#8a5a00;background:#fff4d6}.review-chip.submitted{color:#1d4ed8;background:#e8f1ff}.review-chip.approved{color:#047857;background:#ddf7ed}.review-chip.locked{color:#475569;background:#eef2f7}
-  .review-actions{display:flex;align-items:center;gap:6px;white-space:nowrap}.review-action{display:inline-grid;place-items:center;width:33px;height:33px;border:1px solid transparent;border-radius:9px;cursor:pointer}.review-action.approve{color:#047857;background:#ecfdf5;border-color:#bde5db}.review-action.reject{color:#b45309;background:#fff8e8;border-color:#f6d899}.review-action.publish{color:#1d4ed8;background:#eff6ff;border-color:#bfdbfe}.review-action:hover{transform:translateY(-1px);box-shadow:0 6px 14px rgba(15,43,70,.13)}
-  .review-history{margin-top:8px;min-width:190px}.review-history summary{display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:#1769d1;font-size:.68rem;font-weight:900;list-style:none}.review-history summary::-webkit-details-marker{display:none}.review-history summary:before{content:'\\f1da';font:900 .68rem 'Font Awesome 6 Free'}.review-history-list{margin-top:8px;padding:8px;border:1px solid #dbe7f0;border-radius:10px;background:#f7fbff}.review-history-item{padding:7px 0;border-bottom:1px solid #e2edf4;color:#47657e;font-size:.66rem;line-height:1.4}.review-history-item:last-child{border-bottom:0}.review-history-item strong{color:#102a43}.review-history-item time{display:block;color:#7890a4;font-size:.6rem}.review-history-empty{color:#7890a4;font-size:.66rem}.empty-review{padding:42px 20px;color:#627d98;text-align:center}.empty-review i{display:block;margin-bottom:9px;color:#8fb0c5;font-size:2rem}
-  @media(max-width:700px){.review-head{display:block}.review-badge{margin-top:18px}.review-stats{grid-template-columns:1fr 1fr}}
-</style>
-<main class="review-shell">
-  <header class="review-head">
-    <div><a class="review-back" href="{{ url_for('ssn_exam.detail', exam_id=exam.id) }}"><i class="fa-solid fa-arrow-left"></i> Ku noqo SSN exam-ka</a><h1><i class="fa-solid fa-clipboard-check"></i> Review natiijooyinka</h1><p>{{ exam.title }} · Draft, Review, Approved iyo Locked</p></div>
-    <span class="review-badge"><i class="fa-solid fa-shield-halved"></i> SSN Results</span>
+  .results-shell{width:100%;box-sizing:border-box;padding:22px clamp(14px,2vw,30px) 64px;color:#102a43}
+  .results-hero{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 285px;gap:22px;overflow:hidden;padding:26px 28px;border:1px solid #174d70;border-radius:22px;color:#fff;background:linear-gradient(120deg,#071d49 0%,#0b4168 58%,#0d8278 100%);box-shadow:0 18px 42px rgba(7,29,73,.17)}
+  .results-hero:before{content:"";position:absolute;right:178px;top:-116px;width:270px;height:270px;border:1px solid rgba(176,246,232,.24);border-radius:50%;box-shadow:0 0 0 19px rgba(176,246,232,.05),0 0 0 47px rgba(176,246,232,.035);animation:results-drift 10s ease-in-out infinite}
+  .results-hero:after{content:"";position:absolute;right:-100px;bottom:-138px;width:330px;height:330px;border:1px solid rgba(113,220,239,.2);border-radius:50%;box-shadow:0 0 0 20px rgba(113,220,239,.045);animation:results-drift 12s ease-in-out -2s infinite reverse}
+  .results-hero-main,.results-hero-card{position:relative;z-index:1}
+  .results-back{display:inline-flex;align-items:center;gap:8px;color:#baf3df;text-decoration:none;font-size:.74rem;font-weight:900}.results-back:hover{color:#fff}
+  .results-eyebrow{display:inline-flex;align-items:center;gap:8px;margin-top:18px;color:#a7f3d0;font-size:.68rem;font-weight:950;letter-spacing:.12em;text-transform:uppercase}.results-eyebrow i{color:#72e7d4}
+  .results-hero h1{margin:9px 0 8px;color:#fff;font-size:2rem;line-height:1.1;letter-spacing:0}.results-hero p{max-width:680px;margin:0;color:#d6eafb;font-size:.82rem;line-height:1.55}
+  .results-hero-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}.results-hero-link{display:inline-flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid rgba(255,255,255,.24);border-radius:10px;color:#fff;background:rgba(255,255,255,.1);font-size:.7rem;font-weight:900;text-decoration:none}.results-hero-link:hover{border-color:rgba(255,255,255,.5);background:rgba(255,255,255,.18)}
+  .results-hero-card{align-self:center;padding:16px;border:1px solid rgba(255,255,255,.25);border-radius:16px;background:rgba(255,255,255,.1);backdrop-filter:blur(8px)}.results-hero-card small{display:block;color:#b9d8ee;font-size:.63rem;font-weight:900;letter-spacing:.07em;text-transform:uppercase}.results-hero-card strong{display:block;margin-top:7px;color:#fff;font-size:1.02rem;line-height:1.35}.results-hero-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:13px}.results-hero-meta span{display:inline-flex;align-items:center;gap:5px;padding:5px 7px;border-radius:8px;color:#d8faef;background:rgba(167,243,208,.12);font-size:.62rem;font-weight:850}.results-hero-meta i{color:#8cf0d0}
+  .results-stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:14px 0}.results-stat{min-height:96px;padding:14px;border:1px solid #d8e6ef;border-radius:15px;background:#fff;box-shadow:0 8px 22px rgba(15,43,70,.05);animation:results-rise .45s ease both}.results-stat:nth-child(2){animation-delay:.04s}.results-stat:nth-child(3){animation-delay:.08s}.results-stat:nth-child(4){animation-delay:.12s}.results-stat:nth-child(5){animation-delay:.16s}.results-stat:nth-child(6){animation-delay:.2s}.results-stat-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.results-stat small{color:#637f98;font-size:.66rem;font-weight:900}.results-stat-icon{width:27px;height:27px;display:grid;place-items:center;border-radius:8px;color:#1769d1;background:#e8f1ff;font-size:.68rem}.results-stat:nth-child(2) .results-stat-icon{color:#b45309;background:#fff4d6}.results-stat:nth-child(3) .results-stat-icon{color:#047857;background:#ddf7ed}.results-stat:nth-child(4) .results-stat-icon{color:#475569;background:#eef2f7}.results-stat:nth-child(5) .results-stat-icon{color:#7c3aed;background:#f0eaff}.results-stat:nth-child(6) .results-stat-icon{color:#0f766e;background:#dff8f0}.results-stat strong{display:block;margin-top:8px;color:#102a43;font-size:1.4rem;line-height:1}.results-stat strong span{margin-left:3px;color:#7890a4;font-size:.65rem;font-weight:800}
+  .results-workflow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}.results-step{display:flex;align-items:center;gap:10px;padding:11px 13px;border:1px solid #dbe7f0;border-radius:13px;background:#fff}.results-step-number{width:27px;height:27px;display:grid;place-items:center;flex:0 0 27px;border-radius:8px;color:#1769d1;background:#e8f1ff;font-size:.7rem;font-weight:950}.results-step:nth-child(2) .results-step-number{color:#b45309;background:#fff4d6}.results-step:nth-child(3) .results-step-number{color:#047857;background:#ddf7ed}.results-step:nth-child(4) .results-step-number{color:#475569;background:#eef2f7}.results-step strong{display:block;color:#243b53;font-size:.7rem}.results-step small{display:block;margin-top:2px;color:#7890a4;font-size:.62rem}
+  .results-layout{display:block}.results-panel{min-width:0;border:1px solid #d8e6ef;border-radius:18px;background:#fff;box-shadow:0 9px 28px rgba(15,43,70,.055)}.results-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:17px 18px 13px}.results-panel-head h2{margin:0;color:#102a43;font-size:1.02rem}.results-panel-head h2 i{margin-right:7px;color:#1769d1}.results-panel-head p{margin:5px 0 0;color:#7890a4;font-size:.7rem}.results-live{display:inline-flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid #bde5db;border-radius:999px;color:#047857;background:#ecfdf5;font-size:.63rem;font-weight:900;white-space:nowrap}.results-live i{font-size:.48rem}
+  .results-toolbar{display:grid;grid-template-columns:minmax(210px,1.6fr) repeat(4,minmax(100px,1fr)) auto;gap:7px;padding:0 18px 14px}.results-input,.results-select{width:100%;min-height:38px;padding:9px 10px;border:1px solid #cfdfeb;border-radius:10px;outline:0;color:#294966;background:#fbfdff;font:inherit;font-size:.7rem}.results-input:focus,.results-select:focus{border-color:#5a9ec0;box-shadow:0 0 0 3px #e3f2f8}.results-input{padding-left:33px}.results-search{position:relative}.results-search i{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:#7890a4;font-size:.72rem}.results-clear{min-height:38px;padding:0 10px;border:1px solid #d9e5ed;border-radius:10px;color:#5c7892;background:#fff;font:inherit;font-size:.68rem;font-weight:900;cursor:pointer}.results-clear:hover{color:#1769d1;background:#f4f9fd}
+  .results-queue-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 18px 12px;color:#7890a4;font-size:.68rem}.results-queue-meta strong{color:#315e88}.results-table-wrap{overflow:auto;border-top:1px solid #e4edf4;border-radius:0 0 18px 18px}.results-table{width:100%;min-width:1080px;border-collapse:collapse}.results-table th{padding:11px 12px;color:#fff;background:#0d3b66;text-align:left;font-size:.65rem;font-weight:950;letter-spacing:.03em;white-space:nowrap}.results-table td{padding:11px 12px;border-top:1px solid #e5eef4;vertical-align:middle;font-size:.72rem}.results-table tbody tr:hover{background:#f8fbff}.results-table tbody tr.is-hidden{display:none}.results-serial{width:33px;color:#7890a4;font-family:ui-monospace,Consolas,monospace;font-size:.66rem;font-weight:900}.results-candidate{display:flex;align-items:center;gap:9px;min-width:225px}.results-avatar{width:38px;height:38px;display:grid;place-items:center;flex:0 0 38px;overflow:hidden;border:1px solid #cfe0ec;border-radius:11px;color:#fff;background:#2563eb;font-size:.82rem;font-weight:950}.results-avatar img{width:100%;height:100%;object-fit:cover}.results-candidate strong{display:block;color:#102a43;font-size:.76rem;line-height:1.25}.results-candidate small{display:block;margin-top:3px;color:#1769d1;font-family:ui-monospace,Consolas,monospace;font-size:.6rem;font-weight:850}.results-scope strong{display:block;color:#243b53;font-size:.72rem}.results-scope small{display:block;margin-top:3px;color:#7890a4;font-size:.62rem}.results-subject{display:flex;align-items:center;gap:8px;min-width:142px}.results-subject-icon{width:29px;height:29px;display:grid;place-items:center;flex:0 0 29px;border-radius:9px;color:#7c3aed;background:#f0eaff;font-size:.68rem}.results-subject strong{color:#102a43;font-size:.72rem}.results-subject small{display:block;margin-top:3px;color:#7890a4;font-size:.6rem}.results-teacher{min-width:145px;color:#315e88;font-size:.67rem;font-weight:850}.results-teacher i{margin-right:4px;color:#0d8278}.results-score{color:#075985;font-family:ui-monospace,Consolas,monospace;font-size:.74rem;font-weight:950;white-space:nowrap}.results-score small{display:block;margin-top:4px;color:#1769d1;font-family:inherit;font-size:.61rem}.results-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 8px;border-radius:999px;font-size:.63rem;font-weight:900;white-space:nowrap}.results-chip.draft{color:#8a5a00;background:#fff4d6}.results-chip.submitted{color:#1d4ed8;background:#e8f1ff}.results-chip.approved{color:#047857;background:#ddf7ed}.results-chip.locked{color:#475569;background:#eef2f7}.results-actions{display:flex;align-items:center;gap:5px;white-space:nowrap}.results-action{width:32px;height:32px;display:inline-grid;place-items:center;border:1px solid transparent;border-radius:9px;cursor:pointer;transition:transform .16s ease,box-shadow .16s ease}.results-action:hover{transform:translateY(-1px);box-shadow:0 6px 14px rgba(15,43,70,.13)}.results-action.return{color:#b45309;background:#fff8e8;border-color:#f6d899}.results-action.approve{color:#047857;background:#ecfdf5;border-color:#bde5db}.results-action.publish{color:#1d4ed8;background:#eff6ff;border-color:#bfdbfe}.results-history{margin-top:7px}.results-history summary{display:inline-flex;align-items:center;gap:5px;color:#1769d1;font-size:.62rem;font-weight:900;cursor:pointer;list-style:none}.results-history summary::-webkit-details-marker{display:none}.results-history summary i{font-size:.62rem}.results-history-list{min-width:195px;margin-top:7px;padding:8px;border:1px solid #dbe7f0;border-radius:10px;background:#f7fbff}.results-history-item{padding:7px 0;border-bottom:1px solid #e2edf4;color:#47657e;font-size:.61rem;line-height:1.4}.results-history-item:last-child{border-bottom:0}.results-history-item strong{color:#102a43}.results-history-item time{display:block;margin-top:3px;color:#7890a4;font-size:.57rem}.results-empty{padding:50px 20px!important;color:#627d98;text-align:center}.results-empty i{display:block;margin-bottom:9px;color:#8fb0c5;font-size:2rem}
+  .results-side{display:grid;gap:14px}.results-side-panel{padding:16px;border:1px solid #d8e6ef;border-radius:18px;background:#fff;box-shadow:0 9px 28px rgba(15,43,70,.055)}.results-side-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:13px}.results-side-head h3{margin:0;color:#102a43;font-size:.92rem}.results-side-head h3 i{margin-right:6px;color:#0d8278}.results-side-head span{color:#7890a4;font-size:.62rem;font-weight:850}.school-progress{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.school-progress-item{display:grid;gap:7px;padding:12px;border:1px solid #e0ebf2;border-radius:13px;background:#fbfdff}.school-progress-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.school-progress-name{display:flex;align-items:center;gap:8px;min-width:0}.school-progress-logo{width:27px;height:27px;display:grid;place-items:center;flex:0 0 27px;overflow:hidden;border:1px solid #d7e6ef;border-radius:8px;color:#1769d1;background:#f4f9fd;font-size:.63rem;font-weight:950}.school-progress-logo img{width:100%;height:100%;object-fit:cover}.school-progress-name strong{overflow:hidden;color:#243b53;font-size:.71rem;text-overflow:ellipsis;white-space:nowrap}.school-progress-top small{color:#1769d1;font-size:.63rem;font-weight:950}.school-progress-bar{height:8px;overflow:hidden;border-radius:999px;background:#edf2f6}.school-progress-bar span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#1d5fd1,#16a49a);transition:width .5s ease}.school-progress-meta{display:flex;justify-content:space-between;color:#7890a4;font-size:.6rem}.school-progress-meta b{color:#315e88}
+  .subject-progress{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding-right:0}.subject-progress-item{min-width:0;min-height:124px;padding:11px;border:1px solid #e0ebf2;border-radius:13px;background:#fbfdff}.subject-progress-top{display:flex;align-items:flex-start;justify-content:space-between;gap:7px}.subject-progress-name{display:flex;align-items:center;gap:7px;min-width:0}.subject-progress-top strong{overflow:hidden;color:#243b53;font-size:.7rem;line-height:1.25;text-overflow:ellipsis;white-space:nowrap}.subject-progress-top>span{color:#1769d1;font-size:.58rem;font-weight:950;white-space:nowrap}.subject-progress-icon{width:30px;height:30px;display:grid;place-items:center;flex:0 0 30px;border-radius:9px;font-size:.72rem}.subject-progress-icon.blue{color:#2563eb;background:#eff6ff}.subject-progress-icon.purple{color:#7c3aed;background:#f5f3ff}.subject-progress-icon.teal{color:#0891b2;background:#ecfeff}.subject-progress-icon.orange{color:#ea580c;background:#fff7ed}.subject-progress-icon.pink{color:#db2777;background:#fdf2f8}.subject-progress-icon.green{color:#059669;background:#ecfdf5}.subject-progress-icon.red{color:#dc2626;background:#fef2f2}.subject-progress-icon.gold{color:#b45309;background:#fffbeb}.subject-progress-icon.slate{color:#475569;background:#f1f5f9}.subject-progress-stat{display:flex;align-items:center;gap:7px;margin-top:9px;color:#7890a4;font-size:.56rem;white-space:nowrap}.subject-progress-stat b{color:#315e88}.teacher-stack{display:flex;flex-wrap:wrap;gap:4px;margin-top:auto;padding-top:9px}.teacher-stack span{max-width:100%;overflow:hidden;padding:3px 5px;border-radius:6px;color:#047857;background:#ecfdf5;font-size:.54rem;font-weight:850;text-overflow:ellipsis;white-space:nowrap}.teacher-stack span.more{color:#7c3aed;background:#f0eaff}
+  .results-policy{display:flex;align-items:flex-start;gap:9px;padding:12px;border:1px solid #c6e7df;border-radius:13px;color:#27665e;background:#effcf8;font-size:.68rem;line-height:1.5}.results-policy i{margin-top:2px;color:#0d8278}.results-policy strong{display:block;margin-bottom:2px;color:#075e54}
+  .results-note{margin-top:14px;padding:12px 14px;border:1px solid #b9d8ed;border-radius:13px;color:#24577c;background:#f4fbff;font-size:.7rem;line-height:1.5}.results-note i{margin-right:6px;color:#1769d1}
+  .results-view-switch{display:inline-flex;align-items:center;gap:4px;padding:4px;border:1px solid #d6e4ed;border-radius:11px;background:#f5f9fc}.results-view-button{display:inline-flex;align-items:center;gap:6px;min-height:31px;padding:0 9px;border:0;border-radius:8px;color:#6a849b;background:transparent;font:inherit;font-size:.64rem;font-weight:900;cursor:pointer}.results-view-button.is-active{color:#fff;background:#1769d1;box-shadow:0 4px 10px rgba(23,105,209,.18)}.results-rows-view.is-hidden,.results-students-view.is-hidden{display:none}.student-directory{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0 18px 18px}.student-summary-card{padding:13px;border:1px solid #dce8f0;border-radius:14px;background:#fbfdff;transition:border-color .16s ease,box-shadow .16s ease,transform .16s ease}.student-summary-card:hover{border-color:#a9cde0;box-shadow:0 10px 22px rgba(15,43,70,.08);transform:translateY(-1px)}.student-summary-card.is-hidden{display:none}.student-summary-top{display:flex;align-items:center;justify-content:space-between;gap:10px}.student-summary-identity{display:flex;align-items:center;gap:9px;min-width:0}.student-summary-identity .results-avatar{width:40px;height:40px;flex-basis:40px}.student-summary-identity strong{display:block;overflow:hidden;color:#102a43;font-size:.76rem;line-height:1.25;text-overflow:ellipsis;white-space:nowrap}.student-summary-identity small{display:block;margin-top:4px;color:#1769d1;font-family:ui-monospace,Consolas,monospace;font-size:.59rem;font-weight:850}.student-summary-count{padding:5px 7px;border-radius:8px;color:#0f766e;background:#dff8f0;font-size:.6rem;font-weight:950;white-space:nowrap}.student-summary-school{display:flex;align-items:center;gap:7px;margin-top:12px;color:#315e88;font-size:.65rem;font-weight:850}.student-summary-school i{color:#0d8278}.student-summary-school span{color:#7890a4;font-weight:750}.student-summary-bar{height:7px;overflow:hidden;margin-top:10px;border-radius:999px;background:#edf2f6}.student-summary-bar span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#1d5fd1,#16a49a);transition:width .4s ease}.student-summary-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;color:#7890a4;font-size:.6rem}.student-summary-meta b{color:#315e88}.student-summary-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}.student-summary-chips span{padding:4px 6px;border-radius:7px;color:#47657e;background:#eef5f9;font-size:.57rem;font-weight:900}.student-summary-chips span.review{color:#1d4ed8;background:#e8f1ff}.student-summary-chips span.approved{color:#047857;background:#ddf7ed}.student-summary-chips span.locked{color:#475569;background:#eef2f7}.student-summary-open{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;min-height:35px;margin-top:12px;border:1px solid #c9deea;border-radius:9px;color:#1769d1;background:#fff;font:inherit;font-size:.65rem;font-weight:950;cursor:pointer}.student-summary-open:hover{border-color:#8ebbd1;background:#f4faff}.results-drawer{position:fixed;inset:0;z-index:50;display:flex;justify-content:flex-end}.results-drawer[hidden]{display:none}.results-drawer-backdrop{position:absolute;inset:0;background:rgba(7,31,73,.36);backdrop-filter:blur(2px)}.results-drawer-panel{position:relative;width:min(680px,100%);height:100%;overflow:auto;padding:22px;background:#f7fbfe;box-shadow:-18px 0 40px rgba(7,31,73,.18);animation:results-drawer-in .22s ease both}.results-drawer-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:15px;border-bottom:1px solid #dce8f0}.results-drawer-identity{display:flex;align-items:center;gap:11px;min-width:0}.results-drawer-identity .results-avatar{width:48px;height:48px;flex-basis:48px;border-radius:14px}.results-drawer-identity h3{margin:0;color:#102a43;font-size:1.05rem}.results-drawer-identity p{margin:5px 0 0;color:#627d98;font-size:.7rem}.results-drawer-close{width:34px;height:34px;display:grid;place-items:center;border:1px solid #d5e4ed;border-radius:9px;color:#47657e;background:#fff;cursor:pointer}.results-drawer-close:hover{color:#b91c1c;background:#fff7f7}.results-drawer-summary{display:flex;flex-wrap:wrap;gap:7px;margin:15px 0}.results-drawer-summary span{display:inline-flex;align-items:center;gap:6px;padding:7px 9px;border:1px solid #dce8f0;border-radius:9px;color:#315e88;background:#fff;font-size:.63rem;font-weight:900}.results-drawer-summary i{color:#0d8278}.student-subject-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.student-subject-card{min-width:0;padding:11px;border:1px solid #dce8f0;border-radius:12px;background:#fff}.student-subject-card.review{border-color:#bfdbfe;background:#f8fbff}.student-subject-card.approved{border-color:#bde5db;background:#f4fffb}.student-subject-card.locked{border-color:#d8dfea;background:#f7f8fb}.student-subject-card.missing{border-color:#f2dfae;background:#fffcf4}.student-subject-name{display:flex;align-items:center;gap:7px;min-width:0}.student-subject-name i{width:25px;height:25px;display:grid;place-items:center;flex:0 0 25px;border-radius:8px;color:#7c3aed;background:#f0eaff;font-size:.62rem}.student-subject-name strong{overflow:hidden;color:#243b53;font-size:.68rem;text-overflow:ellipsis;white-space:nowrap}.student-subject-score{margin-top:13px;color:#075985;font-family:ui-monospace,Consolas,monospace;font-size:.88rem;font-weight:950}.student-subject-score small{display:block;margin-top:3px;color:#7890a4;font-family:inherit;font-size:.58rem}.student-subject-status{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-top:10px}.student-subject-status .results-chip{font-size:.57rem}.student-subject-actions{display:flex;gap:4px}.student-subject-actions .results-action{width:27px;height:27px}.student-subject-missing{margin-top:13px;color:#b45309;font-size:.65rem;font-weight:900}.student-subject-missing i{margin-right:4px}.results-drawer-foot{margin-top:16px;padding:12px 14px;border:1px solid #b9d8ed;border-radius:12px;color:#24577c;background:#f4fbff;font-size:.66rem;line-height:1.5}.results-drawer-foot i{margin-right:5px;color:#1769d1}@keyframes results-drawer-in{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:translateX(0)}}
+  .results-insights-panel{width:min(980px,100%)}.results-insights-grid{display:grid;grid-template-columns:1fr;gap:14px;margin-top:18px}.results-subject-groups{display:grid;grid-template-columns:1fr;gap:18px}.results-subject-group{min-width:0;padding-top:13px;border-top:1px solid #dce8f0}.results-subject-group.secondary{border-top-color:#c9d7ff}.results-subject-group.middle{border-top-color:#bfe8dc}.results-subject-group-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}.results-subject-group-title{display:flex;align-items:center;gap:9px;min-width:0}.results-subject-group-title>i{display:grid;place-items:center;width:30px;height:30px;flex:0 0 30px;border-radius:9px;color:#315ee8;background:#e8efff;font-size:.72rem}.results-subject-group.middle .results-subject-group-title>i{color:#0f766e;background:#e1f8f1}.results-subject-group-title strong{display:block;color:#102a43;font-size:.76rem}.results-subject-group-title small{display:block;margin-top:2px;color:#7890a4;font-size:.59rem}.results-subject-group-count{padding:5px 7px;border-radius:999px;color:#315ee8;background:#eef3ff;font-size:.57rem;font-weight:950;white-space:nowrap}.results-subject-group.middle .results-subject-group-count{color:#0f766e;background:#e9fbf4}.results-subject-group .subject-progress{max-height:none;overflow:visible}.results-subject-group .subject-progress-item{display:flex;flex-direction:column;background:#fbfdff}.results-subject-group.secondary .subject-progress-item{border-color:#dce4fb}.results-subject-group.middle .subject-progress-item{border-color:#d5eee6}
+  @keyframes results-rise{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}@keyframes results-drift{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(11px,-8px,0)}}
+  @media(max-width:1200px){.results-stats{grid-template-columns:repeat(3,1fr)}.results-toolbar{grid-template-columns:minmax(190px,1fr) repeat(2,minmax(100px,1fr)) auto}.results-toolbar .results-select:nth-of-type(3),.results-toolbar .results-select:nth-of-type(4){display:none}}
+  @media(max-width:900px){.results-hero{grid-template-columns:1fr}.results-hero-card{max-width:390px}}
+  @media(max-width:680px){.results-shell{padding:14px 10px 45px}.results-hero{padding:20px 18px;border-radius:17px}.results-hero h1{font-size:1.55rem}.results-hero p{font-size:.74rem}.results-stats{grid-template-columns:repeat(2,1fr);gap:8px}.results-stat{min-height:82px;padding:11px}.results-stat strong{font-size:1.18rem}.results-workflow{grid-template-columns:1fr 1fr}.results-step{padding:9px}.results-step small{display:none}.results-panel-head{display:block;padding:14px}.results-live{margin-top:10px}.results-toolbar{grid-template-columns:1fr 1fr;padding:0 14px 12px}.results-search{grid-column:1 / -1}.results-clear{grid-column:1 / -1}.student-directory{grid-template-columns:1fr;padding:0 14px 14px}.results-insights-grid{grid-template-columns:1fr}.results-note{font-size:.66rem}}
+  @media(max-width:520px){.student-subject-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.results-drawer-panel{padding:16px}.results-drawer-identity h3{font-size:.9rem}}
+  .student-directory{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:680px){.student-directory{grid-template-columns:1fr}}
+  @media(prefers-reduced-motion:reduce){.results-hero:before,.results-hero:after,.results-stat{animation:none}.results-action{transition:none}.results-action:hover{transform:none}}
+  .results-drawer .student-subject-status{min-height:36px;margin-top:12px}.results-drawer .student-subject-actions{display:flex;align-items:center;gap:7px;margin-left:auto}.results-drawer .student-subject-actions form{display:flex;margin:0}.results-drawer .student-subject-actions .results-action{width:36px;height:36px;border-radius:11px;font-size:.78rem;box-shadow:0 3px 9px rgba(15,43,70,.06)}.results-drawer .student-subject-actions .results-action.return{color:#a85a00;background:#fff8e8;border-color:#f2d28d}.results-drawer .student-subject-actions .results-action.return:hover{color:#8a4700;background:#fff1c9;border-color:#e7b958;box-shadow:0 6px 14px rgba(180,83,9,.16)}.results-drawer .student-subject-actions .results-action.approve{color:#087f5b;background:#effcf7;border-color:#a7e4cd}.results-drawer .student-subject-actions .results-action.approve:hover{color:#056344;background:#d9f8eb;border-color:#70d4ae;box-shadow:0 6px 14px rgba(4,120,87,.16)}.results-drawer .student-subject-actions .results-action:focus-visible{outline:3px solid rgba(37,99,235,.22);outline-offset:2px}.student-subject-teacher{display:flex;align-items:flex-start;gap:7px;min-width:0;margin-top:9px;padding-top:8px;border-top:1px dashed #e0e9ef}.student-subject-teacher-avatar{width:28px;height:28px;display:grid;place-items:center;flex:0 0 28px;overflow:hidden;border:1px solid #cfe0ec;border-radius:9px;color:#0d8278;background:#eaf8f5;font-size:.62rem}.student-subject-teacher-avatar img{width:100%;height:100%;display:block;object-fit:cover}.student-subject-teacher-copy{display:grid;min-width:0;gap:2px}.student-subject-teacher-copy small{color:#7890a4;font-size:.54rem;font-weight:900;line-height:1}.student-subject-teacher-copy strong{color:#315e88;font-size:.62rem;font-weight:900;line-height:1.25;overflow-wrap:anywhere}.student-subject-teacher-copy span{color:#8aa0b3;font-family:ui-monospace,Consolas,monospace;font-size:.52rem;line-height:1.1}
+ </style>
+ <style>
+   .results-confirm-dialog{width:min(470px,calc(100vw - 28px));max-width:none;padding:0;border:0;border-radius:22px;color:#102a43;background:transparent;box-shadow:0 28px 80px rgba(7,29,73,.3);overflow:hidden}.results-confirm-dialog::backdrop{background:rgba(7,31,73,.52);backdrop-filter:blur(5px)}.results-confirm-card{overflow:hidden;border:1px solid #d8e6ef;border-radius:22px;background:#fff}.results-confirm-head{display:flex;align-items:flex-start;gap:12px;padding:20px 20px 16px;border-bottom:1px solid #e4edf3;background:linear-gradient(135deg,#f7fbff,#f1fffb)}.results-confirm-icon{display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;border-radius:14px;color:#047857;background:#dff8f0;box-shadow:0 8px 18px rgba(4,120,87,.12);font-size:1rem}.results-confirm-dialog.return .results-confirm-icon{color:#b45309;background:#fff4d6;box-shadow:0 8px 18px rgba(180,83,9,.12)}.results-confirm-dialog.publish .results-confirm-icon{color:#1d4ed8;background:#e8f1ff;box-shadow:0 8px 18px rgba(29,78,216,.12)}.results-confirm-copy{min-width:0;flex:1}.results-confirm-copy small{display:block;color:#0f766e;font-size:.61rem;font-weight:950;letter-spacing:.1em;text-transform:uppercase}.results-confirm-dialog.return .results-confirm-copy small{color:#b45309}.results-confirm-dialog.publish .results-confirm-copy small{color:#1d4ed8}.results-confirm-copy h2{margin:5px 0 0;color:#102a43;font-size:1.04rem;line-height:1.2}.results-confirm-copy p{margin:5px 0 0;color:#627d98;font-size:.72rem;line-height:1.45}.results-confirm-close{display:grid;place-items:center;width:31px;height:31px;flex:0 0 31px;border:1px solid #d6e4ed;border-radius:9px;color:#47657e;background:#fff;cursor:pointer}.results-confirm-close:hover{color:#b91c1c;background:#fff7f7}.results-confirm-body{padding:18px 20px 20px}.results-confirm-target{display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid #dce8f0;border-radius:13px;background:#fbfdff}.results-confirm-target>i{display:grid;place-items:center;width:31px;height:31px;flex:0 0 31px;border-radius:9px;color:#1769d1;background:#e8f1ff;font-size:.72rem}.results-confirm-target strong{display:block;overflow:hidden;color:#102a43;font-size:.75rem;text-overflow:ellipsis;white-space:nowrap}.results-confirm-target span{display:block;margin-top:3px;overflow:hidden;color:#627d98;font-size:.64rem;text-overflow:ellipsis;white-space:nowrap}.results-confirm-note{display:flex;align-items:flex-start;gap:8px;margin-top:12px;padding:10px 11px;border:1px solid #d8eee7;border-radius:11px;color:#27665e;background:#effcf8;font-size:.67rem;line-height:1.45}.results-confirm-dialog.return .results-confirm-note{border-color:#f2dfae;color:#8a5a00;background:#fffbeb}.results-confirm-dialog.publish .results-confirm-note{border-color:#bfdbfe;color:#1e4e8c;background:#eff6ff}.results-confirm-note i{margin-top:2px}.results-confirm-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:17px}.results-confirm-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:0 13px;border:1px solid transparent;border-radius:10px;font:inherit;font-size:.68rem;font-weight:950;cursor:pointer;transition:transform .16s ease,box-shadow .16s ease,background .16s ease}.results-confirm-button:hover{transform:translateY(-1px)}.results-confirm-button.cancel{color:#47657e;border-color:#d6e4ed;background:#fff}.results-confirm-button.confirm{color:#fff;background:#0f8b83;box-shadow:0 8px 16px rgba(15,139,131,.2)}.results-confirm-dialog.return .results-confirm-button.confirm{background:#b45309;box-shadow:0 8px 16px rgba(180,83,9,.2)}.results-confirm-dialog.publish .results-confirm-button.confirm{background:#2563eb;box-shadow:0 8px 16px rgba(37,99,235,.2)}.results-confirm-button:focus-visible{outline:3px solid rgba(37,99,235,.22);outline-offset:2px}
+ </style>
+ <style>
+   .results-history-list{display:grid;gap:8px;min-width:240px;margin-top:8px;padding:8px;border:1px solid #dbe7f0;border-radius:12px;background:#f7fbff}.results-history-item{display:grid;gap:7px;padding:10px 10px 9px;border:1px solid #dce8f0;border-radius:10px;background:#fff}.results-history-item.initial{border-color:#c7e7df;background:#f7fffc}.results-history-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.results-history-label{color:#315e88;font-size:.62rem;font-weight:950}.results-history-item.initial .results-history-label{color:#047857}.results-history-phase{padding:4px 6px;border-radius:7px;color:#8a5a00;background:#fff4d6;font-size:.57rem;font-weight:950;white-space:nowrap}.results-history-item.initial .results-history-phase{color:#047857;background:#ddf7ed}.results-history-points{display:flex;align-items:center;gap:7px;color:#7890a4;font-family:ui-monospace,Consolas,monospace;font-size:.72rem;font-weight:900}.results-history-points strong{color:#075985;font-size:.84rem}.results-history-points i{color:#9fb3c8;font-size:.6rem}.results-history-actor{display:flex;align-items:center;gap:7px;min-width:0}.results-history-avatar{display:grid;place-items:center;width:25px;height:25px;flex:0 0 25px;overflow:hidden;border:1px solid #cfe0ec;border-radius:8px;color:#1769d1;background:#e8f1ff;font-size:.57rem}.results-history-avatar img{width:100%;height:100%;object-fit:cover}.results-history-actor>span:nth-child(2){display:grid;min-width:0;gap:1px}.results-history-actor strong{overflow:hidden;color:#31546f;font-size:.59rem;text-overflow:ellipsis;white-space:nowrap}.results-history-actor small{color:#8aa0b3;font-family:ui-monospace,Consolas,monospace;font-size:.52rem}.results-history-actor time{margin-left:auto;color:#7890a4;font-size:.54rem;white-space:nowrap}.results-history-reason{color:#8aa0b3;font-size:.55rem;line-height:1.35}.results-drawer .results-history{margin-top:10px}.results-drawer .results-history summary{font-size:.58rem}
+   .results-drawer[data-student-drawer]{display:grid;place-items:center;padding:20px;box-sizing:border-box;overflow:hidden}.results-drawer[data-student-drawer] .results-drawer-panel{width:min(980px,100%);height:min(88vh,860px);box-sizing:border-box;overflow-x:hidden;overflow-y:auto;padding:24px;border:1px solid #d6e5ef;border-radius:28px;background:linear-gradient(180deg,#fafdff 0%,#f3f9fd 100%);box-shadow:0 30px 90px rgba(7,31,73,.24);animation:results-modal-in .24s ease both}.results-drawer[data-student-drawer] .results-drawer-head{padding:18px;border:0;border-radius:20px;background:linear-gradient(135deg,#082c58 0%,#0d5a72 52%,#0f8278 100%);box-shadow:0 14px 28px rgba(8,67,94,.18)}.results-drawer[data-student-drawer] .results-drawer-identity h3{color:#fff;font-size:1.12rem}.results-drawer[data-student-drawer] .results-drawer-identity p{color:#cfeaf2}.results-drawer[data-student-drawer] .results-drawer-close{border-color:rgba(255,255,255,.35);color:#fff;background:rgba(255,255,255,.12)}.results-drawer[data-student-drawer] .results-drawer-close:hover{color:#082c58;background:#fff}.results-drawer[data-student-drawer] .results-drawer-summary{margin:16px 0;padding:0 2px}.results-drawer[data-student-drawer] .results-drawer-summary span{border-color:#d7e6ee;background:#fff;box-shadow:0 5px 12px rgba(15,43,70,.05)}.results-drawer[data-student-drawer] .student-subject-grid{align-items:start;align-content:start;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.results-drawer[data-student-drawer] .student-subject-card{min-width:0;align-self:start;padding:15px;border-radius:18px;box-shadow:0 8px 20px rgba(15,43,70,.055);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}.results-drawer[data-student-drawer] .student-subject-card:hover{transform:translateY(-2px);border-color:#9bc9dc;box-shadow:0 14px 28px rgba(15,43,70,.1)}.results-drawer[data-student-drawer] .student-subject-card.missing{min-height:116px;display:flex;flex-direction:column;justify-content:center}.results-drawer[data-student-drawer] .student-subject-name{padding-bottom:10px;border-bottom:1px solid #edf2f6}.results-drawer[data-student-drawer] .student-subject-score{margin-top:15px;font-size:.98rem}.results-drawer[data-student-drawer] .student-subject-status{margin-top:12px}.results-drawer[data-student-drawer] .results-history-list{min-width:0;overflow:hidden}.results-drawer[data-student-drawer] .results-history-actor{flex-wrap:wrap}.results-drawer[data-student-drawer] .results-history-actor time{width:100%;margin-left:32px;white-space:normal}.results-drawer[data-student-drawer] .results-history-phase{white-space:normal;text-align:right}.results-drawer[data-student-drawer] .results-drawer-foot{border-color:#cbe3ef;background:#f4fbff}@keyframes results-modal-in{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+   @media(max-width:760px){.results-drawer[data-student-drawer]{padding:12px}.results-drawer[data-student-drawer] .results-drawer-panel{height:min(92vh,900px);padding:15px;border-radius:22px}.results-drawer[data-student-drawer] .student-subject-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.results-drawer[data-student-drawer] .student-subject-card{padding:12px;border-radius:15px}}
+   @media(max-width:520px){.results-drawer[data-student-drawer] .results-drawer-panel{padding:11px;border-radius:18px}.results-drawer[data-student-drawer] .results-drawer-head{padding:14px;border-radius:16px}.results-drawer[data-student-drawer] .results-drawer-identity h3{font-size:.94rem}.results-drawer[data-student-drawer] .student-subject-grid{grid-template-columns:1fr}.results-drawer[data-student-drawer] .student-subject-card.missing{min-height:94px}}
+   .results-drawer[data-student-drawer][hidden]{display:none}
+   .results-confirm-reason{display:grid;gap:6px;margin-top:13px;padding:11px 12px;border:1px solid #f1d39a;border-radius:13px;color:#8a5a00;background:#fffbeb}.results-confirm-reason[hidden]{display:none}.results-confirm-reason>span{display:flex;align-items:center;gap:6px;font-size:.66rem;font-weight:950}.results-confirm-reason>span i{color:#b45309}.results-confirm-reason textarea{box-sizing:border-box;width:100%;resize:vertical;min-height:70px;padding:9px 10px;border:1px solid #e6c780;border-radius:9px;outline:0;color:#102a43;background:#fff;font:inherit;font-size:.7rem;line-height:1.4}.results-confirm-reason textarea:focus{border-color:#d97706;box-shadow:0 0 0 3px #fff1c2}.results-confirm-reason small{color:#a16207;font-size:.59rem}.results-confirm-dialog.reopen .results-confirm-icon{color:#b45309;background:#fff4d6;box-shadow:0 8px 18px rgba(180,83,9,.12)}.results-confirm-dialog.reopen .results-confirm-copy small{color:#b45309}.results-confirm-dialog.reopen .results-confirm-note{border-color:#f2dfae;color:#8a5a00;background:#fffbeb}.results-action.reopen{color:#b45309;background:#fff8e8;border-color:#f6d899}.results-action.reopen:hover{color:#92400e;background:#fff4d6}
+   .results-history summary{min-height:32px;padding:0 9px;border:1px solid #d7e6ef;border-radius:10px;color:#1769d1;background:linear-gradient(135deg,#f7fbff,#eef8ff);box-shadow:0 4px 10px rgba(15,43,70,.05);font-weight:950;transition:border-color .16s ease,background .16s ease,transform .16s ease}.results-history summary:hover{border-color:#9bc9dc;background:#f2fbff;transform:translateY(-1px)}.results-history summary>i:first-child{display:grid;place-items:center;width:21px;height:21px;flex:0 0 21px;border-radius:7px;color:#0d8278;background:#dff8f0;font-size:.58rem}.results-history summary .results-history-count{padding:3px 6px;border-radius:999px;color:#47657e;background:#eaf2f7;font-size:.54rem;font-style:normal}.results-history summary .results-history-chevron{margin-left:1px;color:#6b879d;font-size:.55rem;transition:transform .18s ease}.results-history[open] summary .results-history-chevron{transform:rotate(180deg);color:#1769d1}
+   @media(prefers-reduced-motion:reduce){.results-drawer[data-student-drawer] .results-drawer-panel{animation:none}.results-drawer[data-student-drawer] .student-subject-card{transition:none}.results-drawer[data-student-drawer] .student-subject-card:hover{transform:none}}
+   @media(max-width:680px){.results-subject-groups{grid-template-columns:1fr}.school-progress{grid-template-columns:1fr}}
+ </style>
+
+ <main class="results-shell" data-results-page>
+  <header class="results-hero">
+    <div class="results-hero-main">
+      <a class="results-back" href="{{ url_for('ssn_exam.detail', exam_id=exam.id) }}"><i class="fa-solid fa-arrow-left"></i> Ku noqo SSN exam-ka</a>
+      <h1><i class="fa-solid fa-chart-column"></i> Maamulka natiijooyinka</h1>
+      <div class="results-hero-actions">
+        <button class="results-hero-link" type="button" data-open-insights><i class="fa-solid fa-chart-pie"></i> SSN Insights</button>
+      </div>
+    </div>
+    <div class="results-hero-card">
+      <small>Imtixaanka hadda la maamulayo</small>
+      <strong>{{ exam.title }}</strong>
+      <div class="results-hero-meta">
+        <span><i class="fa-solid fa-calendar-days"></i> {{ exam.academic_year_label or 'SSN Exam' }}</span>
+        <span><i class="fa-solid fa-school"></i> {{ overview.schools }} dugsi</span>
+        <span><i class="fa-solid fa-circle-nodes"></i> SSN only</span>
+      </div>
+    </div>
   </header>
-  <div class="review-stats"><div class="review-stat"><small>Draft</small><strong>{{ counts.draft }}</strong></div><div class="review-stat"><small>Review</small><strong>{{ counts.submitted }}</strong></div><div class="review-stat"><small>Approved</small><strong>{{ counts.approved }}</strong></div><div class="review-stat"><small>Locked / Published</small><strong>{{ counts.locked }}</strong></div></div>
-  <section class="review-panel">
-    <p class="review-note"><i class="fa-solid fa-circle-info"></i><span>Admin-ku wuxuu arkayaa <b>natiijada ugu dambeysa</b> ee ardayga/maaddada. Macallinku wuxuu haystaa ugu badnaan <b>5 gudbin</b>; noocyadii hore waxaa laga arki karaa <b>History</b>. Marka la ansixiyo, <b>Publish &amp; Lock</b> wuxuu u gudbinayaa core exam-ka iyo portalka ardayga.</span></p>
-    <div class="review-table-wrap"><table class="review-table">
-      <thead><tr><th>Ardayga</th><th>Dugsiga</th><th>Maaddada</th><th>Natiijada ugu dambeysa</th><th>Xaaladda</th><th>Action / History</th></tr></thead>
-      <tbody>
-      {% for row in review_rows %}
-        {% set result = row.result %}
-        <tr>
-          <td><div class="review-candidate"><span class="review-avatar">{{ result.candidate.full_name_snapshot[:1]|upper }}</span><div><strong>{{ result.candidate.full_name_snapshot }}</strong><small>{{ result.candidate.school_student_id or '-' }} · {{ result.candidate.candidate_code }}</small><small>Gudbin {{ row.submission_count }}/{{ row.submission_limit }}</small></div></div></td>
-          <td class="review-school">{{ result.candidate.exam_school.school.name }}<small>{{ result.candidate.level_label }} · {{ result.candidate.class_label }}</small></td>
-          <td class="review-subject">{{ result.subject.name }}<small>Max {{ result.max_score|float|round(2) }}</small></td>
-          <td class="review-score">{% if row.kind == 'present' %}{{ result.points|float|round(2) if result.points is not none else '-' }} / {{ result.max_score|float|round(2) }}{% if row.grade %}<small>Grade {{ row.grade.grade }} · {{ row.grade.grade_point|float|round(2) }}</small>{% endif %}{% else %}{{ 'Maqan' if row.kind == 'absent' else 'Withheld' }}{% endif %}</td>
-          <td><span class="review-chip {{ row.phase }}"><i class="fa-solid {% if row.phase == 'locked' %}fa-lock{% elif row.phase == 'approved' %}fa-circle-check{% elif row.phase == 'submitted' %}fa-hourglass-half{% else %}fa-pen{% endif %}"></i>{{ row.phase|capitalize }}</span></td>
-          <td>
-            <div class="review-actions">
-              {% if row.phase == 'submitted' %}
-                <form method="post" action="{{ url_for('ssn_exam.reject_ssn_result', exam_id=exam.id, result_id=result.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="review-action reject" type="submit" title="Dib ugu celi Draft" aria-label="Dib ugu celi Draft"><i class="fa-solid fa-rotate-left"></i></button></form>
-                <form method="post" action="{{ url_for('ssn_exam.approve_ssn_result', exam_id=exam.id, result_id=result.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="review-action approve" type="submit" title="Approve" aria-label="Approve"><i class="fa-solid fa-check"></i></button></form>
-              {% elif row.phase == 'approved' %}
-                <form method="post" action="{{ url_for('ssn_exam.publish_lock_ssn_result', exam_id=exam.id, result_id=result.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="review-action publish" type="submit" title="Publish oo Lock" aria-label="Publish oo Lock"><i class="fa-solid fa-lock"></i></button></form>
-              {% elif row.phase == 'locked' %}<span class="review-chip locked"><i class="fa-solid fa-lock"></i> Locked</span>
-              {% else %}<span style="color:#9aaabd;font-size:.7rem">Sug Review</span>{% endif %}
-            </div>
-            <details class="review-history">
-              <summary>History{% if row.history %} · {{ row.history|length }}{% endif %}</summary>
-              <div class="review-history-list">
-                {% for revision in row.history %}
-                  <div class="review-history-item"><strong>{{ revision.old_points|float|round(2) if revision.old_points is not none else '-' }} → {{ revision.new_points|float|round(2) if revision.new_points is not none else '-' }}</strong><br>{{ revision.reason }}<time>{{ revision.created_at.strftime('%d/%m/%Y %H:%M') if revision.created_at else '-' }}</time></div>
-                {% else %}<span class="review-history-empty">Weli version hore lama diiwaangelin.</span>{% endfor %}
-              </div>
-            </details>
-          </td>
-        </tr>
-      {% else %}<tr><td colspan="6" class="empty-review"><i class="fa-solid fa-clipboard-list"></i>Weli natiijo lama gelin.</td></tr>{% endfor %}
-      </tbody>
-    </table></div>
+
+  <section class="results-stats" aria-label="Natiijooyinka guud">
+    <article class="results-stat"><div class="results-stat-head"><small>Dhammaan natiijooyinka</small><span class="results-stat-icon"><i class="fa-solid fa-layer-group"></i></span></div><strong>{{ results|length }}<span>rows</span></strong></article>
+    <article class="results-stat"><div class="results-stat-head"><small>Review sugaya</small><span class="results-stat-icon"><i class="fa-solid fa-hourglass-half"></i></span></div><strong>{{ counts.submitted }}<span>review</span></strong></article>
+    <article class="results-stat"><div class="results-stat-head"><small>Approved</small><span class="results-stat-icon"><i class="fa-solid fa-circle-check"></i></span></div><strong>{{ counts.approved }}<span>ansax</span></strong></article>
+    <article class="results-stat"><div class="results-stat-head"><small>Published / Locked</small><span class="results-stat-icon"><i class="fa-solid fa-lock"></i></span></div><strong>{{ counts.locked }}<span>live</span></strong></article>
+    <article class="results-stat"><div class="results-stat-head"><small>Completion</small><span class="results-stat-icon"><i class="fa-solid fa-chart-line"></i></span></div><strong>{{ overview.completion }}<span>%</span></strong></article>
+    <article class="results-stat"><div class="results-stat-head"><small>Macallimiin</small><span class="results-stat-icon"><i class="fa-solid fa-chalkboard-user"></i></span></div><strong>{{ overview.teachers }}<span>assigned</span></strong></article>
   </section>
+
+  <section class="results-workflow" aria-label="Nidaamka ansixinta">
+    <div class="results-step"><span class="results-step-number">1</span><div><strong>Draft</strong><small>Macallin kaydiyey</small></div></div>
+    <div class="results-step"><span class="results-step-number">2</span><div><strong>Review</strong><small>Admin eegaya</small></div></div>
+    <div class="results-step"><span class="results-step-number">3</span><div><strong>Approved</strong><small>La ansixiyey</small></div></div>
+    <div class="results-step"><span class="results-step-number">4</span><div><strong>Publish &amp; Lock</strong><small>Portalka ardayga</small></div></div>
+  </section>
+
+  <div class="results-layout">
+    <section class="results-panel" aria-label="Review queue">
+      <div class="results-panel-head">
+        <div><h2><i class="fa-solid fa-inbox"></i> Natiijooyinka SSN</h2><p>Natiijada ugu dambeysa · Eeg Isbeddelada</p></div>
+        <div><div class="results-view-switch" role="tablist" aria-label="Natiijooyinka view"><button class="results-view-button is-active" type="button" data-results-view="students" role="tab" aria-selected="true"><i class="fa-solid fa-grip"></i> Ardayda</button><button class="results-view-button" type="button" data-results-view="rows" role="tab" aria-selected="false"><i class="fa-solid fa-list"></i> Review Queue</button></div><span class="results-live"><i class="fa-solid fa-circle"></i> SSN live data</span></div>
+      </div>
+      <div class="results-toolbar">
+        <label class="results-search"><i class="fa-solid fa-magnifying-glass"></i><input class="results-input" type="search" data-result-search placeholder="Raadi arday, code, maaddo ama macallin" aria-label="Raadi natiijooyinka"></label>
+        <select class="results-select" data-result-filter="school" aria-label="Filter dugsi"><option value="">Dhammaan dugsiyada</option>{% for item in school_progress %}<option value="{{ item.name|lower }}">{{ item.name }}</option>{% endfor %}</select>
+        <select class="results-select" data-result-filter="scope" aria-label="Filter heer"><option value="">Dhammaan heerarka</option><option value="dugsi sare">Dugsi Sare</option><option value="dugsi dhexe">Dugsi Dhexe</option></select>
+        <select class="results-select" data-result-filter="class" aria-label="Filter fasal"><option value="">Dhammaan fasallada</option><option value="form 4">Form 4</option><option value="8aad">8aad</option></select>
+        <select class="results-select" data-result-filter="phase" aria-label="Filter status"><option value="">Dhammaan status</option><option value="draft">Draft</option><option value="submitted">Review</option><option value="approved">Approved</option><option value="locked">Published</option></select>
+        <button class="results-clear" type="button" data-result-clear><i class="fa-solid fa-rotate-left"></i> Nadiifi</button>
+      </div>
+      <div class="results-queue-meta"><span><strong data-result-visible>{{ candidate_groups|length }}</strong> arday ayaa muuqda</span><span>Guud ahaan la geliyey: <strong>{{ overview.entered }} / {{ overview.expected }}</strong></span></div>
+      <section class="results-students-view" data-results-students-view aria-label="Ardayda iyo maaddooyinkooda">
+        <div class="student-directory">
+          {% for group in candidate_groups %}
+            {% set candidate = group.candidate %}
+            <article class="student-summary-card" data-student-card data-search="{{ (candidate.full_name_snapshot ~ ' ' ~ candidate.candidate_code ~ ' ' ~ group.school_name ~ ' ' ~ candidate.level_label ~ ' ' ~ candidate.class_label)|lower }}" data-school="{{ group.school_name|lower }}" data-scope="{{ candidate.level_label|lower }}" data-class="{{ candidate.class_label|lower }}" data-phases="{% for cell in group.subjects if cell.row %}{{ cell.row.phase }} {% endfor %}">
+              <div class="student-summary-top"><div class="student-summary-identity"><span class="results-avatar">{% if candidate.photo_path_snapshot %}<img src="{{ asset_url(candidate.photo_path_snapshot) }}" alt="">{% else %}{{ candidate.full_name_snapshot[:1]|upper }}{% endif %}</span><div><strong>{{ candidate.full_name_snapshot }}</strong><small>{{ candidate.candidate_code }}</small></div></div><span class="student-summary-count">{{ group.entered }}/{{ group.expected }} maaddo</span></div>
+              <div class="student-summary-school"><i class="fa-solid fa-school"></i>{{ group.school_name }} <span>· {{ candidate.level_label }} · {{ candidate.class_label }}</span></div>
+              <div class="student-summary-bar"><span style="width:{{ ((group.entered / group.expected) * 100)|round|int if group.expected else 0 }}%"></span></div>
+              <div class="student-summary-meta"><span><b>{{ ((group.entered / group.expected) * 100)|round|int if group.expected else 0 }}%</b> completion</span><span>{{ group.review }} review · {{ group.locked }} live</span></div>
+              <div class="student-summary-chips"><span class="review">{{ group.review }} Review</span><span class="approved">{{ group.approved }} Approved</span><span class="locked">{{ group.locked }} Published</span></div>
+              <button class="student-summary-open" type="button" data-open-student="{{ candidate.id }}"><i class="fa-solid fa-up-right-and-down-left-from-center"></i> Fur maaddooyinka oo dhan</button>
+            </article>
+          {% else %}<div class="results-empty"><i class="fa-solid fa-users"></i>Arday SSN ah wali ma jiro.</div>{% endfor %}
+        </div>
+      </section>
+      <section class="results-rows-view is-hidden" data-results-rows-view aria-label="Review queue rows">
+      <div class="results-table-wrap">
+        <table class="results-table">
+          <thead><tr><th>#</th><th>Ardayga</th><th>Dugsi / scope</th><th>Maaddada</th><th>Macallinka</th><th>Dhibcaha</th><th>Xaaladda</th><th>Action</th></tr></thead>
+          <tbody>
+          {% for row in review_rows %}
+            {% set result = row.result %}
+            {% set school_name = result.candidate.exam_school.school.name if result.candidate.exam_school and result.candidate.exam_school.school else 'Dugsi aan la aqoon' %}
+            <tr data-result-row data-search="{{ (result.candidate.full_name_snapshot ~ ' ' ~ result.candidate.candidate_code ~ ' ' ~ result.subject.name ~ ' ' ~ school_name ~ ' ' ~ row.teacher_name)|lower }}" data-school="{{ school_name|lower }}" data-scope="{{ result.candidate.level_label|lower }}" data-class="{{ result.candidate.class_label|lower }}" data-phase="{{ row.phase }}">
+              <td class="results-serial">{{ loop.index }}</td>
+              <td><div class="results-candidate"><span class="results-avatar">{% if result.candidate.photo_path_snapshot %}<img src="{{ asset_url(result.candidate.photo_path_snapshot) }}" alt="">{% else %}{{ result.candidate.full_name_snapshot[:1]|upper }}{% endif %}</span><div><strong>{{ result.candidate.full_name_snapshot }}</strong><small>{{ result.candidate.school_student_id or '-' }} · {{ result.candidate.candidate_code }}</small><small>Gudbin {{ row.submission_count }}/{{ row.submission_limit }}</small></div></div></td>
+              <td class="results-scope"><strong>{{ school_name }}</strong><small>{{ result.candidate.level_label }} · {{ result.candidate.class_label }}</small></td>
+              <td><div class="results-subject"><span class="results-subject-icon"><i class="fa-solid fa-book-open"></i></span><div><strong>{{ result.subject.name }}</strong><small>Max {{ result.max_score|float|round(2) }}</small></div></div></td>
+              <td class="results-teacher"><i class="fa-solid fa-user-pen"></i>{{ row.teacher_name }}{% if row.teacher_code %}<small>{{ row.teacher_code }}</small>{% endif %}</td>
+              <td class="results-score">{% if row.kind == 'present' %}{{ result.points|float|round(2) if result.points is not none else '-' }} / {{ result.max_score|float|round(2) }}{% if row.grade %}<small>Grade {{ row.grade.grade }} · {{ row.grade.grade_point|float|round(2) }}</small>{% endif %}{% else %}{{ 'Maqan' if row.kind == 'absent' else 'Withheld' }}{% endif %}</td>
+              <td><span class="results-chip {{ row.phase }}"><i class="fa-solid {% if row.phase == 'locked' %}fa-lock{% elif row.phase == 'approved' %}fa-circle-check{% elif row.phase == 'submitted' %}fa-hourglass-half{% else %}fa-pen{% endif %}"></i>{% if row.phase == 'submitted' %}Review{% elif row.phase == 'locked' %}Published{% else %}{{ row.phase|capitalize }}{% endif %}</span></td>
+              <td>
+                <div class="results-actions">
+                  {% if row.phase == 'submitted' %}
+                    <form method="post" action="{{ url_for('ssn_exam.reject_ssn_result', exam_id=exam.id, result_id=result.id) }}" data-result-confirm="Natiijadan dib ma loogu celinayaa Draft?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="results-action return" type="submit" title="Dib ugu celi Draft" aria-label="Dib ugu celi Draft"><i class="fa-solid fa-rotate-left"></i></button></form>
+                    <form method="post" action="{{ url_for('ssn_exam.approve_ssn_result', exam_id=exam.id, result_id=result.id) }}" data-result-confirm="Natiijadan ma ansixinaysaa?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="results-action approve" type="submit" title="Approve" aria-label="Approve"><i class="fa-solid fa-check"></i></button></form>
+                  {% elif row.phase == 'approved' %}
+                    <form method="post" action="{{ url_for('ssn_exam.reject_ssn_result', exam_id=exam.id, result_id=result.id) }}" data-result-confirm="Natiijadan Approved ah ma dib loogu celinayaa Draft si macallin loo saxo?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="results-action return" type="submit" title="Dib ugu celi Draft" aria-label="Dib ugu celi Draft"><i class="fa-solid fa-rotate-left"></i></button></form>
+                    <form method="post" action="{{ url_for('ssn_exam.publish_lock_ssn_result', exam_id=exam.id, result_id=result.id) }}" data-result-confirm="Natiijadan ma publish-gareynaysaa oo ma xiraysaa?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="results-action publish" type="submit" title="Publish oo Lock" aria-label="Publish oo Lock"><i class="fa-solid fa-lock"></i></button></form>
+                  {% elif row.phase == 'locked' %}<span class="results-chip locked"><i class="fa-solid fa-lock"></i> Locked</span><form method="post" action="{{ url_for('ssn_exam.reopen_ssn_result', exam_id=exam.id, result_id=result.id) }}" data-result-confirm="Published natiijadan dib ma loogu furayaa sixid?" title="Dib u fur"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="results-action reopen" type="submit" aria-label="Dib u fur"><i class="fa-solid fa-lock-open"></i></button></form>{% else %}<span style="color:#9aaabd;font-size:.65rem">Sug Review</span>{% endif %}
+                </div>
+                <details class="results-history"><summary><i class="fa-solid fa-clock-rotate-left"></i><span>Eeg Isbeddelada</span>{% if row.history %}<em class="results-history-count">{{ row.history|length }}</em>{% endif %}<i class="fa-solid fa-chevron-down results-history-chevron"></i></summary><div class="results-history-list">{% for revision in row.history %}<div class="results-history-item{% if revision.is_initial %} initial{% endif %}"><div class="results-history-head"><span class="results-history-label">{{ revision.label }}</span><span class="results-history-phase">{{ revision.phase }}{% if revision.submission_label %} · {{ revision.submission_label }}{% endif %}</span></div><div class="results-history-points">{% if revision.is_initial %}<strong>{{ revision.new_points|float|round(2) if revision.new_points is not none else '-' }}</strong>{% else %}<span>{{ revision.old_points|float|round(2) if revision.old_points is not none else '-' }}</span><i class="fa-solid fa-arrow-right"></i><strong>{{ revision.new_points|float|round(2) if revision.new_points is not none else '-' }}</strong>{% endif %}</div><div class="results-history-actor"><span class="results-history-avatar">{% if revision.actor_photo_path %}<img src="{{ asset_url(revision.actor_photo_path) }}" alt="">{% else %}<i class="fa-solid fa-user-pen"></i>{% endif %}</span><span><strong>{{ revision.actor_name }}</strong>{% if revision.actor_code %}<small>{{ revision.actor_code }}</small>{% endif %}</span><time>{{ revision.created_at|ssn_somalia_datetime }}</time></div><small class="results-history-reason">{{ revision.reason }}</small></div>{% else %}<span style="color:#7890a4;font-size:.61rem">Weli version hore lama diiwaangelin.</span>{% endfor %}</div></details>
+              </td>
+            </tr>
+          {% else %}<tr><td colspan="8" class="results-empty"><i class="fa-solid fa-inbox"></i>Weli natiijo lama gelin. Marka macallin soo gudbiyo, halkan ayay ka muuqan doontaa.</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+      </section>
+    </section>
+
+  </div>
 </main>
+
+<div class="results-drawer" data-student-drawer hidden aria-hidden="true">
+  <div class="results-drawer-backdrop" data-close-student-drawer></div>
+  {% for group in candidate_groups %}
+    {% set candidate = group.candidate %}
+    <section class="results-drawer-panel" data-student-panel="{{ candidate.id }}" hidden aria-label="Natiijooyinka {{ candidate.full_name_snapshot }}">
+      <div class="results-drawer-head">
+        <div class="results-drawer-identity"><span class="results-avatar">{% if candidate.photo_path_snapshot %}<img src="{{ asset_url(candidate.photo_path_snapshot) }}" alt="">{% else %}{{ candidate.full_name_snapshot[:1]|upper }}{% endif %}</span><div><h3>{{ candidate.full_name_snapshot }}</h3><p>{{ group.school_name }} · {{ candidate.level_label }} · {{ candidate.class_label }}</p></div></div>
+        <button class="results-drawer-close" type="button" data-close-student-drawer aria-label="Xir xogta ardayga"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="results-drawer-summary"><span><i class="fa-solid fa-key"></i> {{ candidate.candidate_code }}</span><span><i class="fa-solid fa-chart-line"></i> {{ group.entered }}/{{ group.expected }} maaddo</span><span><i class="fa-solid fa-user-pen"></i> {{ group.review }} Review</span><span><i class="fa-solid fa-lock"></i> {{ group.locked }} Live</span></div>
+      <div class="student-subject-grid">
+        {% for cell in group.subjects %}
+          {% set subject = cell.subject %}
+          {% set row = cell.row %}
+          {% if row %}
+            {% set result = row.result %}
+            <article class="student-subject-card {{ row.phase }}">
+              <div class="student-subject-name"><i class="fa-solid fa-book-open"></i><strong title="{{ subject.name }}">{{ subject.name }}</strong></div>
+              <div class="student-subject-score">{% if row.kind == 'present' %}{{ result.points|float|round(2) if result.points is not none else '-' }} / {{ result.max_score|float|round(2) }}{% else %}{{ 'Maqan' if row.kind == 'absent' else 'Withheld' }}{% endif %}{% if row.grade %}<small>Grade {{ row.grade.grade }} · {{ row.grade.grade_point|float|round(2) }}</small>{% endif %}</div>
+              <div class="student-subject-teacher" title="Macallinka natiijada soo gudbiyey"><span class="student-subject-teacher-avatar">{% if row.teacher_photo_path %}<img src="{{ asset_url(row.teacher_photo_path) }}" alt="Sawirka {{ row.teacher_name }}" loading="lazy">{% else %}<i class="fa-solid fa-chalkboard-user"></i>{% endif %}</span><span class="student-subject-teacher-copy"><small>Gudbiyey</small><strong>{{ row.teacher_name or 'Macallin aan la aqoon' }}</strong>{% if row.teacher_code %}<span>{{ row.teacher_code }}</span>{% endif %}</span></div>
+              <div class="student-subject-status"><span class="results-chip {{ row.phase }}">{% if row.phase == 'submitted' %}Review{% elif row.phase == 'locked' %}Published{% else %}{{ row.phase|capitalize }}{% endif %}</span><div class="student-subject-actions">
+                {% if row.phase == 'submitted' %}
+                  <form method="post" action="{{ url_for('ssn_exam.reject_ssn_result', exam_id=exam.id, result_id=result.id) }}" data-result-confirm="Natiijadan dib ma loogu celinayaa Draft?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="results-action return" type="submit" title="Dib ugu celi Draft" aria-label="Dib ugu celi Draft"><i class="fa-solid fa-rotate-left"></i></button></form>
+                  <form method="post" action="{{ url_for('ssn_exam.approve_ssn_result', exam_id=exam.id, result_id=result.id) }}" data-result-confirm="Natiijadan ma ansixinaysaa?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="results-action approve" type="submit" title="Approve" aria-label="Approve"><i class="fa-solid fa-check"></i></button></form>
+                {% elif row.phase == 'approved' %}
+                  <form method="post" action="{{ url_for('ssn_exam.reject_ssn_result', exam_id=exam.id, result_id=result.id) }}" data-result-confirm="Natiijadan Approved ah ma dib loogu celinayaa Draft?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="results-action return" type="submit" title="Dib ugu celi Draft" aria-label="Dib ugu celi Draft"><i class="fa-solid fa-rotate-left"></i></button></form>
+                  <form method="post" action="{{ url_for('ssn_exam.publish_lock_ssn_result', exam_id=exam.id, result_id=result.id) }}" data-result-confirm="Natiijadan ma publish-gareynaysaa oo ma xiraysaa?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="results-action publish" type="submit" title="Publish oo Lock" aria-label="Publish oo Lock"><i class="fa-solid fa-lock"></i></button></form>
+                {% elif row.phase == 'locked' %}
+                  <form method="post" action="{{ url_for('ssn_exam.reopen_ssn_result', exam_id=exam.id, result_id=result.id) }}" data-result-confirm="Published natiijadan dib ma loogu furayaa sixid?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="results-action reopen" type="submit" title="Dib u fur" aria-label="Dib u fur"><i class="fa-solid fa-lock-open"></i></button></form>
+                {% endif %}
+               </div></div>
+               <details class="results-history"><summary><i class="fa-solid fa-clock-rotate-left"></i><span>Eeg Isbeddelada</span>{% if row.history %}<em class="results-history-count">{{ row.history|length }}</em>{% endif %}<i class="fa-solid fa-chevron-down results-history-chevron"></i></summary><div class="results-history-list">{% for revision in row.history %}<div class="results-history-item{% if revision.is_initial %} initial{% endif %}"><div class="results-history-head"><span class="results-history-label">{{ revision.label }}</span><span class="results-history-phase">{{ revision.phase }}{% if revision.submission_label %} · {{ revision.submission_label }}{% endif %}</span></div><div class="results-history-points">{% if revision.is_initial %}<strong>{{ revision.new_points|float|round(2) if revision.new_points is not none else '-' }}</strong>{% else %}<span>{{ revision.old_points|float|round(2) if revision.old_points is not none else '-' }}</span><i class="fa-solid fa-arrow-right"></i><strong>{{ revision.new_points|float|round(2) if revision.new_points is not none else '-' }}</strong>{% endif %}</div><div class="results-history-actor"><span class="results-history-avatar">{% if revision.actor_photo_path %}<img src="{{ asset_url(revision.actor_photo_path) }}" alt="">{% else %}<i class="fa-solid fa-user-pen"></i>{% endif %}</span><span><strong>{{ revision.actor_name }}</strong>{% if revision.actor_code %}<small>{{ revision.actor_code }}</small>{% endif %}</span><time>{{ revision.created_at|ssn_somalia_datetime }}</time></div></div>{% endfor %}</div></details>
+            </article>
+          {% else %}
+            <article class="student-subject-card missing"><div class="student-subject-name"><i class="fa-solid fa-book-open"></i><strong title="{{ subject.name }}">{{ subject.name }}</strong></div><div class="student-subject-missing"><i class="fa-solid fa-hourglass-start"></i> Weli lama gelin</div></article>
+          {% endif %}
+        {% else %}<div class="results-empty"><i class="fa-solid fa-book-open"></i>Maaddooyinka ardaygan lama helin.</div>{% endfor %}
+      </div>
+      <div class="results-drawer-foot"><i class="fa-solid fa-circle-info"></i> Maaddo kasta waxay leedahay status u gaar ah. History-ga iyo noocyadii hore waxaa laga furayaa Review Queue-ga.</div>
+    </section>
+  {% endfor %}
+</div>
+
+<div class="results-drawer" data-insights-drawer hidden aria-hidden="true">
+  <div class="results-drawer-backdrop" data-close-insights></div>
+  <aside class="results-drawer-panel results-insights-panel" aria-label="SSN Insights">
+    <div class="results-drawer-head">
+      <div class="results-drawer-identity"><span class="results-avatar"><i class="fa-solid fa-chart-pie"></i></span><div><h3>SSN Insights</h3><p>Horumarka dugsiyada iyo maaddooyinka</p></div></div>
+      <button class="results-drawer-close" type="button" data-close-insights aria-label="Xir SSN Insights"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="results-insights-grid">
+      <section class="results-side-panel">
+        <div class="results-side-head"><h3><i class="fa-solid fa-school"></i> Horumarka dugsiyada</h3><span>{{ overview.schools }} dugsi</span></div>
+        <div class="school-progress">
+          {% for item in school_progress %}
+            <div class="school-progress-item"><div class="school-progress-top"><div class="school-progress-name"><span class="school-progress-logo">{% if item.logo_path %}<img src="{{ asset_url(item.logo_path) }}" alt="">{% else %}{{ item.name[:1]|upper }}{% endif %}</span><strong>{{ item.name }}</strong></div><small>{{ item.percent }}%</small></div><div class="school-progress-bar"><span style="width:{{ item.percent }}%"></span></div><div class="school-progress-meta"><span><b>{{ item.entered }}</b> la geliyey</span><span>{{ item.expected }} la filayo</span></div></div>
+          {% else %}<div class="results-policy"><i class="fa-solid fa-circle-info"></i><span>Dugsiyo SSN ah wali exam-kan kuma xidhna.</span></div>{% endfor %}
+        </div>
+      </section>
+      <section class="results-side-panel">
+        <div class="results-side-head"><h3><i class="fa-solid fa-book-open-reader"></i> Maaddooyinka</h3><span>{{ overview.secondary_subjects }} Form 4 · {{ overview.middle_subjects }} 8aad</span></div>
+        <div class="results-subject-groups">
+          {% for scope_key, scope_label, scope_class, scope_icon in [
+            ('secondary', 'Dugsi Sare · Form 4', 'secondary', 'fa-graduation-cap'),
+            ('middle', 'Dugsi Dhexe · 8aad', 'middle', 'fa-book-open')
+          ] %}
+            {% set scope_subjects = subject_progress|selectattr('scope', 'equalto', scope_key)|list %}
+            <section class="results-subject-group {{ scope_class }}">
+              <div class="results-subject-group-head"><div class="results-subject-group-title"><i class="fa-solid {{ scope_icon }}"></i><div><strong>{{ scope_label }}</strong><small>Maaddooyinka heerkan</small></div></div><span class="results-subject-group-count">{{ scope_subjects|length }} maaddo</span></div>
+              <div class="subject-progress">
+                {% for item in scope_subjects %}
+                  {% set subject_key = item.name|lower %}
+                  {% set subject_icon = 'fa-book-open' %}
+                  {% set subject_tone = 'teal' %}
+                  {% if scope_key == 'middle' %}
+                    {% if 'somali' in subject_key or 'soomaali' in subject_key %}{% set subject_icon = 'fa-language' %}{% set subject_tone = 'green' %}
+                    {% elif 'tarbiy' in subject_key or 'tarbiya' in subject_key or 'islam' in subject_key or 'التربية' in subject_key or 'اسلام' in subject_key %}{% set subject_icon = 'fa-mosque' %}{% set subject_tone = 'teal' %}
+                    {% elif 'english' in subject_key or 'ingiriis' in subject_key %}{% set subject_icon = 'fa-language' %}{% set subject_tone = 'orange' %}
+                    {% elif 'saynis' in subject_key or 'science' in subject_key %}{% set subject_icon = 'fa-microscope' %}{% set subject_tone = 'blue' %}
+                    {% elif 'cilmi' in subject_key or 'social' in subject_key or 'bulsho' in subject_key %}{% set subject_icon = 'fa-users' %}{% set subject_tone = 'purple' %}
+                    {% elif 'technology' in subject_key or 'teknooloji' in subject_key or 'ict' in subject_key or 'computer' in subject_key %}{% set subject_icon = 'fa-laptop-code' %}{% set subject_tone = 'slate' %}
+                    {% elif 'xisaab' in subject_key or 'math' in subject_key %}{% set subject_icon = 'fa-calculator' %}{% set subject_tone = 'gold' %}
+                    {% endif %}
+                  {% else %}
+                    {% if 'xisaab' in subject_key or 'math' in subject_key %}{% set subject_icon = 'fa-calculator' %}{% set subject_tone = 'blue' %}
+                    {% elif 'physics' in subject_key or 'fisikis' in subject_key or 'fiisigis' in subject_key %}{% set subject_icon = 'fa-atom' %}{% set subject_tone = 'purple' %}
+                    {% elif 'geography' in subject_key or 'juqraafi' in subject_key %}{% set subject_icon = 'fa-globe-africa' %}{% set subject_tone = 'teal' %}
+                    {% elif 'history' in subject_key or 'histrory' in subject_key or 'taariikh' in subject_key %}{% set subject_icon = 'fa-landmark' %}{% set subject_tone = 'orange' %}
+                    {% elif 'arabic' in subject_key or 'carabi' in subject_key or 'عربي' in subject_key or 'العربية' in subject_key or 'اللغة' in subject_key %}{% set subject_icon = 'fa-font' %}{% set subject_tone = 'pink' %}
+                    {% elif 'tarbiy' in subject_key or 'tarbiya' in subject_key or 'islam' in subject_key or 'التربية' in subject_key or 'اسلام' in subject_key %}{% set subject_icon = 'fa-mosque' %}{% set subject_tone = 'green' %}
+                    {% elif 'english' in subject_key or 'ingiriis' in subject_key %}{% set subject_icon = 'fa-language' %}{% set subject_tone = 'orange' %}
+                    {% elif 'bayoloji' in subject_key or 'biology' in subject_key %}{% set subject_icon = 'fa-dna' %}{% set subject_tone = 'green' %}
+                    {% elif 'kimistari' in subject_key or 'chemistry' in subject_key or 'chem' in subject_key %}{% set subject_icon = 'fa-flask' %}{% set subject_tone = 'red' %}
+                    {% elif 'business' in subject_key or 'ganacsi' in subject_key %}{% set subject_icon = 'fa-briefcase' %}{% set subject_tone = 'purple' %}
+                    {% elif 'technology' in subject_key or 'teknooloji' in subject_key or 'ict' in subject_key or 'computer' in subject_key %}{% set subject_icon = 'fa-laptop-code' %}{% set subject_tone = 'slate' %}
+                    {% elif 'somali' in subject_key or 'soomaali' in subject_key %}{% set subject_icon = 'fa-language' %}{% set subject_tone = 'green' %}
+                    {% endif %}
+                  {% endif %}
+                  <div class="subject-progress-item"><div class="subject-progress-top"><div class="subject-progress-name"><span class="subject-progress-icon {{ subject_tone }}"><i class="fa-solid {{ subject_icon }}" aria-hidden="true"></i></span><strong title="{{ item.name }}">{{ item.name }}</strong></div><span>{{ item.entered }} la geliyey</span></div><div class="subject-progress-stat"><span><b>{{ item.review }}</b> Review</span><span><b>{{ item.approved }}</b> Approved</span><span><b>{{ item.locked }}</b> Live</span></div><div class="teacher-stack">{% for teacher in item.teachers[:3] %}<span title="{{ teacher }}">{{ teacher }}</span>{% endfor %}{% if item.teachers|length > 3 %}<span class="more">+{{ item.teachers|length - 3 }} macallin</span>{% elif not item.teachers %}<span class="more">Xilsaaris ma jiro</span>{% endif %}</div></div>
+                {% else %}<div class="results-policy"><i class="fa-solid fa-circle-info"></i><span>Maaddooyin heerkan ah wali lama helin.</span></div>{% endfor %}
+              </div>
+            </section>
+          {% endfor %}
+        </div>
+      </section>
+    </div>
+  </aside>
+</div>
+
+<dialog class="results-confirm-dialog" id="resultsConfirmDialog" aria-labelledby="resultsConfirmTitle">
+  <div class="results-confirm-card">
+    <div class="results-confirm-head">
+      <span class="results-confirm-icon" id="resultsConfirmIcon"><i class="fa-solid fa-circle-check"></i></span>
+      <div class="results-confirm-copy"><small id="resultsConfirmEyebrow">Xaqiijin</small><h2 id="resultsConfirmTitle">Ansixi natiijada</h2><p id="resultsConfirmDescription">Fadlan hubi ficilka ka hor intaadan sii wadin.</p></div>
+      <button class="results-confirm-close" type="button" id="resultsConfirmClose" aria-label="Xir xaqiijinta"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="results-confirm-body">
+      <div class="results-confirm-target"><i class="fa-solid fa-user-graduate"></i><div><strong id="resultsConfirmStudent">Ardayga</strong><span id="resultsConfirmSubject">Maaddada</span></div></div>
+      <div class="results-confirm-note"><i class="fa-solid fa-shield-halved"></i><span id="resultsConfirmNote">Natiijadan waxaa loo ansixinayaa si rasmi ah.</span></div>
+      <label class="results-confirm-reason" id="resultsConfirmReasonWrap" hidden><span><i class="fa-solid fa-pen-to-square"></i> Sababta dib-u-furista</span><textarea id="resultsConfirmReason" rows="3" maxlength="500" placeholder="Tusaale: Dhibcaha maaddada ayaa u baahan sixid..."></textarea><small>Sababtu waa khasab, waxaana lagu keydinayaa Audit &amp; History.</small></label>
+      <div class="results-confirm-actions"><button class="results-confirm-button cancel" type="button" id="resultsConfirmCancel">Ka noqo</button><button class="results-confirm-button confirm" type="button" id="resultsConfirmSubmit"><i class="fa-solid fa-check"></i> Haa, ansixi</button></div>
+    </div>
+  </div>
+</dialog>
+
+<script>
+  (function () {
+    var rows = Array.from(document.querySelectorAll('[data-result-row]'));
+    var students = Array.from(document.querySelectorAll('[data-student-card]'));
+    var search = document.querySelector('[data-result-search]');
+    var filters = Array.from(document.querySelectorAll('[data-result-filter]'));
+    var visible = document.querySelector('[data-result-visible]');
+    var clear = document.querySelector('[data-result-clear]');
+    var studentView = document.querySelector('[data-results-students-view]');
+    var rowsView = document.querySelector('[data-results-rows-view]');
+    var viewButtons = Array.from(document.querySelectorAll('[data-results-view]'));
+    var drawer = document.querySelector('[data-student-drawer]');
+    var panels = Array.from(document.querySelectorAll('[data-student-panel]'));
+    var insightsDrawer = document.querySelector('[data-insights-drawer]');
+    function norm(value) { return String(value || '').toLocaleLowerCase('so-SO').normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+    var activeView = 'students';
+    function matches(element, query, selected) {
+      return (!query || norm(element.dataset.search).includes(query)) &&
+        (!selected.school || norm(element.dataset.school).includes(selected.school)) &&
+        (!selected.scope || norm(element.dataset.scope).includes(selected.scope)) &&
+        (!selected.class || norm(element.dataset.class).includes(selected.class)) &&
+        (!selected.phase || norm(element.dataset.phase || element.dataset.phases).split(/\s+/).includes(selected.phase));
+    }
+    function apply() {
+      var query = norm(search ? search.value.trim() : '');
+      var selected = {};
+      filters.forEach(function (filter) { selected[filter.dataset.resultFilter] = norm(filter.value); });
+      var studentCount = 0;
+      students.forEach(function (card) { var match = matches(card, query, selected); card.classList.toggle('is-hidden', !match); if (match) studentCount += 1; });
+      var rowCount = 0;
+      rows.forEach(function (row) { var match = matches(row, query, selected); row.classList.toggle('is-hidden', !match); if (match) rowCount += 1; });
+      if (visible) visible.textContent = activeView === 'students' ? studentCount : rowCount;
+    }
+    function setView(view) {
+      activeView = view === 'rows' ? 'rows' : 'students';
+      if (studentView) studentView.classList.toggle('is-hidden', activeView !== 'students');
+      if (rowsView) rowsView.classList.toggle('is-hidden', activeView !== 'rows');
+      viewButtons.forEach(function (button) { var selected = button.dataset.resultsView === activeView; button.classList.toggle('is-active', selected); button.setAttribute('aria-selected', selected ? 'true' : 'false'); });
+      apply();
+    }
+    function closeDrawer() {
+      if (!drawer) return;
+      drawer.hidden = true;
+      drawer.setAttribute('aria-hidden', 'true');
+      panels.forEach(function (panel) { panel.hidden = true; });
+      document.body.style.overflow = '';
+    }
+    function closeInsights() {
+      if (!insightsDrawer) return;
+      insightsDrawer.hidden = true;
+      insightsDrawer.setAttribute('aria-hidden', 'true');
+      document.body.style.overflow = '';
+    }
+    document.querySelectorAll('[data-open-student]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        if (!drawer) return;
+        panels.forEach(function (panel) { panel.hidden = panel.dataset.studentPanel !== button.dataset.openStudent; });
+        drawer.hidden = false;
+        drawer.setAttribute('aria-hidden', 'false');
+        document.body.style.overflow = 'hidden';
+      });
+    });
+    document.querySelectorAll('[data-close-student-drawer]').forEach(function (button) { button.addEventListener('click', closeDrawer); });
+    document.querySelectorAll('[data-open-insights]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        closeDrawer();
+        if (!insightsDrawer) return;
+        insightsDrawer.hidden = false;
+        insightsDrawer.setAttribute('aria-hidden', 'false');
+        document.body.style.overflow = 'hidden';
+      });
+    });
+    document.querySelectorAll('[data-close-insights]').forEach(function (button) { button.addEventListener('click', closeInsights); });
+    document.addEventListener('keydown', function (event) { if (event.key === 'Escape') { closeDrawer(); closeInsights(); } });
+    viewButtons.forEach(function (button) { button.addEventListener('click', function () { setView(button.dataset.resultsView); }); });
+    if (search) search.addEventListener('input', apply);
+    filters.forEach(function (filter) { filter.addEventListener('change', apply); });
+    if (clear) clear.addEventListener('click', function () { if (search) search.value = ''; filters.forEach(function (filter) { filter.value = ''; }); apply(); });
+     // Result actions use the premium confirmation dialog defined below.
+    setView('students');
+  }());
+</script>
+<script>
+(function () {
+  var dialog = document.getElementById("resultsConfirmDialog");
+  if (!dialog) return;
+  var eyebrow = document.getElementById("resultsConfirmEyebrow");
+  var title = document.getElementById("resultsConfirmTitle");
+  var description = document.getElementById("resultsConfirmDescription");
+  var icon = document.getElementById("resultsConfirmIcon");
+  var student = document.getElementById("resultsConfirmStudent");
+  var subject = document.getElementById("resultsConfirmSubject");
+  var note = document.getElementById("resultsConfirmNote");
+  var reasonWrap = document.getElementById("resultsConfirmReasonWrap");
+  var reasonInput = document.getElementById("resultsConfirmReason");
+  var confirmButton = document.getElementById("resultsConfirmSubmit");
+  var cancelButton = document.getElementById("resultsConfirmCancel");
+  var closeButton = document.getElementById("resultsConfirmClose");
+  var pendingForm = null;
+  var pendingKind = null;
+
+  function actionKind(form) {
+    var action = String(form && form.action || "").toLowerCase();
+    if (action.indexOf("reopen") !== -1) return "reopen";
+    if (action.indexOf("publish") !== -1) return "publish";
+    if (action.indexOf("reject") !== -1) return "return";
+    return "approve";
+  }
+
+  function firstText(root, selector, fallback) {
+    var element = root && root.querySelector(selector);
+    return element ? element.textContent.trim() : (fallback || "");
+  }
+
+  function openDialog(form) {
+    pendingForm = form;
+    var kind = actionKind(form);
+    pendingKind = kind;
+    var row = form.closest("[data-result-row]");
+    var subjectCard = form.closest(".student-subject-card");
+    var panel = form.closest("[data-student-panel]");
+    var candidateName = firstText(row, ".results-candidate strong") || firstText(panel, ".results-drawer-identity h3", "Ardayga");
+    var subjectName = firstText(row, ".results-subject strong") || firstText(subjectCard, ".student-subject-name strong", "Maaddada");
+    var scope = firstText(row, ".results-scope strong");
+    var className = firstText(row, ".results-scope small");
+    var panelMeta = firstText(panel, ".results-drawer-identity p");
+    var scopeText = scope ? scope + (className ? " · " + className : "") : panelMeta;
+    var config = {
+      approve: { eyebrow: "Ansixin", title: "Ansixi natiijada", description: "Natiijadan waxaa loo gudbinayaa xaaladda Approved.", note: "Marka la ansixiyo, waxay diyaar u noqonaysaa tallaabada xigta ee maamulka.", icon: "fa-circle-check", button: "Haa, ansixi" },
+      return: { eyebrow: "Dib-u-eegis", title: "Ku celi Draft", description: "Natiijadan dib ayaa loogu celinayaa macallinka si loo saxo.", note: "Natiijadu ma noqon doonto Approved ilaa mar kale dib loo eego.", icon: "fa-rotate-left", button: "Haa, ku celi" },
+      publish: { eyebrow: "Daabac & Xir", title: "Publish & Lock", description: "Natiijadan waxaa loo daabacayaa portalka ardayga oo la xirayaa.", note: "Kadib Publish & Lock, wax ka beddel toos ah lama samayn karo.", icon: "fa-lock", button: "Haa, publish & lock" },
+      reopen: { eyebrow: "", title: "Dib-u-furid", description: "", note: "Marka dib loo furo, waa Draft ilaa mar kale la ansixiyo oo la publish-gareeyo.", icon: "fa-lock-open", button: "Haa, dib u fur" }
+    }[kind];
+    dialog.classList.remove("approve", "return", "publish", "reopen");
+    dialog.classList.add(kind);
+    eyebrow.textContent = config.eyebrow;
+    title.textContent = config.title;
+    title.hidden = !config.title;
+    description.textContent = config.description;
+    description.hidden = !config.description;
+    eyebrow.hidden = !config.eyebrow;
+    note.textContent = config.note;
+    icon.innerHTML = '<i class="fa-solid ' + config.icon + '"></i>';
+    student.textContent = candidateName;
+    subject.textContent = subjectName + (scopeText ? " · " + scopeText : "");
+    confirmButton.innerHTML = '<i class="fa-solid ' + config.icon + '"></i> ' + config.button;
+    if (reasonWrap) reasonWrap.hidden = kind !== "reopen";
+    if (reasonInput) reasonInput.value = "";
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    window.setTimeout(function () { (kind === "reopen" && reasonInput ? reasonInput : confirmButton).focus(); }, 40);
+  }
+
+  function closeDialog() {
+    pendingForm = null;
+    pendingKind = null;
+    if (dialog.open) dialog.close();
+  }
+
+  document.querySelectorAll("[data-result-confirm]").forEach(function (form) {
+    form.addEventListener("submit", function (event) {
+      if (form.dataset.resultConfirmed === "1") {
+        delete form.dataset.resultConfirmed;
+        return;
+      }
+      event.preventDefault();
+      openDialog(form);
+    });
+  });
+  confirmButton.addEventListener("click", function () {
+    if (!pendingForm) return;
+    var form = pendingForm;
+    if (pendingKind === "reopen") {
+      var reason = reasonInput ? reasonInput.value.trim() : "";
+      if (reason.length < 5) {
+        if (reasonInput) {
+          reasonInput.setCustomValidity("Geli sabab ugu yaraan 5 xaraf.");
+          reasonInput.reportValidity();
+          reasonInput.focus();
+        }
+        return;
+      }
+      if (reasonInput) reasonInput.setCustomValidity("");
+      var reasonField = form.querySelector('input[name="reason"]');
+      if (!reasonField) {
+        reasonField = document.createElement("input");
+        reasonField.type = "hidden";
+        reasonField.name = "reason";
+        form.appendChild(reasonField);
+      }
+      reasonField.value = reason;
+    }
+    pendingForm = null;
+    pendingKind = null;
+    dialog.close();
+    form.dataset.resultConfirmed = "1";
+    HTMLFormElement.prototype.submit.call(form);
+  });
+  cancelButton.addEventListener("click", closeDialog);
+  closeButton.addEventListener("click", closeDialog);
+  dialog.addEventListener("cancel", function (event) {
+    event.preventDefault();
+    closeDialog();
+  });
+}());
+</script>
 {% endblock %}

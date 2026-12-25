@@ -12,7 +12,7 @@ class SsnPhase2PolicyTests(unittest.TestCase):
             full_name="Candidate One Example Student",
             external_reference="SOS-0001",
             level_label="Dugsi Sare",
-            class_label="Form 4 A",
+            class_label="Form 4",
         )
         self.assertEqual(errors, [])
         self.assertEqual(row["level_label"], "Dugsi Sare")
@@ -23,7 +23,7 @@ class SsnPhase2PolicyTests(unittest.TestCase):
             full_name="Candidate Two Example Student",
             external_reference="SOS-0002",
             level_label="Dugsi Dhexe",
-            class_label="Grade 8 B",
+            class_label="Grade 8",
         )
         self.assertEqual(errors, [])
         self.assertEqual(row["level_label"], "Dugsi Dhexe")
@@ -43,7 +43,7 @@ class SsnPhase2PolicyTests(unittest.TestCase):
             full_name="mAxamed Cabdi xAsan cali",
             external_reference="SOS-0004",
             level_label="Dugsi Sare",
-            class_label="Form 4 A",
+            class_label="Form 4",
         )
         self.assertEqual(errors, [])
         self.assertEqual(row["full_name"], "Maxamed Cabdi Xasan Cali")
@@ -53,7 +53,7 @@ class SsnPhase2PolicyTests(unittest.TestCase):
             full_name="Maxamed Cabdi Xasan",
             external_reference="SOS-0005",
             level_label="Dugsi Sare",
-            class_label="Form 4 A",
+            class_label="Form 4",
         )
         self.assertIn("magaca waa inuu ka koobnaadaa ugu yaraan 4 magac", errors)
 
@@ -62,10 +62,19 @@ class SsnPhase2PolicyTests(unittest.TestCase):
             full_name="Maxamed Cabdi Xasan Cali Nuur",
             external_reference="SOS-0006",
             level_label="Dugsi Sare",
-            class_label="Form 4 A",
+            class_label="Form 4",
         )
         self.assertEqual(errors, [])
         self.assertEqual(row["full_name"], "Maxamed Cabdi Xasan Cali Nuur")
+
+    def test_section_labels_are_rejected(self):
+        _row, errors = validate_candidate_fields(
+            full_name="Maxamed Cabdi Xasan Cali",
+            external_reference="SOS-0007",
+            level_label="Dugsi Sare",
+            class_label="Form 4 A",
+        )
+        self.assertTrue(any("Heerka iyo fasalku ma waafaqaan" in error for error in errors))
 
 
 if __name__ == "__main__":

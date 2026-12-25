@@ -13,6 +13,20 @@ SOMALI_WEEKDAYS = (
     "Sabti",
     "Axad",
 )
+SOMALI_MONTHS = (
+    "Janaayo",
+    "Febraayo",
+    "Maarso",
+    "Abriil",
+    "Maayo",
+    "Juun",
+    "Luulyo",
+    "Agoosto",
+    "Sebteembar",
+    "Oktoobar",
+    "Nofeembar",
+    "Diseembar",
+)
 
 
 def parse_announcement_datetime(value):
@@ -41,7 +55,8 @@ def announcement_datetime_payload(value):
         "iso": parsed.isoformat(timespec="minutes"),
         "display": (
             f"{SOMALI_WEEKDAYS[parsed.weekday()]}, "
-            f"{parsed.strftime('%B %d, %Y')} · {parsed.strftime('%I:%M %p')} EAT"
+            f"{SOMALI_MONTHS[parsed.month - 1]} {parsed.day:02d}, {parsed.year} · "
+            f"{parsed.strftime('%I:%M %p')} EAT"
         ),
         "timestamp_ms": int(parsed.timestamp() * 1000),
     }

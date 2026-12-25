@@ -79,10 +79,10 @@ class TestStudentResultsPortalVisibility(unittest.TestCase):
         html = response.get_data(as_text=True)
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn('property="og:title" content="WAAXDA ADEEGGA ARDEYGA', html)
+        self.assertIn('property="og:title" content="Dugsiyada Caalamiga ah ee Taysiir', html)
         self.assertIn('property="og:type" content="website"', html)
         self.assertIn('name="twitter:card" content="summary_large_image"', html)
-        self.assertIn("https://www.sultaan-ems.com/static/images/student-services-share.jpg?v=fd81476", html)
+        self.assertIn("https://sultaan-ems.com/static/images/student-services-share.jpg?v=fd81476", html)
 
         image = self.client.get("/static/images/student-services-share.jpg")
         self.assertEqual(image.status_code, 200)
@@ -203,9 +203,9 @@ class TestStudentResultsPortalVisibility(unittest.TestCase):
             "/admin/settings/student-results-portal",
             data={"enabled": "off"},
         )
-        public_page = self.client.get("/result")
+        public_page = self.client.get("/result?student_id=TIS-PRIVATE-CHECK")
         self.assertEqual(public_page.status_code, 200)
-        self.assertIn("Arbaca, November 04, 2026 · 06:00 AM EAT".encode(), public_page.data)
+        self.assertIn("Arbaca, Nofeembar 04, 2026 · 06:00 AM EAT".encode(), public_page.data)
         self.assertIn(b'data-results-announcement', public_page.data)
         expected_timestamp = int(
             datetime(2026, 11, 4, 6, 0, tzinfo=ZoneInfo("Africa/Mogadishu")).timestamp()
@@ -226,7 +226,7 @@ class TestStudentResultsPortalVisibility(unittest.TestCase):
             db.session.get(Setting, "student_results_announcement_at_eat").value,
             "",
         )
-        cleared_page = self.client.get("/result")
+        cleared_page = self.client.get("/result?student_id=TIS-PRIVATE-CHECK")
         self.assertNotIn(b'data-results-announcement', cleared_page.data)
         self.assertIn(b"Waqtiga shaacinta natiijooyinka weli lama cayimin", cleared_page.data)
 

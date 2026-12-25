@@ -98,7 +98,7 @@
   .ssn-import{border:1px dashed #8fc8db;background:#f7fcff}.ssn-import h3{margin:0 0 12px;color:#102a43;font-size:.95rem}.ssn-template{display:inline-flex;align-items:center;gap:6px;margin-top:10px;color:#075985;font-size:.78rem;font-weight:850;text-decoration:none}
   .ssn-upload-loading{position:fixed;inset:0;z-index:300;display:none;place-items:center;padding:20px;background:rgba(7,31,73,.66);backdrop-filter:blur(6px)}.ssn-upload-loading.is-visible{display:grid}.ssn-upload-loading-card{display:grid;justify-items:center;gap:9px;width:min(340px,100%);padding:25px 24px;border:1px solid #c9e4e2;border-radius:22px;color:#102a43;background:#fff;box-shadow:0 24px 70px rgba(6,25,56,.34);text-align:center}.ssn-upload-loading-card i{color:#0f8b83;font-size:2rem;animation:ssn-upload-spin 1s linear infinite}.ssn-upload-loading-card strong{font-size:.98rem}.ssn-upload-loading-card span{color:#627d98;font-size:.76rem}@keyframes ssn-upload-spin{to{transform:rotate(360deg)}}
   .ssn-flashes{display:grid;gap:9px;margin-bottom:16px}.ssn-flash{display:flex;align-items:flex-start;gap:9px;padding:12px 14px;border:1px solid #a7f3d0;border-radius:14px;color:#047857;background:#ecfdf5;font-size:.8rem;font-weight:750;line-height:1.45;overflow-wrap:anywhere}.ssn-flash i{margin-top:2px}.ssn-flash.warning,.ssn-flash.danger{border-color:#fecaca;color:#991b1b;background:#fff5f5}
-  .ssn-result-foundation{margin:16px 0;border-color:#b8d9d3;background:linear-gradient(135deg,#f7fffd,#fff)}.ssn-result-foundation-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}.ssn-subject-level-groups{display:grid;gap:10px;margin-top:14px}.ssn-subject-level-card{overflow:hidden;border:1px solid #dbe7f0;border-radius:14px;background:#fff}.ssn-subject-level-card.secondary{border-color:#d8cdf7}.ssn-subject-level-card.middle{border-color:#bfe7dd}.ssn-subject-level-card.unmapped{border-color:#f3d69a}.ssn-subject-level-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-bottom:1px solid #e7eef4;background:#f8fbff}.ssn-subject-level-card.secondary .ssn-subject-level-head{background:#fbf9ff}.ssn-subject-level-card.middle .ssn-subject-level-head{background:#f5fffc}.ssn-subject-level-card.unmapped .ssn-subject-level-head{background:#fffbeb}.ssn-subject-level-title{display:flex;align-items:center;gap:8px;min-width:0}.ssn-subject-level-title>i{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;color:#fff;background:#7148e8;font-size:.72rem}.ssn-subject-level-card.middle .ssn-subject-level-title>i{background:#0f8b83}.ssn-subject-level-card.unmapped .ssn-subject-level-title>i{background:#b45309}.ssn-subject-level-title strong{color:#102a43;font-size:.76rem;font-weight:950}.ssn-subject-level-title small{display:block;margin-top:2px;color:#627d98;font-size:.64rem}.ssn-subject-level-count{padding:5px 8px;border:1px solid #d8e6f1;border-radius:999px;color:#31546f;background:#fff;font-size:.62rem;font-weight:900}.ssn-subject-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;padding:10px}.ssn-subject-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;min-width:0;padding:10px 12px;border:1px solid #d7e7e4;border-radius:12px;background:#fff}.ssn-subject-row>div:first-child{grid-column:1;min-width:0}.ssn-subject-row>.ssn-chip{grid-column:1;justify-self:start}.ssn-subject-row>.ssn-mini-actions{grid-column:2;grid-row:1 / span 2;align-self:center}.ssn-subject-row strong{color:#102a43;font-size:.84rem}.ssn-subject-row small{display:block;margin-top:3px;color:#627d98}.ssn-mini-actions{display:flex;gap:5px}.ssn-icon-btn{width:34px;height:34px;display:grid;place-items:center;border:1px solid #cfe0ec;border-radius:9px;background:#f5f9fd;color:#164e86;cursor:pointer}.ssn-icon-btn.danger{color:#b91c1c;border-color:#fecaca;background:#fff8f8}.ssn-paper-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding:12px 14px;border:1px solid #c7e7df;border-radius:12px;background:#ecfdf5}.ssn-paper-summary strong{display:block;color:#065f46}.ssn-paper-summary small{color:#52756c}.ssn-result-note{display:flex;align-items:flex-start;gap:9px;margin-top:10px;color:#52756c;font-size:.76rem;line-height:1.4}
+  .ssn-result-foundation{margin:16px 0;border-color:#b8d9d3;background:linear-gradient(135deg,#f7fffd,#fff)}.ssn-result-foundation-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}.ssn-subject-level-groups{display:grid;gap:10px;margin-top:14px}.ssn-subject-level-card{overflow:hidden;border:1px solid #dbe7f0;border-radius:14px;background:#fff}.ssn-subject-level-card>summary{list-style:none;cursor:pointer;outline:0}.ssn-subject-level-card>summary::-webkit-details-marker{display:none}.ssn-subject-level-card>summary:after{margin-left:auto;color:#627d98;content:'\f078';font:900 .72rem 'Font Awesome 6 Free';transition:transform .2s ease}.ssn-subject-level-card[open]>summary:after{transform:rotate(180deg)}.ssn-subject-level-card>summary:focus-visible{box-shadow:inset 0 0 0 3px rgba(37,99,235,.18)}.ssn-subject-level-card.secondary{border-color:#d8cdf7}.ssn-subject-level-card.middle{border-color:#bfe7dd}.ssn-subject-level-card.unmapped{border-color:#f3d69a}.ssn-subject-level-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-bottom:1px solid #e7eef4;background:#f8fbff}.ssn-subject-level-card.secondary .ssn-subject-level-head{background:#fbf9ff}.ssn-subject-level-card.middle .ssn-subject-level-head{background:#f5fffc}.ssn-subject-level-card.unmapped .ssn-subject-level-head{background:#fffbeb}.ssn-subject-level-title{display:flex;align-items:center;gap:8px;min-width:0}.ssn-subject-level-title>i{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;color:#fff;background:#7148e8;font-size:.72rem}.ssn-subject-level-card.middle .ssn-subject-level-title>i{background:#0f8b83}.ssn-subject-level-card.unmapped .ssn-subject-level-title>i{background:#b45309}.ssn-subject-level-title strong{color:#102a43;font-size:.76rem;font-weight:950}.ssn-subject-level-title small{display:block;margin-top:2px;color:#627d98;font-size:.64rem}.ssn-subject-level-count{padding:5px 8px;border:1px solid #d8e6f1;border-radius:999px;color:#31546f;background:#fff;font-size:.62rem;font-weight:900}.ssn-subject-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;padding:10px}.ssn-subject-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;min-width:0;padding:10px 12px;border:1px solid #d7e7e4;border-radius:12px;background:#fff}.ssn-subject-row>div:first-child{grid-column:1;min-width:0}.ssn-subject-row>.ssn-chip{grid-column:1;justify-self:start}.ssn-subject-row>.ssn-mini-actions{grid-column:2;grid-row:1 / span 2;align-self:center}.ssn-subject-row strong{color:#102a43;font-size:.84rem}.ssn-subject-row small{display:block;margin-top:3px;color:#627d98}.ssn-mini-actions{display:flex;gap:5px}.ssn-icon-btn{width:34px;height:34px;display:grid;place-items:center;border:1px solid #cfe0ec;border-radius:9px;background:#f5f9fd;color:#164e86;cursor:pointer}.ssn-icon-btn.danger{color:#b91c1c;border-color:#fecaca;background:#fff8f8}.ssn-paper-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding:12px 14px;border:1px solid #c7e7df;border-radius:12px;background:#ecfdf5}.ssn-paper-summary strong{display:block;color:#065f46}.ssn-paper-summary small{color:#52756c}.ssn-result-note{display:flex;align-items:flex-start;gap:9px;margin-top:10px;color:#52756c;font-size:.76rem;line-height:1.4}
   .ssn-table-wrap{overflow:auto;border:1px solid #dbe7f0;border-radius:14px}.ssn-table{width:100%;border-collapse:collapse;min-width:720px}.ssn-table th{padding:12px;background:#0d3b66;color:#fff;text-align:left;font-size:.72rem;letter-spacing:.03em}.ssn-table td{padding:12px;border-top:1px solid #e4edf4;font-size:.8rem;vertical-align:top}.ssn-table tr:hover{background:#f8fbff}.ssn-code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-weight:850;color:#075985}.ssn-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 8px;border-radius:999px;background:#eaf2fb;color:#285e92;font-size:.7rem;font-weight:850}.ssn-chip.green{background:#ddf7ed;color:#047857}.ssn-empty{padding:46px 20px;text-align:center;color:#627d98}.ssn-empty i{display:block;margin-bottom:10px;color:#9fb3c8;font-size:2rem}
   .ssn-candidate-photo{width:46px;height:46px;display:grid;place-items:center;overflow:hidden;border:2px solid #d7e7f2;border-radius:14px;background:linear-gradient(135deg,#e5efff,#e4faf2);color:#1769d1;font-size:1rem;font-weight:950}.ssn-candidate-photo img{width:100%;height:100%;object-fit:cover}.ssn-candidate-identity{display:flex;align-items:center;gap:10px;min-width:190px}.ssn-candidate-identity strong{display:block;color:#102a43;font-size:.82rem;font-weight:950}.ssn-candidate-identity small{display:block;margin-top:3px;color:#627d98;font-size:.7rem}.ssn-candidate-mother{display:flex!important;align-items:center;gap:5px;color:#9a5b16!important;font-size:.68rem!important;font-weight:800}.ssn-candidate-mother i{color:#d97706}.ssn-candidate-id{display:inline-flex;align-items:center;gap:5px;margin-top:5px;color:#075985;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.68rem;font-weight:900}.ssn-candidate-school{display:flex;align-items:flex-start;gap:7px;color:#243b53;font-weight:800}.ssn-candidate-school i{margin-top:2px;color:#2563eb}.ssn-candidate-school span{display:grid;gap:3px;min-width:0}.ssn-candidate-school small{display:block;color:#627d98;font-size:.68rem;font-weight:750}.ssn-candidate-scope{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}.ssn-candidate-scope .ssn-chip{font-size:.64rem;padding:4px 7px}.ssn-candidate-scope .ssn-chip.level{color:#6b3fd2;background:#f1eaff}.ssn-candidate-scope .ssn-chip.class{color:#0f766e;background:#e5faf5}.ssn-candidate-source{white-space:nowrap}.ssn-candidate-source small{display:block;margin-top:5px;color:#627d98;font-size:.68rem}.ssn-candidate-head-icon{display:inline-grid;place-items:center;width:28px;height:28px;margin-right:5px;border-radius:9px;color:#fff;background:linear-gradient(135deg,#2563eb,#0f766e);font-size:.72rem;vertical-align:-7px}.ssn-candidate-head-icon i{display:inline;width:auto;height:auto;margin:0;color:inherit;background:none;font-size:inherit}
   .ssn-candidate-school-groups{display:grid;gap:16px}.ssn-candidate-school-group{overflow:hidden;border:1px solid #d7e5ef;border-radius:19px;background:linear-gradient(145deg,#fbfdff,#f5fbff);box-shadow:0 8px 22px rgba(15,43,70,.045)}.ssn-candidate-school-head{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:15px 16px;border-bottom:1px solid #e0ebf3;background:linear-gradient(120deg,#f2f8ff,#f0fdfa)}.ssn-candidate-school-brand{display:flex;align-items:center;gap:11px;min-width:0}.ssn-candidate-school-brand .ssn-school-logo,.ssn-candidate-school-brand .ssn-school-fallback{width:44px;height:44px;flex-basis:44px;border-radius:13px}.ssn-candidate-school-brand>div{min-width:0}.ssn-candidate-school-brand strong{display:block;overflow:hidden;color:#102a43;font-size:.92rem;font-weight:950;text-overflow:ellipsis;white-space:nowrap}.ssn-candidate-school-brand small{display:block;margin-top:3px;color:#627d98;font-size:.7rem;font-weight:800}.ssn-candidate-school-total{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border:1px solid #bde5db;border-radius:999px;color:#047857;background:#e9fbf3;font-size:.68rem;font-weight:900}.ssn-candidate-school-stats{display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px 0}.ssn-candidate-school-stats .ssn-chip{font-size:.64rem}.ssn-candidate-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:12px 16px 16px}.ssn-candidate-card{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;min-width:0;padding:12px;border:1px solid #dce8f1;border-radius:15px;background:#fff;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}.ssn-candidate-card:hover{transform:translateY(-2px);border-color:#9bc9dc;box-shadow:0 10px 22px rgba(15,43,70,.1)}.ssn-candidate-card .ssn-candidate-photo{width:52px;height:52px;min-width:52px;flex:0 0 52px;border-radius:15px}.ssn-candidate-card-body{min-width:0;overflow:hidden}.ssn-candidate-card-name{display:-webkit-box;min-width:0;overflow:hidden;color:#102a43;font-size:.8rem;font-weight:950;line-height:1.25;text-overflow:ellipsis;white-space:normal;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}.ssn-candidate-card-mother,.ssn-candidate-card-phone{display:flex;align-items:center;gap:4px;overflow:hidden;margin-top:3px;font-size:.66rem;font-weight:800;text-overflow:ellipsis;white-space:nowrap}.ssn-candidate-card-mother{color:#9a5b16}.ssn-candidate-card-mother i{color:#d97706}.ssn-candidate-card-phone{color:#08766f}.ssn-candidate-card-phone i{color:#0f766e}.ssn-candidate-card-id{display:flex;align-items:center;gap:5px;margin-top:5px;color:#075985;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.66rem;font-weight:900}.ssn-candidate-card-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}.ssn-candidate-card-status{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:8px}.ssn-candidate-card-source{color:#627d98;font-size:.62rem;font-weight:800}.ssn-candidate-school-empty{margin:12px 16px 16px;padding:18px;border:1px dashed #c8dbe8;border-radius:13px;color:#627d98;background:#ffffffb8;font-size:.74rem;font-weight:750;text-align:center}
@@ -140,10 +140,52 @@
   .ssn-assignment-filter{display:flex;align-items:center;gap:7px;min-width:0;padding:0 9px;border:1px solid #d1e0eb;border-radius:10px;background:#fff;color:#52718c}
   .ssn-assignment-filter i{flex:0 0 auto;color:#2563eb;font-size:.75rem}.ssn-assignment-filter input,.ssn-assignment-filter select{width:100%;min-width:0;border:0;outline:0;padding:9px 0;color:#102a43;background:transparent;font:inherit;font-size:.72rem;font-weight:750}.ssn-assignment-filter input::placeholder{color:#8aa4bd}.ssn-assignment-filter select{cursor:pointer}
   .ssn-assignment-filter-count{grid-column:1 / -1;color:#627d98;font-size:.68rem;font-weight:800}.ssn-assignment-filter-count strong{color:#0f766e}
-  .ssn-teacher-assignment-list{display:grid;gap:9px;margin-top:12px}.ssn-teacher-assignment-card{overflow:hidden;border:1px solid #d7e5ef;border-radius:16px;background:#fff;box-shadow:0 7px 18px rgba(15,43,70,.045)}.ssn-teacher-assignment-card[hidden]{display:none}.ssn-teacher-assignment-card>summary{display:flex;align-items:center;gap:11px;padding:12px 14px;cursor:pointer;list-style:none;background:linear-gradient(135deg,#fbfdff,#f4fbff)}.ssn-teacher-assignment-card>summary::-webkit-details-marker{display:none}.ssn-teacher-assignment-card>summary:after{margin-left:auto;color:#7890a4;content:'\f078';font:900 .72rem 'Font Awesome 6 Free';transition:transform .18s ease}.ssn-teacher-assignment-card[open]>summary:after{transform:rotate(180deg)}.ssn-teacher-assignment-avatar{display:grid;place-items:center;width:43px;height:43px;flex:0 0 43px;overflow:hidden;border:1px solid #d8e5ee;border-radius:13px;background:linear-gradient(135deg,#e8f1ff,#effcf9);color:#2563eb;font-size:.9rem}.ssn-teacher-assignment-avatar img{width:100%;height:100%;object-fit:cover}.ssn-teacher-assignment-copy{min-width:0}.ssn-teacher-assignment-copy strong{display:block;overflow:hidden;color:#102a43;font-size:.82rem;font-weight:950;text-overflow:ellipsis;white-space:nowrap}.ssn-teacher-assignment-copy small{display:block;margin-top:3px;overflow:hidden;color:#627d98;font-size:.67rem;text-overflow:ellipsis;white-space:nowrap}.ssn-teacher-assignment-stats{display:flex;flex-wrap:wrap;gap:5px;margin-left:auto}.ssn-teacher-assignment-stats .ssn-chip{font-size:.62rem;padding:4px 7px}.ssn-teacher-assignment-body{display:grid;gap:7px;padding:10px 12px 12px;border-top:1px solid #e5eef5;background:#fbfdff}.ssn-assignment-row{min-width:0}.ssn-assignment-row[hidden]{display:none}.ssn-assignment-row .ssn-assignment-person{flex:1 1 auto}.ssn-assignment-subject-icon{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:10px;font-size:.82rem}.ssn-assignment-subject-icon.blue{color:#2563eb;background:#eff6ff}.ssn-assignment-subject-icon.purple{color:#7c3aed;background:#f5f3ff}.ssn-assignment-subject-icon.teal{color:#0891b2;background:#ecfeff}.ssn-assignment-subject-icon.orange{color:#c2410c;background:#fff7ed}.ssn-assignment-subject-icon.pink{color:#be185d;background:#fdf2f8}.ssn-assignment-subject-icon.green{color:#15803d;background:#f0fdf4}.ssn-assignment-subject-icon.slate{color:#475569;background:#f1f5f9}.ssn-assignment-subject-icon.gold{color:#b45309;background:#fffbeb}.ssn-assignment-subject-icon.red{color:#dc2626;background:#fef2f2}.ssn-assignment-subject-icon.indigo{color:#4f46e5;background:#eef2ff}.ssn-assignment-subject-icon.somali{color:#00843d;background:#e8f7ee}
+  .ssn-teacher-assignment-list{display:grid;gap:9px;margin-top:12px}.ssn-teacher-assignment-card{overflow:hidden;border:1px solid #d7e5ef;border-radius:16px;background:#fff;box-shadow:0 7px 18px rgba(15,43,70,.045)}.ssn-teacher-assignment-card[hidden]{display:none}.ssn-teacher-assignment-card>summary{display:flex;align-items:center;gap:11px;padding:12px 14px;cursor:pointer;list-style:none;background:linear-gradient(135deg,#fbfdff,#f4fbff)}.ssn-teacher-assignment-card>summary::-webkit-details-marker{display:none}.ssn-teacher-assignment-card>summary:after{margin-left:auto;color:#7890a4;content:'\f078';font:900 .72rem 'Font Awesome 6 Free';transition:transform .18s ease}.ssn-teacher-assignment-card[open]>summary:after{transform:rotate(180deg)}.ssn-teacher-assignment-avatar{display:grid;place-items:center;width:43px;height:43px;flex:0 0 43px;overflow:hidden;border:1px solid #d8e5ee;border-radius:13px;background:linear-gradient(135deg,#e8f1ff,#effcf9);color:#2563eb;font-size:.9rem}.ssn-teacher-assignment-avatar img{width:100%;height:100%;object-fit:cover}.ssn-teacher-assignment-copy{min-width:0}.ssn-teacher-assignment-copy strong{display:block;overflow:hidden;color:#102a43;font-size:.82rem;font-weight:950;text-overflow:ellipsis;white-space:nowrap}.ssn-teacher-assignment-copy small{display:block;margin-top:3px;overflow:hidden;color:#627d98;font-size:.67rem;text-overflow:ellipsis;white-space:nowrap}.ssn-teacher-assignment-stats{display:flex;flex-wrap:wrap;gap:5px;margin-left:auto}.ssn-teacher-assignment-stats .ssn-chip{font-size:.62rem;padding:4px 7px}.ssn-teacher-assignment-body{display:grid;gap:7px;padding:10px 12px 12px;border-top:1px solid #e5eef5;background:#fbfdff}.ssn-assignment-row{min-width:0}.ssn-assignment-row[hidden]{display:none}.ssn-assignment-row .ssn-assignment-person{flex:1 1 auto}.ssn-assignment-subject-icon{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:10px;font-size:.82rem}.ssn-assignment-subject-icon.blue{color:#2563eb;background:#eff6ff}.ssn-assignment-subject-icon.purple{color:#7e22ce;background:#f5f3ff}.ssn-assignment-subject-icon.teal{color:#0891b2;background:#ecfeff}.ssn-assignment-subject-icon.orange{color:#c2410c;background:#fff7ed}.ssn-assignment-subject-icon.pink{color:#be185d;background:#fdf2f8}.ssn-assignment-subject-icon.green{color:#15803d;background:#f0fdf4}.ssn-assignment-subject-icon.slate{color:#475569;background:#f1f5f9}.ssn-assignment-subject-icon.gold{color:#b45309;background:#fffbeb}.ssn-assignment-subject-icon.red{color:#dc2626;background:#fef2f2}.ssn-assignment-subject-icon.indigo{color:#4f46e5;background:#eef2ff}.ssn-assignment-subject-icon.somali{color:#00843d;background:#e8f7ee}.ssn-assignment-subject-icon:has(.fa-font) i{display:none}.ssn-assignment-subject-icon:has(.fa-font):before{content:'ع';font-family:Arial,sans-serif;font-size:1.15rem;font-weight:900;line-height:1}
+  .ssn-subject-copy{display:flex;align-items:flex-start;gap:9px;min-width:0}.ssn-subject-copy>div{min-width:0}.ssn-subject-copy .ssn-assignment-subject-icon{margin-top:1px}
   .ssn-assignment-empty{display:none;margin-top:12px;padding:18px;border:1px dashed #b9cddd;border-radius:14px;color:#627d98;background:#fbfdff;text-align:center;font-size:.75rem;font-weight:800}.ssn-assignment-empty.is-visible{display:block}
   @media(max-width:900px){.ssn-assignment-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}.ssn-assignment-filter:first-child{grid-column:1 / -1}}
   @media(max-width:650px){.ssn-assignment-toolbar{grid-template-columns:1fr}.ssn-assignment-filter:first-child,.ssn-assignment-filter-count{grid-column:auto}.ssn-teacher-assignment-card>summary{align-items:flex-start;padding:11px}.ssn-teacher-assignment-stats{margin-left:0}.ssn-teacher-assignment-card>summary:after{margin-top:5px}.ssn-assignment-row{align-items:flex-start}.ssn-assignment-actions{padding-top:2px}.ssn-assignment-person-copy small{white-space:normal}}
+</style>
+<style>
+  .ssn-candidate-school-head{position:relative;cursor:pointer;padding-right:40px}
+  .ssn-candidate-school-head:after{position:absolute;top:50%;right:16px;color:#627d98;content:'\f078';font:900 .72rem 'Font Awesome 6 Free';transform:translateY(-50%);transition:transform .2s ease}
+  .ssn-candidate-school-group.is-expanded .ssn-candidate-school-head:after{transform:translateY(-50%) rotate(180deg)}
+  .ssn-candidate-school-head:focus-visible{box-shadow:inset 0 0 0 3px rgba(37,99,235,.18);outline:0}
+  .ssn-candidate-school-group.is-collapsed .ssn-candidate-school-stats,.ssn-candidate-school-group.is-collapsed .ssn-candidate-level-groups{display:none}
+   .ssn-candidate-level-head{position:relative;cursor:pointer;padding-right:36px}
+   .ssn-candidate-level-head:after{position:absolute;top:50%;right:12px;color:#7890a4;content:'\f078';font:900 .68rem 'Font Awesome 6 Free';transform:translateY(-50%);transition:transform .2s ease,color .2s ease}
+   .ssn-candidate-level-group.is-expanded .ssn-candidate-level-head:after{color:#1769d1;transform:translateY(-50%) rotate(180deg)}
+   .ssn-candidate-level-group.is-collapsed .ssn-candidate-grid,.ssn-candidate-level-group.is-collapsed .ssn-candidate-level-empty{display:none}
+   .ssn-candidate-level-head:focus-visible{box-shadow:inset 0 0 0 3px rgba(37,99,235,.16);outline:0}
+  .ssn-school-item{position:relative}
+  .ssn-school-item.is-collapsed .ssn-profile-groups,.ssn-school-item.is-collapsed .ssn-profile-note,.ssn-school-item.is-collapsed .ssn-school-actions,.ssn-school-item.is-collapsed .ssn-school-purge{display:none}
+  .ssn-school-item .ssn-school-heading{position:relative;cursor:pointer;padding-right:54px}
+  .ssn-school-item .ssn-school-heading:after{position:absolute;top:50%;right:8px;color:#627d98;content:'\f078';font:900 .72rem 'Font Awesome 6 Free';transform:translateY(-50%);transition:transform .2s ease}
+  .ssn-school-item.is-expanded .ssn-school-heading:after{transform:translateY(-50%) rotate(180deg)}
+  .ssn-school-item .ssn-school-heading:focus-visible{box-shadow:inset 0 0 0 3px rgba(37,99,235,.18);outline:0}
+  .ssn-candidate-school-stats{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#b8cddd transparent}
+  .ssn-candidate-school-stats .ssn-chip{flex:0 0 auto;white-space:nowrap;font-size:.68rem;line-height:1.15}
+  .ssn-candidate-school-stats .ssn-chip.boys{color:#2563eb;background:#eff6ff}
+  .ssn-candidate-school-stats .ssn-chip.girls{color:#a21caf;background:#fdf2f8}
+  .ssn-candidate-school-stats .ssn-chip.total{color:#047857;background:#e7f8f0}
+  .ssn-candidate-school-stats{display:grid;grid-template-columns:repeat(3,minmax(180px,1fr));gap:9px;overflow-x:auto;overflow-y:hidden;padding-bottom:4px}
+  .ssn-school-stat-group{min-width:0;padding:11px 12px;border:1px solid #dbe7f0;border-radius:13px;background:#fbfdff;box-shadow:0 4px 12px rgba(15,43,70,.04)}
+  .ssn-school-stat-group.level{border-color:#d8cdf7;background:#fbf9ff}.ssn-school-stat-group.class{border-color:#bfe7dd;background:#f5fffc}.ssn-school-stat-group.total{border-color:#bde5db;background:#ecfdf5}
+  .ssn-school-stat-heading{display:flex;align-items:center;gap:7px;color:#31546f;font-size:.78rem;font-weight:950}.ssn-school-stat-heading i{display:grid;place-items:center;width:26px;height:26px;border-radius:8px;color:#2563eb;background:#e8f1ff;font-size:.7rem}.ssn-school-stat-group.class .ssn-school-stat-heading i{color:#0f766e;background:#dff8f0}.ssn-school-stat-group.total .ssn-school-stat-heading i{color:#047857;background:#d8f3ed}.ssn-school-stat-total{display:block;margin-top:7px;color:#102a43;font-size:1.2rem;line-height:1}.ssn-school-stat-meta{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px;color:#627d98;font-size:.72rem;font-weight:850}.ssn-school-stat-meta span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}.ssn-school-stat-meta span:first-child{color:#2563eb}.ssn-school-stat-meta span:last-child{color:#a21caf}.ssn-school-stat-meta i{font-size:.72rem}
+  @media(max-width:720px){.ssn-candidate-school-stats{grid-template-columns:repeat(3,minmax(180px,1fr))}.ssn-school-stat-group{padding:10px 11px}.ssn-school-stat-meta{font-size:.74rem}}
+</style>
+<style>
+  .ssn-candidate-school-stats{grid-template-columns:repeat(3,minmax(280px,1fr))}
+  .ssn-school-stat-group{display:flex;align-items:center;gap:12px;min-width:280px;overflow-x:auto;white-space:nowrap}
+  .ssn-school-stat-heading{flex:0 0 auto}
+  .ssn-school-stat-total{flex:0 0 auto;margin:0}
+  .ssn-school-stat-meta{flex:0 0 auto;flex-wrap:nowrap;margin:0}
+  .ssn-school-stat-group.level{border-color:#c4b5fd;background:linear-gradient(135deg,#f1ebff,#fbf9ff)}
+  .ssn-school-stat-group.class{border-color:#99e2d0;background:linear-gradient(135deg,#e6fffb,#f1fffc)}
+  .ssn-school-stat-group.total{border-color:#f3d69a;background:linear-gradient(135deg,#fff7d6,#ecfdf5)}
+  @media(max-width:720px){.ssn-candidate-school-stats{grid-template-columns:repeat(3,minmax(280px,1fr))}.ssn-school-stat-group{padding:10px 11px}.ssn-school-stat-meta{font-size:.74rem}}
+   .ssn-candidate-serial{display:inline-flex;align-items:center;gap:4px;grid-column:1 / -1;margin-bottom:3px;color:#8a5c06;font-size:.62rem;font-weight:950;letter-spacing:.02em;line-height:1.2}
+   .ssn-candidate-serial i{color:#c38a15;font-size:.58rem}
 </style>
 <main class="ssn-page">
   <div class="ssn-upload-loading" id="ssnUploadLoading" aria-live="polite" aria-hidden="true">
@@ -262,20 +304,30 @@
     </div>
     <div class="ssn-result-foundation-grid">
       <div>
-        <form class="ssn-form" method="post" action="{{ url_for('ssn_exam.create_ssn_subject', exam_id=exam.id) }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <div class="ssn-form-grid"><label class="wide">Magaca maadada<input name="name" placeholder="Tusaale: Xisaab" maxlength="160" required></label><label>Max score<input name="max_score" type="number" min="1" max="1000" step="0.01" value="100" required></label><label>Order<input name="sort_order" type="number" min="1" value="{{ subjects|length + 1 }}" required></label></div>
-          <button class="ssn-btn" type="submit"><i class="fa-solid fa-plus"></i> Ku dar maado</button>
-        </form>
-        {% macro render_subject_rows(items) %}
+        {% macro ssn_subject_icon(subject) %}
+          {% set subject_key = (subject.name if subject else '')|lower %}
+          {% if 'xisaab' in subject_key or 'math' in subject_key %}{% set subject_icon = 'fa-calculator' %}{% set subject_style = 'blue' %}
+          {% elif 'physics' in subject_key or 'fisikis' in subject_key or 'fiisigis' in subject_key %}{% set subject_icon = 'fa-atom' %}{% set subject_style = 'purple' %}
+          {% elif 'geography' in subject_key or 'juqraafi' in subject_key %}{% set subject_icon = 'fa-globe-africa' %}{% set subject_style = 'teal' %}
+          {% elif 'history' in subject_key or 'histrory' in subject_key or 'taariikh' in subject_key %}{% set subject_icon = 'fa-landmark' %}{% set subject_style = 'orange' %}
+          {% elif 'arabic' in subject_key or 'carabi' in subject_key or 'عربي' in subject_key or 'العربية' in subject_key or 'اللغة' in subject_key %}{% set subject_icon = 'fa-font' %}{% set subject_style = 'pink' %}
+          {% elif 'tarbiy' in subject_key or 'tarbiya' in subject_key or 'islam' in subject_key or 'التربية' in subject_key or 'اسلام' in subject_key %}{% set subject_icon = 'fa-mosque' %}{% set subject_style = 'green' %}
+          {% elif 'english' in subject_key or 'ingiriis' in subject_key %}{% set subject_icon = 'fa-language' %}{% set subject_style = 'orange' %}
+          {% elif 'bayoloji' in subject_key or 'biology' in subject_key %}{% set subject_icon = 'fa-dna' %}{% set subject_style = 'green' %}
+          {% elif 'kimistari' in subject_key or 'chemistry' in subject_key or 'chem' in subject_key %}{% set subject_icon = 'fa-flask' %}{% set subject_style = 'red' %}
+          {% elif 'business' in subject_key or 'ganacsi' in subject_key %}{% set subject_icon = 'fa-briefcase' %}{% set subject_style = 'indigo' %}
+          {% elif 'technology' in subject_key or 'teknooloji' in subject_key or 'ict' in subject_key or 'computer' in subject_key %}{% set subject_icon = 'fa-laptop-code' %}{% set subject_style = 'slate' %}
+          {% elif 'somali' in subject_key or 'soomaali' in subject_key %}{% set subject_icon = 'fa-language' %}{% set subject_style = 'somali' %}
+          {% elif 'cilmi bulsho' in subject_key or 'social studies' in subject_key or 'bulsho' in subject_key %}{% set subject_icon = 'fa-users' %}{% set subject_style = 'purple' %}
+          {% elif 'saynis' in subject_key or 'science' in subject_key %}{% set subject_icon = 'fa-microscope' %}{% set subject_style = 'blue' %}
+          {% else %}{% set subject_icon = 'fa-book-open' %}{% set subject_style = 'teal' %}{% endif %}
+          <span class="ssn-assignment-subject-icon {{ subject_style }}" aria-hidden="true"><i class="fa-solid {{ subject_icon }}"></i></span>
+        {% endmacro %}
+        {% macro render_subject_rows(items, level_key='') %}
           <div class="ssn-subject-list">
             {% for subject in items %}
               <div class="ssn-subject-row">
-                <div><strong>{{ subject.name }}</strong><small>Max: {% if subject_max_scores_by_level.get(subject.id) %}{% for level_key, level_max in subject_max_scores_by_level.get(subject.id).items() %}{{ 'Form 4' if level_key == 'secondary' else '8aad' }} {{ level_max|float|round(2) }}{% if not loop.last %} · {% endif %}{% endfor %}{% else %}{{ subject.max_score|float|round(2) }}{% endif %}</small>{% if core_subject_maps.get(subject.id) %}<div class="ssn-setup-map">{% for mapping in core_subject_maps.get(subject.id) %}<span><i class="fa-solid fa-link"></i>{{ mapping.core_year_subject.academic_year_level.name }}</span>{% endfor %}</div>{% else %}<small style="color:#9a3412"><i class="fa-solid fa-triangle-exclamation"></i> Setup laguma xirin</small>{% endif %}</div>
-                <div class="ssn-mini-actions">
-                  <button class="ssn-icon-btn" type="button" data-open-dialog="editSubject{{ subject.id }}" aria-label="Wax ka beddel {{ subject.name }}"><i class="fa-solid fa-pen"></i></button>
-                  <button class="ssn-icon-btn danger" type="button" data-open-resource-delete data-delete-kind="subject" data-delete-name="{{ subject.name }}" data-delete-meta="Maado · SSN exam-kan" data-delete-warning="Maadadan waxaa laga saaraya SSN exam-kan. Haddii paper ama natiijo ku xiran tahay, server-ku wuu diidi doonaa si xogta loo ilaaliyo." data-delete-action="{{ url_for('ssn_exam.delete_ssn_subject', exam_id=exam.id, subject_id=subject.id) }}" aria-label="Tirtir {{ subject.name }}" title="Tirtir maadada"><i class="fa-solid fa-trash-can"></i></button>
-                </div>
+                <div class="ssn-subject-copy">{{ ssn_subject_icon(subject) }}<div><strong>{{ subject.name }}</strong><small>Max: {{ subject_max_scores_by_level.get(subject.id, {}).get(level_key, subject.max_score)|float|round(2) }}</small>{% set scoped_maps = namespace(count=0) %}<div class="ssn-setup-map">{% for mapping in core_subject_maps.get(subject.id, []) %}{% set stage = mapping.core_year_subject.academic_year_level.school_stage %}{% if not level_key or (level_key == 'secondary' and stage == 'secondary') or (level_key == 'middle' and stage != 'secondary') %}{% set scoped_maps.count = scoped_maps.count + 1 %}<span><i class="fa-solid fa-link"></i>{{ mapping.core_year_subject.academic_year_level.name }}</span>{% endif %}{% endfor %}{% if scoped_maps.count == 0 %}<small style="color:#9a3412"><i class="fa-solid fa-triangle-exclamation"></i> Setup laguma xirin heerkan</small>{% endif %}</div></div></div>
               </div>
             {% else %}
               <div class="ssn-empty"><i class="fa-solid fa-book-open"></i><p>Weli maado lama darin.</p></div>
@@ -283,18 +335,18 @@
           </div>
         {% endmacro %}
         <div class="ssn-subject-level-groups">
-          <section class="ssn-subject-level-card secondary">
-            <div class="ssn-subject-level-head"><div class="ssn-subject-level-title"><i class="fa-solid fa-graduation-cap"></i><div><strong>Dugsi Sare · Form 4</strong><small>Maadooyinka SSN ee heerkan</small></div></div><span class="ssn-subject-level-count">{{ subject_level_groups.secondary|length }} maado</span></div>
-            {{ render_subject_rows(subject_level_groups.secondary) }}
-          </section>
-          <section class="ssn-subject-level-card middle">
-            <div class="ssn-subject-level-head"><div class="ssn-subject-level-title"><i class="fa-solid fa-book-open"></i><div><strong>Dugsi Dhexe · 8aad</strong><small>Maadooyinka SSN ee heerkan</small></div></div><span class="ssn-subject-level-count">{{ subject_level_groups.middle|length }} maado</span></div>
-            {{ render_subject_rows(subject_level_groups.middle) }}
-          </section>
+          <details class="ssn-subject-level-card secondary">
+            <summary class="ssn-subject-level-head"><div class="ssn-subject-level-title"><i class="fa-solid fa-graduation-cap"></i><div><strong>Dugsi Sare · Form 4</strong><small>Taabo si aad u furto maadooyinka SSN</small></div></div><span class="ssn-subject-level-count">{{ subject_level_groups.secondary|length }} maado</span></summary>
+            {{ render_subject_rows(subject_level_groups.secondary, 'secondary') }}
+          </details>
+          <details class="ssn-subject-level-card middle">
+            <summary class="ssn-subject-level-head"><div class="ssn-subject-level-title"><i class="fa-solid fa-book-open"></i><div><strong>Dugsi Dhexe · 8aad</strong><small>Taabo si aad u furto maadooyinka SSN</small></div></div><span class="ssn-subject-level-count">{{ subject_level_groups.middle|length }} maado</span></summary>
+            {{ render_subject_rows(subject_level_groups.middle, 'middle') }}
+          </details>
           {% if subject_level_groups.unmapped %}
           <section class="ssn-subject-level-card unmapped">
             <div class="ssn-subject-level-head"><div class="ssn-subject-level-title"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>Maadooyin aan la kala saarin</strong><small>Sync Setup-ka core ayaa loo baahan yahay</small></div></div><span class="ssn-subject-level-count">{{ subject_level_groups.unmapped|length }} maado</span></div>
-            {{ render_subject_rows(subject_level_groups.unmapped) }}
+            {{ render_subject_rows(subject_level_groups.unmapped, 'unmapped') }}
           </section>
           {% endif %}
         </div>
@@ -316,7 +368,6 @@
           <label><span class="ssn-field-label"><i class="fa-solid fa-chalkboard" aria-hidden="true"></i> Fasalka</span><select name="academic_year_class_id" id="ssnAssignmentClass"><option value="">Dhammaan fasallada</option>{% for school_class in core_setup_classes %}<option value="{{ school_class.id }}" data-level-id="{{ school_class.academic_year_level_id }}">{{ school_class.name }} · {{ school_class.academic_year_level.name }}</option>{% endfor %}</select></label>
           <label>Maaddada SSN<select name="subject_id" id="ssnAssignmentSubject"><option value="">Dhammaan maaddooyinka heerkan</option>{% for subject in subjects if subject.is_active %}<option value="{{ subject.id }}" data-level-ids="{{ subject_level_ids.get(subject.id, [])|join(',') }}">{{ subject.name }} · / {{ subject.max_score|float|round(2) }}</option>{% endfor %}</select></label>
         </div>
-        <p class="ssn-password-note"><i class="fa-solid fa-shield-halved"></i> Xilsaaristu waxay si rasmi ah ugu xirnaanaysaa Macallin + Heer + Fasal + Maaddo. Hal maaddo waxaa loo xilsaari karaa macallimiin badan, fasallo iyo heerar kala duwan.</p>
         <button class="ssn-btn" type="submit"><i class="fa-solid fa-user-plus"></i> Samee xilsaaris</button>
       </form>
     {% else %}
@@ -344,7 +395,7 @@
   {% endmacro %}
 
   <section class="ssn-panel ssn-teacher-directory-panel" aria-label="Liiska macallimiinta SSN ee xilsaaran">
-    <div class="ssn-panel-header"><div class="ssn-panel-title"><i class="fa-solid fa-users-gear"></i><div><h2>Liiska macallimiinta xilsaaran</h2><p>Macallin kasta iyo maaddooyinka, Heerarka iyo Fasallada loo xilsaaray.</p></div></div><span class="ssn-chip"><i class="fa-solid fa-layer-group"></i> {{ teacher_assignments|length }} xilsaaris</span></div>
+    <div class="ssn-panel-header"><div class="ssn-panel-title"><i class="fa-solid fa-users-gear"></i><div><h2>Liiska macallimiinta xilsaaran</h2></div></div><span class="ssn-chip"><i class="fa-solid fa-layer-group"></i> {{ teacher_assignments|length }} xilsaaris</span></div>
     <div class="ssn-assignment-toolbar" aria-label="Shaandhee xilsaarista macallimiinta">
       <label class="ssn-assignment-filter"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input id="ssnAssignmentSearch" type="search" placeholder="Raadi macallin ama maaddo" autocomplete="off"></label>
       <label class="ssn-assignment-filter"><i class="fa-solid fa-user-tie" aria-hidden="true"></i><select id="ssnAssignmentTeacherFilter"><option value="">Dhammaan macallimiinta</option>{% for teacher_group in teacher_assignments|groupby('teacher_id') %}{% set grouped_teacher = teacher_group.list[0].teacher %}<option value="{{ teacher_group.grouper }}">{{ grouped_teacher.full_name }}</option>{% endfor %}</select></label>
@@ -397,13 +448,6 @@
       <div class="ssn-dialog-actions"><button class="ssn-btn secondary" type="button" data-close-dialog="editTeacherAssignmentDialog">Jooji</button><button class="ssn-btn" type="submit"><i class="fa-solid fa-floppy-disk"></i> Kaydi isbeddelka</button></div>
     </form></div>
   </dialog>
-
-  {% for subject in subjects %}
-    <dialog class="ssn-dialog" id="editSubject{{ subject.id }}" aria-labelledby="editSubjectTitle{{ subject.id }}">
-      <div class="ssn-dialog-head"><div class="ssn-dialog-title"><span class="ssn-action-icon green"><i class="fa-solid fa-book-open"></i></span><div><h2 id="editSubjectTitle{{ subject.id }}">Wax ka beddel maadada</h2><p>{{ subject.name }}</p></div></div><button class="ssn-dialog-close" type="button" data-close-dialog="editSubject{{ subject.id }}" aria-label="Xir dialog-ka"><i class="fa-solid fa-xmark"></i></button></div>
-      <div class="ssn-dialog-body"><form class="ssn-form" method="post" action="{{ url_for('ssn_exam.edit_ssn_subject', exam_id=exam.id, subject_id=subject.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><div class="ssn-form-grid"><label class="wide">Magaca maadada<input name="name" value="{{ subject.name }}" maxlength="160" required></label><label>Max score<input name="max_score" type="number" min="1" max="1000" step="0.01" value="{{ subject.max_score }}" required></label><label>Order<input name="sort_order" type="number" min="1" value="{{ subject.sort_order }}" required></label></div><div class="ssn-dialog-actions"><button class="ssn-btn secondary" type="button" data-close-dialog="editSubject{{ subject.id }}">Jooji</button><button class="ssn-btn" type="submit"><i class="fa-solid fa-floppy-disk"></i> Kaydi</button></div></form></div>
-    </dialog>
-  {% endfor %}
 
   <dialog class="ssn-dialog" id="idFormatDialog" aria-labelledby="idFormatTitle">
     <div class="ssn-dialog-head">
@@ -948,7 +992,90 @@
   var subjectFilter = document.getElementById("ssnAssignmentSubjectFilter");
   var count = document.getElementById("ssnAssignmentDirectoryCount");
   var empty = document.getElementById("ssnAssignmentDirectoryEmpty");
+  var filters = {
+    teacher: { control: teacherFilter, dataKey: "teacherId" },
+    level: { control: levelFilter, dataKey: "levelId" },
+    class: { control: classFilter, dataKey: "classId" },
+    subject: { control: subjectFilter, dataKey: "subjectId" }
+  };
+  var filterKeys = Object.keys(filters);
+  var optionCache = {};
+  filterKeys.forEach(function (key) {
+    var control = filters[key].control;
+    optionCache[key] = control ? Array.from(control.options).map(function (option) {
+      return { value: option.value, label: option.textContent };
+    }) : [];
+  });
+  function rowValue(row, key) {
+    if (key === "teacher") {
+      var card = row.closest("[data-teacher-assignment-card]");
+      return card ? (card.dataset.teacherId || "") : "";
+    }
+    return row.dataset[filters[key].dataKey] || "";
+  }
+  function rowMatches(row, excludedKey) {
+    var card = row.closest("[data-teacher-assignment-card]");
+    var term = (search && search.value || "").trim().toLowerCase();
+    var cardSearch = (card && card.dataset.search || "").toLowerCase();
+    var rowSearch = ((row.dataset.search || "") + " " + cardSearch).toLowerCase();
+    if (term && !rowSearch.includes(term)) return false;
+    for (var i = 0; i < filterKeys.length; i += 1) {
+      var key = filterKeys[i];
+      if (key === excludedKey) continue;
+      var selected = filters[key].control ? filters[key].control.value : "";
+      if (!selected) continue;
+      var value = rowValue(row, key);
+      // An empty assignment scope means all values in that dimension.
+      if (value && value !== selected) return false;
+    }
+    return true;
+  }
+  function allRows() {
+    return cards.reduce(function (rows, card) {
+      return rows.concat(Array.from(card.querySelectorAll("[data-assignment-item]")));
+    }, []);
+  }
+  function availableValues(key) {
+    var available = new Set();
+    var hasWildcard = false;
+    allRows().forEach(function (row) {
+      if (!rowMatches(row, key)) return;
+      var value = rowValue(row, key);
+      if (value) available.add(value);
+      else hasWildcard = true;
+    });
+    if (hasWildcard) {
+      optionCache[key].forEach(function (option) {
+        if (option.value) available.add(option.value);
+      });
+    }
+    return available;
+  }
+  function rebuildFilterOptions() {
+    var changed = false;
+    filterKeys.forEach(function (key) {
+      var control = filters[key].control;
+      if (!control) return;
+      var previous = control.value;
+      var allowed = availableValues(key);
+      control.innerHTML = "";
+      optionCache[key].forEach(function (option) {
+        if (!option.value || allowed.has(option.value)) {
+          var next = document.createElement("option");
+          next.value = option.value;
+          next.textContent = option.label;
+          control.appendChild(next);
+        }
+      });
+      var stillAvailable = Array.from(control.options).some(function (option) { return option.value === previous; });
+      control.value = stillAvailable ? previous : "";
+      if (!stillAvailable && previous) changed = true;
+    });
+    return changed;
+  }
   function applyAssignmentFilters() {
+    // Re-run once when a dependent selection becomes invalid after another filter changes.
+    for (var pass = 0; pass < 3 && rebuildFilterOptions(); pass += 1) {}
     var term = (search && search.value || "").trim().toLowerCase();
     var teacherId = teacherFilter ? teacherFilter.value : "";
     var levelId = levelFilter ? levelFilter.value : "";
@@ -966,9 +1093,9 @@
         var rowSearch = ((row.dataset.search || "") + " " + cardSearch).toLowerCase();
         var matches = teacherMatches
           && (!term || rowSearch.includes(term))
-          && (!levelId || row.dataset.levelId === levelId)
-          && (!classId || row.dataset.classId === classId)
-          && (!subjectId || row.dataset.subjectId === subjectId);
+          && (!levelId || !row.dataset.levelId || row.dataset.levelId === levelId)
+          && (!classId || !row.dataset.classId || row.dataset.classId === classId)
+          && (!subjectId || !row.dataset.subjectId || row.dataset.subjectId === subjectId);
         row.hidden = !matches;
         if (matches) {
           cardHasMatch = true;
@@ -987,6 +1114,150 @@
     control.addEventListener(control.tagName === "INPUT" ? "input" : "change", applyAssignmentFilters);
   });
   applyAssignmentFilters();
+}());
+</script>
+<script>
+(function () {
+  var schoolGroups = Array.from(document.querySelectorAll(".ssn-candidate-school-group"));
+  schoolGroups.forEach(function (group) {
+    var header = group.querySelector(".ssn-candidate-school-head");
+    if (!header) return;
+    header.setAttribute("role", "button");
+    header.setAttribute("tabindex", "0");
+    function toggleGroup() {
+      var expanded = group.classList.toggle("is-expanded");
+      group.classList.toggle("is-collapsed", !expanded);
+      header.setAttribute("aria-expanded", String(expanded));
+    }
+    group.classList.add("is-collapsed");
+    header.setAttribute("aria-expanded", "false");
+    header.addEventListener("click", toggleGroup);
+    header.addEventListener("keydown", function (event) {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        toggleGroup();
+      }
+    });
+  });
+}());
+</script>
+<script>
+(function () {
+  document.querySelectorAll(".ssn-candidate-level-group").forEach(function (levelGroup) {
+    var head = levelGroup.querySelector(".ssn-candidate-level-head");
+    if (!head) return;
+    head.setAttribute("role", "button");
+    head.setAttribute("tabindex", "0");
+    function toggleLevel() {
+      var expanded = levelGroup.classList.toggle("is-expanded");
+      levelGroup.classList.toggle("is-collapsed", !expanded);
+      head.setAttribute("aria-expanded", String(expanded));
+    }
+    levelGroup.classList.add("is-expanded");
+    head.setAttribute("aria-expanded", "true");
+    head.addEventListener("click", toggleLevel);
+    head.addEventListener("keydown", function (event) {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        toggleLevel();
+      }
+    });
+  });
+}());
+</script>
+<script>
+(function () {
+  var schoolCards = Array.from(document.querySelectorAll(".ssn-school-item"));
+  schoolCards.forEach(function (card) {
+    var header = card.querySelector(".ssn-school-heading");
+    if (!header) return;
+    header.setAttribute("role", "button");
+    header.setAttribute("tabindex", "0");
+    function toggleCard() {
+      var expanded = card.classList.toggle("is-expanded");
+      card.classList.toggle("is-collapsed", !expanded);
+      header.setAttribute("aria-expanded", String(expanded));
+    }
+    card.classList.add("is-collapsed");
+    header.setAttribute("aria-expanded", "false");
+    header.addEventListener("click", function (event) {
+      if (event.target.closest(".ssn-item-edit")) return;
+      toggleCard();
+    });
+    header.addEventListener("keydown", function (event) {
+      if (event.target.closest(".ssn-item-edit")) return;
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        toggleCard();
+      }
+    });
+  });
+}());
+</script>
+<script>
+(function () {
+  var schoolStats = [
+    {% for group in school_candidate_groups %}
+    {
+      form4Total: {{ group.stats.form4_total|int }},
+      form4Boys: {{ group.stats.form4_boys|int }},
+      form4Girls: {{ group.stats.form4_girls|int }},
+      grade8Total: {{ group.stats.grade8_total|int }},
+      grade8Boys: {{ group.stats.grade8_boys|int }},
+      grade8Girls: {{ group.stats.grade8_girls|int }}
+    }{% if not loop.last %},{% endif %}
+    {% endfor %}
+  ];
+  document.querySelectorAll(".ssn-candidate-school-stats").forEach(function (container, index) {
+    var stats = schoolStats[index];
+    if (!stats) return;
+    var groups = [
+      { icon: "fa-graduation-cap", title: "Form 4", total: stats.form4Total, boys: stats.form4Boys, girls: stats.form4Girls, style: "level" },
+      { icon: "fa-book-open", title: "8aad", total: stats.grade8Total, boys: stats.grade8Boys, girls: stats.grade8Girls, style: "class" },
+      { icon: "fa-users", title: "Wadarta guud", total: stats.form4Total + stats.grade8Total, boys: stats.form4Boys + stats.grade8Boys, girls: stats.form4Girls + stats.grade8Girls, style: "total" }
+    ];
+    container.replaceChildren.apply(container, groups.map(function (group) {
+      var card = document.createElement("div");
+      card.className = "ssn-school-stat-group " + group.style;
+      var heading = document.createElement("div");
+      heading.className = "ssn-school-stat-heading";
+      var icon = document.createElement("i");
+      icon.className = "fa-solid " + group.icon;
+      var title = document.createElement("strong");
+      title.textContent = group.title;
+      heading.append(icon, title);
+      var total = document.createElement("b");
+      total.textContent = group.total;
+      total.className = "ssn-school-stat-total";
+      var meta = document.createElement("div");
+      meta.className = "ssn-school-stat-meta";
+      var boys = document.createElement("span");
+      boys.innerHTML = '<i class="fa-solid fa-person"></i> Wiilal ' + group.boys;
+      var girls = document.createElement("span");
+      girls.innerHTML = '<i class="fa-solid fa-person-dress"></i> Gabdho ' + group.girls;
+      meta.append(boys, girls);
+      card.append(heading, total, meta);
+      return card;
+    }));
+  });
+}());
+</script>
+<script>
+(function () {
+  document.querySelectorAll(".ssn-candidate-school-group").forEach(function (schoolGroup) {
+    var serial = 1;
+    schoolGroup.querySelectorAll(".ssn-candidate-card").forEach(function (card) {
+      var serialLabel = document.createElement("span");
+      serialLabel.className = "ssn-candidate-serial";
+      serialLabel.innerHTML = '<i class="fa-solid fa-hashtag" aria-hidden="true"></i> ' + serial;
+      serialLabel.title = "# " + serial;
+      serialLabel.setAttribute("aria-label", "# " + serial);
+      var body = card.querySelector(".ssn-candidate-card-body");
+      var name = card.querySelector(".ssn-candidate-card-name");
+      if (body && name) body.insertBefore(serialLabel, name);
+      serial += 1;
+    });
+  });
 }());
 </script>
 {% endblock %}

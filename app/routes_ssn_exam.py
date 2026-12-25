@@ -484,7 +484,10 @@ def detail(exam_id):
             SsnExamCandidate.gender_snapshot,
             func.count(SsnExamCandidate.id),
         )
-        .filter(SsnExamCandidate.exam_id == exam.id)
+        .filter(
+            SsnExamCandidate.exam_id == exam.id,
+            SsnExamCandidate.status != "deleted",
+        )
         .group_by(
             SsnExamCandidate.exam_school_id,
             SsnExamCandidate.level_label,
@@ -764,6 +767,7 @@ def audit_history(exam_id):
         "returned_to_draft": "Natiijo Draft loogu celiyey",
         "approved": "Natiijo la ansixiyey",
         "published_and_locked": "Natiijo la daabacay oo la xiray",
+        "reopened_for_correction": "Natiijo Published dib loo furay",
         "import_created": "Import la kaydiyey",
         "candidate_created": "Arday SSN la abuuray",
         "candidate_deleted": "Arday SSN la tirtiray",
@@ -2567,6 +2571,7 @@ def submission_history():
         "returned_to_draft": "Natiijo Draft loogu celiyey",
         "approved": "Natiijo la ansixiyey",
         "published_and_locked": "Natiijo la xiray",
+        "reopened_for_correction": "Natiijo Published dib loo furay",
     }
     candidate_by_id = {candidate.id: candidate for candidate in candidates}
     activity_rows = []
@@ -2870,6 +2875,10 @@ def verify_candidate(token):
 def _ssn_paper_payload(paper):
     candidate = paper.candidate
     subject = paper.subject
+    existing_result = SsnCandidateResult.query.filter_by(
+        candidate_id=candidate.id,
+        subject_id=subject.id,
+    ).first()
     return {
         "paper_id": paper.id,
         "paper_code": paper.blind_code,
@@ -2888,11 +2897,7 @@ def _ssn_paper_payload(paper):
         "max_score": float(ssn_subject_max_score(candidate.exam_id, subject, candidate.level_label)),
         "exam_id": candidate.exam_id,
         "exam_title": candidate.exam.title,
-        "result_status": (
-            SsnCandidateResult.query.filter_by(candidate_id=candidate.id, subject_id=subject.id).first().status
-            if SsnCandidateResult.query.filter_by(candidate_id=candidate.id, subject_id=subject.id).first()
-            else "not_started"
-        ),
+        "result_status": existing_result.status if existing_result else "not_started",
     }
 
 
@@ -3024,6 +3029,14 @@ def _publish_ssn_result_to_core(result):
             "Admin-ka ha sameeyo Sync Setup-ka core."
         )
     core_subject = core_subject_mapping.core_subject
+    normalized_ssn_name = " ".join(subject_name.casefold().split())
+    normalized_core_name = " ".join((core_subject.name or "").casefold().split())
+    normalized_year_subject_name = " ".join((core_subject_mapping.core_year_subject.name or "").casefold().split())
+    if normalized_ssn_name != normalized_core_name or normalized_ssn_name != normalized_year_subject_name:
+        raise ValueError(
+            f"Maaddada SSN '{subject_name}' waxay ku xiran tahay core '{core_subject_mapping.core_year_subject.name}'. "
+            "Magacyadu waa inay is waafaqaan ka hor Publish & Lock."
+        )
     core_max_score = resolve_subject_max_score(
         core_subject,
         exam=integration.core_exam,
@@ -3062,7 +3075,7 @@ def _publish_ssn_result_to_core(result):
 def scan_ssn_paper(token):
     _require_ssn_scan_workspace()
     paper = SsnCandidatePaper.query.filter_by(qr_token=token).first_or_404()
-    if paper.candidate.status == "withdrawn":
+    if paper.candidate.status in {"withdrawn", "deleted"}:
         abort(410, description="Paper-kan waxaa laga saaray liiska SSN.")
     payload = _ssn_paper_payload(paper)
     if request.args.get("format") == "json":
@@ -3081,7 +3094,7 @@ def scan_ssn_candidate(token):
     """Open a Seat Mixer sticker and choose the subject at scan time."""
     _require_ssn_scan_workspace()
     candidate = SsnExamCandidate.query.filter_by(qr_token=token).first_or_404()
-    if candidate.status == "withdrawn":
+    if candidate.status in {"withdrawn", "deleted"}:
         abort(410, description="Ardaygan waxaa laga saaray liiska SSN.")
     teacher = getattr(current_user, "teacher_profile", None)
     if teacher and teacher.is_active and teacher.employment_status == "Active":
@@ -3167,7 +3180,7 @@ def save_ssn_candidate_result(token):
     """Save one scanned candidate/subject result as a SSN draft."""
     _require_ssn_scan_workspace()
     candidate = SsnExamCandidate.query.filter_by(qr_token=token).first_or_404()
-    if candidate.status == "withdrawn":
+    if candidate.status in {"withdrawn", "deleted"}:
         abort(410, description="Ardaygan waxaa laga saaray liiska SSN.")
     teacher = getattr(current_user, "teacher_profile", None)
     if teacher and teacher.is_active and teacher.employment_status == "Active":
@@ -3274,25 +3287,250 @@ def ssn_result_review(exam_id):
         )
         .join(SsnExamCandidate, SsnExamCandidate.id == SsnCandidateResult.candidate_id)
         .join(SsnExamSubject, SsnExamSubject.id == SsnCandidateResult.subject_id)
-        .filter(SsnCandidateResult.exam_id == exam.id)
+        .filter(
+            SsnCandidateResult.exam_id == exam.id,
+            SsnExamCandidate.status.notin_(("deleted", "withdrawn")),
+        )
         .order_by(SsnCandidateResult.updated_at.desc(), SsnCandidateResult.id.desc())
         .all()
     )
     counts = {phase: sum(1 for item in results if _ssn_result_phase(item.status) == phase) for phase in ("draft", "submitted", "approved", "locked")}
+    candidates = (
+        SsnExamCandidate.query
+        .filter(
+            SsnExamCandidate.exam_id == exam.id,
+            SsnExamCandidate.status.notin_(("deleted", "withdrawn")),
+        )
+        .options(
+            joinedload(SsnExamCandidate.exam_school).joinedload(SsnExamSchool.school),
+        )
+        .order_by(SsnExamCandidate.full_name_snapshot.asc(), SsnExamCandidate.id.asc())
+        .all()
+    )
+    active_subjects = (
+        SsnExamSubject.query
+        .filter_by(exam_id=exam.id, is_active=True)
+        .order_by(SsnExamSubject.sort_order.asc(), SsnExamSubject.name.asc())
+        .all()
+    )
+    subject_groups = ssn_subject_level_groups(exam.id, active_subjects)
+    subject_ids_by_scope = {
+        scope: {subject.id for subject in grouped}
+        for scope, grouped in subject_groups.items()
+    }
+    assignments = (
+        SsnTeacherAssignment.query
+        .filter_by(exam_id=exam.id, is_active=True)
+        .options(
+            joinedload(SsnTeacherAssignment.teacher),
+            joinedload(SsnTeacherAssignment.ssn_subject),
+        )
+        .order_by(SsnTeacherAssignment.id.asc())
+        .all()
+    )
+    subject_teacher_names = {}
+    for assignment in assignments:
+        teacher_name = getattr(assignment.teacher, "full_name", None) or "Macallin aan la magacaabin"
+        if assignment.ssn_subject_id:
+            subject_teacher_names.setdefault(assignment.ssn_subject_id, set()).add(teacher_name)
+        else:
+            for subject in active_subjects:
+                subject_teacher_names.setdefault(subject.id, set()).add(teacher_name)
+    entered_by_ids = {item.entered_by_id for item in results if item.entered_by_id}
+    entered_users = {
+        user.id: user
+        for user in User.query.filter(User.id.in_(entered_by_ids)).all()
+    } if entered_by_ids else {}
+    revision_user_ids = {
+        revision.requested_by_id
+        for item in results
+        for revision in (item.change_requests or [])
+        if revision.requested_by_id
+    }
+    revision_users = {
+        user.id: user
+        for user in User.query.filter(User.id.in_(revision_user_ids)).all()
+    } if revision_user_ids else {}
+
+    school_progress_map = {}
+    for candidate in candidates:
+        school = candidate.exam_school.school if candidate.exam_school else None
+        school_name = school.name if school else "Dugsi aan la aqoon"
+        item = school_progress_map.setdefault(school_name, {
+            "name": school_name,
+            "logo_path": getattr(school, "logo_path", None),
+            "candidates": 0,
+            "expected": 0,
+            "entered": 0,
+            "draft": 0,
+            "review": 0,
+            "approved": 0,
+            "locked": 0,
+        })
+        item["candidates"] += 1
+        scope = ssn_subject_level_key(candidate.level_label)
+        item["expected"] += len(subject_ids_by_scope.get(scope, set()))
+
+    result_by_key = {(item.candidate_id, item.subject_id): item for item in results}
+    for candidate in candidates:
+        school = candidate.exam_school.school if candidate.exam_school else None
+        school_name = school.name if school else "Dugsi aan la aqoon"
+        item = school_progress_map[school_name]
+        scope = ssn_subject_level_key(candidate.level_label)
+        for subject_id in subject_ids_by_scope.get(scope, set()):
+            result = result_by_key.get((candidate.id, subject_id))
+            if not result:
+                continue
+            item["entered"] += 1
+            phase = _ssn_result_phase(result.status)
+            item["review" if phase == "submitted" else phase] += 1
+
+    school_progress = sorted(school_progress_map.values(), key=lambda item: item["name"].casefold())
+    for item in school_progress:
+        item["percent"] = round((item["entered"] / item["expected"]) * 100) if item["expected"] else 0
+
+    candidate_scope_by_id = {
+        candidate.id: ssn_subject_level_key(candidate.level_label)
+        for candidate in candidates
+    }
+    # Keep the dashboard counters linear in the number of submitted rows.
+    # The previous subject-by-subject list scan multiplied work by the number
+    # of subjects for every review page request.
+    result_by_subject_scope = {}
+    for item in results:
+        scope = candidate_scope_by_id.get(item.candidate_id)
+        if scope:
+            result_by_subject_scope.setdefault((scope, item.subject_id), []).append(item)
+
+    subject_progress = []
+    for scope in ("secondary", "middle"):
+        for subject in subject_groups.get(scope, []):
+            subject_results = result_by_subject_scope.get((scope, subject.id), [])
+            subject_progress.append({
+                "id": subject.id,
+                "name": subject.name,
+                "scope": scope,
+                "teachers": sorted(subject_teacher_names.get(subject.id, set()), key=str.casefold),
+                "entered": len(subject_results),
+                "review": sum(1 for item in subject_results if _ssn_result_phase(item.status) == "submitted"),
+                "approved": sum(1 for item in subject_results if _ssn_result_phase(item.status) == "approved"),
+                "locked": sum(1 for item in subject_results if _ssn_result_phase(item.status) == "locked"),
+            })
+    expected_total = sum(item["expected"] for item in school_progress)
+    entered_total = sum(
+        len(subject_results)
+        for subject_results in result_by_subject_scope.values()
+    )
+    overview = {
+        "schools": len(school_progress),
+        "candidates": len(candidates),
+        "subjects": len(active_subjects),
+        "secondary_subjects": len(subject_ids_by_scope.get("secondary", set())),
+        "middle_subjects": len(subject_ids_by_scope.get("middle", set())),
+        "assignments": len(assignments),
+        "expected": expected_total,
+        "entered": entered_total,
+        "completion": round((entered_total / expected_total) * 100) if expected_total else 0,
+        "teachers": len({item.teacher_id for item in assignments}),
+    }
     review_rows = []
     for item in results:
         # The unique candidate/subject row is always the current/latest
         # version. Older teacher submissions remain visible only inside the
         # expandable history attached to that current row.
-        history = sorted(
+        change_history = sorted(
             list(item.change_requests or []),
             key=lambda entry: (entry.created_at or datetime.min, entry.id or 0),
-            reverse=True,
+            reverse=False,
         )
         phase = _ssn_result_phase(item.status)
         submission_count = int(item.submission_count or 0)
         if not submission_count and phase in {"submitted", "approved", "locked"}:
             submission_count = 1
+        phase_labels = {
+            "draft": "Qabyo",
+            "submitted": "Review",
+            "approved": "Approved",
+            "locked": "Published",
+        }
+
+        def history_phase_label(reason, after=True, fallback="Qabyo"):
+            text = str(reason or "").lower()
+            if "xaalad" in text:
+                text = text.split("xaalad", 1)[1]
+            if "->" in text:
+                text = text.split("->", 1)[1 if after else 0]
+            if "locked" in text:
+                return "Published"
+            if "approved" in text:
+                return "Approved"
+            if "submitted" in text:
+                return "Review"
+            if "draft" in text:
+                return "Qabyo"
+            return fallback
+
+        def history_attempt(reason):
+            match = re.search(r"\((\d+)\s*/\s*5\)", str(reason or ""))
+            return int(match.group(1)) if match else None
+
+        def history_actor(user_id, fallback_user_id=None):
+            user = revision_users.get(user_id) or entered_users.get(fallback_user_id)
+            profile = getattr(user, "teacher_profile", None) if user else None
+            return {
+                "name": getattr(user, "full_name", None) or "Macallin aan la aqoon",
+                "code": getattr(profile, "teacher_code", None),
+                "photo_path": getattr(profile, "photo_path", None),
+            }
+
+        history = []
+        if change_history:
+            first_revision = change_history[0]
+            initial_actor = history_actor(first_revision.requested_by_id, item.entered_by_id)
+            history.append({
+                "label": "Gelintii bilowga",
+                "phase": history_phase_label(first_revision.reason, after=False),
+                "submission_label": "—",
+                "old_points": None,
+                "new_points": first_revision.old_points,
+                "reason": "Nooca ugu horreeyey ee macallinku kaydiyey.",
+                "actor_name": initial_actor["name"],
+                "actor_code": initial_actor["code"],
+                "actor_photo_path": initial_actor["photo_path"],
+                "created_at": item.created_at,
+                "is_initial": True,
+            })
+            for revision_number, revision in enumerate(change_history, 1):
+                actor = history_actor(revision.requested_by_id, item.entered_by_id)
+                attempt = history_attempt(revision.reason)
+                history.append({
+                    "label": f"Isbeddelka {revision_number}aad",
+                    "phase": history_phase_label(revision.reason),
+                    "submission_label": f"Gudbin {attempt}" if attempt else "Sixitaan",
+                    "old_points": revision.old_points,
+                    "new_points": revision.new_points,
+                    "reason": revision.reason,
+                    "actor_name": actor["name"],
+                    "actor_code": actor["code"],
+                    "actor_photo_path": actor["photo_path"],
+                    "created_at": revision.created_at,
+                    "is_initial": False,
+                })
+        else:
+            actor = history_actor(None, item.entered_by_id)
+            history.append({
+                "label": "Gelintii bilowga",
+                "phase": phase_labels.get(phase, str(phase or "").capitalize()),
+                "submission_label": f"Gudbin {submission_count}" if submission_count else "—",
+                "old_points": None,
+                "new_points": item.points,
+                "reason": "Nooca hadda kaydsan.",
+                "actor_name": actor["name"],
+                "actor_code": actor["code"],
+                "actor_photo_path": actor["photo_path"],
+                "created_at": item.created_at,
+                "is_initial": True,
+            })
         grade_details = (
             ssn_grade_details(
                 item.exam_id,
@@ -3303,6 +3541,7 @@ def ssn_result_review(exam_id):
             if _ssn_result_kind(item.status) == "present" and item.points is not None
             else {"percentage": None, "grade": None}
         )
+        entered_teacher = getattr(entered_users.get(item.entered_by_id), "teacher_profile", None)
         review_rows.append({
             "result": item,
             "phase": phase,
@@ -3312,7 +3551,54 @@ def ssn_result_review(exam_id):
             "submission_count": max(0, submission_count),
             "submission_limit": 5,
             "history": history,
+            "teacher_name": (
+                getattr(entered_users.get(item.entered_by_id), "full_name", None)
+                or "Weli lama gudbin"
+            ),
+            "teacher_code": getattr(entered_teacher, "teacher_code", None),
+            "teacher_photo_path": getattr(entered_teacher, "photo_path", None),
         })
+    review_row_by_key = {
+        (row["result"].candidate_id, row["result"].subject_id): row
+        for row in review_rows
+    }
+    subject_by_id = {subject.id: subject for subject in active_subjects}
+    candidate_groups = []
+    for candidate in candidates:
+        school = candidate.exam_school.school if candidate.exam_school else None
+        scope = ssn_subject_level_key(candidate.level_label)
+        expected_subject_ids = sorted(
+            subject_ids_by_scope.get(scope, set()),
+            key=lambda subject_id: (
+                getattr(subject_by_id.get(subject_id), "sort_order", 0),
+                getattr(subject_by_id.get(subject_id), "name", "").casefold(),
+            ),
+        )
+        subject_cells = [
+            {
+                "subject": subject_by_id[subject_id],
+                "row": review_row_by_key.get((candidate.id, subject_id)),
+            }
+            for subject_id in expected_subject_ids
+            if subject_id in subject_by_id
+        ]
+        # Put submitted/result-bearing subjects first in the student dialog;
+        # untouched subjects remain visible but are grouped at the bottom.
+        subject_cells.sort(key=lambda cell: 0 if cell["row"] else 1)
+        entered_count = sum(1 for cell in subject_cells if cell["row"])
+        candidate_groups.append({
+            "candidate": candidate,
+            "school_name": school.name if school else "Dugsi aan la aqoon",
+            "school_logo_path": getattr(school, "logo_path", None),
+            "scope": scope or "unmapped",
+            "subjects": subject_cells,
+            "expected": len(subject_cells),
+            "entered": entered_count,
+            "review": sum(1 for cell in subject_cells if cell["row"] and cell["row"]["phase"] == "submitted"),
+            "approved": sum(1 for cell in subject_cells if cell["row"] and cell["row"]["phase"] == "approved"),
+            "locked": sum(1 for cell in subject_cells if cell["row"] and cell["row"]["phase"] == "locked"),
+        })
+    candidate_groups.sort(key=lambda item: item["candidate"].full_name_snapshot.casefold())
     return render_template(
         "admin/ssn_exams/result_review.html",
         exam=exam,
@@ -3320,6 +3606,11 @@ def ssn_result_review(exam_id):
         review_rows=review_rows,
         counts=counts,
         integration=SsnCoreIntegration.query.filter_by(ssn_exam_id=exam.id).first(),
+        overview=overview,
+        school_progress=school_progress,
+        subject_progress=subject_progress,
+        assignment_count=len(assignments),
+        candidate_groups=candidate_groups,
     )
 
 
@@ -3333,14 +3624,24 @@ def reject_ssn_result(exam_id, result_id):
         .filter(SsnCandidateResult.id == result_id, SsnExamCandidate.exam_id == exam.id)
         .first_or_404()
     )
-    if _ssn_result_phase(result.status) != "submitted":
-        flash("Kaliya natiijada Review ku jirta ayaa dib loogu celin karaa Draft.", "warning")
+    current_phase = _ssn_result_phase(result.status)
+    if current_phase not in {"submitted", "approved"}:
+        flash("Kaliya natiijada Review ama Approved ku jirta ayaa dib loogu celin karaa Draft.", "warning")
         return redirect(url_for("ssn_exam.ssn_result_review", exam_id=exam.id))
     kind = _ssn_result_kind(result.status)
     result.status = _ssn_result_status(kind, "draft")
     result.approved_by_id = None
     result.approved_at = None
-    _record_ssn_result_audit(exam, result.candidate, "returned_to_draft", {"result_id": result.id, "reason": (request.form.get("reason") or "Review dib loogu celiyey").strip()})
+    _record_ssn_result_audit(
+        exam,
+        result.candidate,
+        "returned_to_draft",
+        {
+            "result_id": result.id,
+            "previous_phase": current_phase,
+            "reason": (request.form.get("reason") or "Admin ayaa dib ugu celiyey Draft").strip(),
+        },
+    )
     db.session.commit()
     flash("Natiijada waxaa dib loogu celiyey Draft si loo saxo.", "success")
     return redirect(url_for("ssn_exam.ssn_result_review", exam_id=exam.id))
@@ -3392,6 +3693,45 @@ def publish_lock_ssn_result(exam_id, result_id):
     _record_ssn_result_audit(exam, result.candidate, "published_and_locked", {"result_id": result.id, "points": result.points})
     db.session.commit()
     flash("Natiijada waa la publish-gareeyey oo la xiray; portalka ardayga ayaa hadda ka akhrinaya core result-ka.", "success")
+    return redirect(url_for("ssn_exam.ssn_result_review", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/results/<int:result_id>/reopen")
+@ssn_admin_required
+def reopen_ssn_result(exam_id, result_id):
+    """Reopen a published SSN snapshot without mutating the original core workflow."""
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    result = (
+        SsnCandidateResult.query
+        .join(SsnExamCandidate, SsnExamCandidate.id == SsnCandidateResult.candidate_id)
+        .filter(SsnCandidateResult.id == result_id, SsnExamCandidate.exam_id == exam.id)
+        .first_or_404()
+    )
+    if _ssn_result_phase(result.status) != "locked":
+        flash("Kaliya natiijada Published / Locked ah ayaa dib loo furi karaa.", "warning")
+        return redirect(url_for("ssn_exam.ssn_result_review", exam_id=exam.id))
+    reason = " ".join((request.form.get("reason") or "").split())
+    if len(reason) < 5:
+        flash("Sababta dib-u-furista waa khasab; geli ugu yaraan 5 xaraf.", "warning")
+        return redirect(url_for("ssn_exam.ssn_result_review", exam_id=exam.id))
+    previous_phase = _ssn_result_phase(result.status)
+    result.status = _ssn_result_status(_ssn_result_kind(result.status), "draft")
+    result.approved_by_id = None
+    result.approved_at = None
+    result.published_at = None
+    _record_ssn_result_audit(
+        exam,
+        result.candidate,
+        "reopened_for_correction",
+        {
+            "result_id": result.id,
+            "previous_phase": previous_phase,
+            "reason": reason,
+            "points": result.points,
+        },
+    )
+    db.session.commit()
+    flash("Natiijada Published dib ayaa loogu furay Draft si loo saxo; portalka SSN kama muuqanayso ilaa mar kale la publish-gareeyo.", "success")
     return redirect(url_for("ssn_exam.ssn_result_review", exam_id=exam.id))
 
 

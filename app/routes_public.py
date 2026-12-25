@@ -251,7 +251,18 @@ def _student_result_portal_is_enabled(student=None, exam=None, settings=None):
     if cache is None:
         cache = {}
         g._student_result_visibility_cache = cache
-    cache_key = ("decision", getattr(student, "id", None), getattr(exam, "id", None))
+    # Include the effective global/shift flags in the key.  This keeps the
+    # decision correct even when a request context is preserved by a test
+    # client or a long-lived integration worker while an admin toggles the
+    # portal state.
+    cache_key = (
+        "decision",
+        getattr(student, "id", None),
+        getattr(exam, "id", None),
+        settings.get("student_results_portal_enabled", "on"),
+        settings.get("student_results_portal_enabled_morning", ""),
+        settings.get("student_results_portal_enabled_afternoon", ""),
+    )
     if cache_key in cache:
         return cache[cache_key]
     enabled = bool(resolve_student_results_visibility(student, exam=exam, settings=settings)["enabled"])
@@ -495,7 +506,12 @@ def enforce_student_results_portal_visibility():
             request.args.get("exam_id", type=int)
             or request.form.get("exam_id", type=int)
         )
-        if requested_exam_id is None:
+        requested_student_id = (
+            request.args.get("student_id")
+            or request.form.get("student_id")
+            or ""
+        ).strip()
+        if requested_exam_id is None and not requested_student_id:
             return None
 
     # The landing page is safe to show when an explicitly open class/level

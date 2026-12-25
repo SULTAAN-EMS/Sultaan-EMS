@@ -1623,11 +1623,12 @@ def update_student_results_portal_visibility():
     global_setting = db.session.get(Setting, "student_results_portal_enabled") or Setting(
         key="student_results_portal_enabled"
     )
+    old_global_value = (global_setting.value or "on").strip().lower() or "on"
     global_setting.value = "on" if any(next_states.values()) else "off"
     db.session.add(global_setting)
     audit(
         "Student Results Portal Visibility",
-        f"Student-facing results scope={shift_scope} changed to {enabled}; states={next_states}.",
+        f"Student-facing results scope={shift_scope} changed from {old_global_value} to {enabled}; states={next_states}.",
     )
     db.session.commit()
     cached_settings = getattr(g, "_sultaan_settings", None)

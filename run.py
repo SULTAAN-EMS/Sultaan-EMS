@@ -13,6 +13,7 @@ from migrations.phase_69_ssn_import_dedupe import upgrade as make_ssn_import_ded
 from migrations.phase_70_ssn_reference_code_backfill import upgrade as backfill_ssn_reference_codes
 from migrations.phase_71_ssn_canonical_level_class import upgrade as canonicalize_ssn_level_class
 from migrations.phase_72_ssn_multi_teacher_subject_assignments import upgrade as make_ssn_multi_teacher_subject_assignments
+from migrations.phase_73_ssn_result_read_indexes import upgrade as make_ssn_result_read_indexes
 
 apply_teacher_result_report_migrations(os.getenv("DATABASE_URL"))
 # The local SQLite process does not use the production migration chain, but it
@@ -36,6 +37,8 @@ canonicalize_ssn_level_class()
 # Allow several teachers to share one SSN subject and one teacher to receive
 # several subject assignments without touching legacy teacher-result tables.
 make_ssn_multi_teacher_subject_assignments()
+# Keep the SSN review/control-center read path indexed as the result volume grows.
+make_ssn_result_read_indexes()
 
 app = create_app()
 

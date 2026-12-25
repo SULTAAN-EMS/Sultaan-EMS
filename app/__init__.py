@@ -1,7 +1,8 @@
 import json
 import secrets
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from time import perf_counter
+from zoneinfo import ZoneInfo
 
 from flask import Flask, Request, current_app, flash, g, jsonify, redirect, request, session, url_for
 from flask_login import LoginManager, current_user, logout_user
@@ -96,6 +97,45 @@ def create_app(config_class=Config):
     @app.template_filter("academic_number")
     def academic_number_filter(value, settings=None):
         return format_academic_number(value, settings=settings)
+
+    @app.template_filter("ssn_somalia_datetime")
+    def ssn_somalia_datetime_filter(value):
+        """Render SSN timestamps in Somalia local time without a fake zone label."""
+        if not value:
+            return "-"
+        if not isinstance(value, datetime):
+            return str(value)
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        local_value = value.astimezone(ZoneInfo("Africa/Mogadishu"))
+        somali_weekdays = {
+            "Monday": "Isniin",
+            "Tuesday": "Talaado",
+            "Wednesday": "Arbaco",
+            "Thursday": "Khamiis",
+            "Friday": "Jimco",
+            "Saturday": "Sabti",
+            "Sunday": "Axad",
+        }
+        somali_months = {
+            "January": "Janaayo",
+            "February": "Febraayo",
+            "March": "Maarso",
+            "April": "Abriil",
+            "May": "May",
+            "June": "Juun",
+            "July": "Luulyo",
+            "August": "Agoosto",
+            "September": "Sebtembar",
+            "October": "Oktoobar",
+            "November": "Nofeembar",
+            "December": "Diseembar",
+        }
+        weekday = somali_weekdays[local_value.strftime("%A")]
+        month = somali_months[local_value.strftime("%B")]
+        date_label = f"{weekday}, {month} {local_value.day}, {local_value.year}"
+        time_label = local_value.strftime("%I:%M %p").lstrip("0")
+        return f"{date_label} · {time_label}"
 
     @app.template_filter("arabic_tatweel")
     def arabic_tatweel_filter(value):

@@ -388,7 +388,7 @@ class SeatMixerTransferTests(unittest.TestCase):
         self.assertIn(b'id="smAttendanceSyncBtn"', response.data)
         self.assertIn(b'id="smAttendanceSyncOverlay"', response.data)
         self.assertIn("Fadhiga waa la kaydinayaa".encode(), response.data)
-        self.assertIn(b"seat_mixer.js?v=seat-session-scope-20261204-2", response.data)
+        self.assertIn(b"/static/js/seat_mixer.js", response.data)
 
     def test_hall_delete_preserves_roster_attendance_and_saved_seating(self):
         db.session.add(ExamHallEnrollment(

@@ -6,6 +6,7 @@ import string
 import unicodedata
 from decimal import Decimal, InvalidOperation
 
+from flask import g, has_request_context
 from sqlalchemy import func
 from sqlalchemy.orm import joinedload
 
@@ -31,6 +32,17 @@ REFERENCE_CODE_ALPHABETS = {
     "numbers": string.digits,
     "alphanumeric": string.ascii_uppercase + string.digits,
 }
+
+
+def _ssn_request_cache(bucket):
+    """Return a request-local cache for read-heavy SSN service lookups."""
+    if not has_request_context():
+        return None
+    cache = getattr(g, "_ssn_exam_service_cache", None)
+    if cache is None:
+        cache = {}
+        g._ssn_exam_service_cache = cache
+    return cache.setdefault(bucket, {})
 
 
 def ssn_subject_level_key(value):
@@ -62,12 +74,19 @@ def ssn_subject_level_groups(exam_id, subjects=None):
     Unmapped/manual subjects are kept separate so they cannot silently appear
     in a student's result-entry list.
     """
-    subjects = list(subjects) if subjects is not None else (
+    explicit_subjects = subjects is not None
+    cache = _ssn_request_cache("subject_level_groups")
+    if not explicit_subjects and cache is not None and exam_id in cache:
+        return cache[exam_id]
+    subjects = list(subjects) if explicit_subjects else (
         SsnExamSubject.query
         .filter_by(exam_id=exam_id, is_active=True)
         .order_by(SsnExamSubject.sort_order.asc(), SsnExamSubject.name.asc())
         .all()
     )
+    cache_key = (exam_id, tuple(subject.id for subject in subjects)) if explicit_subjects else exam_id
+    if cache is not None and cache_key in cache:
+        return cache[cache_key]
     mappings = (
         SsnExamSubjectCoreMap.query
         .join(SsnExamSubject, SsnExamSubject.id == SsnExamSubjectCoreMap.ssn_subject_id)
@@ -106,6 +125,8 @@ def ssn_subject_level_groups(exam_id, subjects=None):
                 added = True
         if not added:
             groups["unmapped"].append(subject)
+    if cache is not None:
+        cache[cache_key] = groups
     return groups
 
 
@@ -126,8 +147,14 @@ def ssn_core_exam_id(ssn_exam_id):
     """
     if not ssn_exam_id:
         return None
+    cache = _ssn_request_cache("core_exam_id")
+    if cache is not None and ssn_exam_id in cache:
+        return cache[ssn_exam_id]
     integration = SsnCoreIntegration.query.filter_by(ssn_exam_id=ssn_exam_id).first()
-    return integration.core_exam_id if integration else None
+    value = integration.core_exam_id if integration else None
+    if cache is not None:
+        cache[ssn_exam_id] = value
+    return value
 
 
 def ssn_core_level_id(ssn_exam_id, level_label=None, subject_id=None):
@@ -139,6 +166,10 @@ def ssn_core_level_id(ssn_exam_id, level_label=None, subject_id=None):
     stable bridge because they already carry the year-level identity.
     """
     level_key = ssn_subject_level_key(level_label)
+    cache = _ssn_request_cache("core_level_id")
+    cache_key = (ssn_exam_id, level_key, subject_id)
+    if cache is not None and cache_key in cache:
+        return cache[cache_key]
     query = (
         SsnExamSubjectCoreMap.query
         .join(SsnExamSubject, SsnExamSubject.id == SsnExamSubjectCoreMap.ssn_subject_id)
@@ -165,13 +196,23 @@ def ssn_core_level_id(ssn_exam_id, level_label=None, subject_id=None):
 
     if level_key:
         exact = [level_id for key, level_id in matches if key == level_key]
-        return exact[0] if exact else None
+        value = exact[0] if exact else None
+        if cache is not None:
+            cache[cache_key] = value
+        return value
     unique_level_ids = list(dict.fromkeys(level_id for _key, level_id in matches))
-    return unique_level_ids[0] if len(unique_level_ids) == 1 else None
+    value = unique_level_ids[0] if len(unique_level_ids) == 1 else None
+    if cache is not None:
+        cache[cache_key] = value
+    return value
 
 
 def ssn_marking_configuration(ssn_exam_id, level_label=None, subject_id=None):
     """Return the Grade Management configuration for one SSN level."""
+    cache = _ssn_request_cache("marking_configuration")
+    cache_key = (ssn_exam_id, ssn_subject_level_key(level_label), subject_id)
+    if cache is not None and cache_key in cache:
+        return cache[cache_key]
     core_exam_id = ssn_core_exam_id(ssn_exam_id)
     if not core_exam_id:
         return None
@@ -181,7 +222,10 @@ def ssn_marking_configuration(ssn_exam_id, level_label=None, subject_id=None):
         return None
     from .services import get_exam_marking_configuration
 
-    return get_exam_marking_configuration(core_exam, academic_year_level_id=core_level_id)
+    value = get_exam_marking_configuration(core_exam, academic_year_level_id=core_level_id)
+    if cache is not None:
+        cache[cache_key] = value
+    return value
 
 
 def ssn_subject_max_score(ssn_exam_id, subject, level_label=None, *, subject_id=None):
