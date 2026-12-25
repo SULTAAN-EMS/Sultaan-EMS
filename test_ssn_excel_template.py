@@ -7,9 +7,22 @@ from openpyxl import load_workbook
 from werkzeug.datastructures import FileStorage
 
 from app.ssn_import import create_ssn_candidate_template, parse_candidate_file
+from app.routes_ssn_exam import _template_download_filename, _template_download_headers
 
 
 class SsnExcelTemplateTests(unittest.TestCase):
+    def test_school_template_download_uses_school_scoped_filename_and_no_store(self):
+        filename = _template_download_filename(
+            school_name="Dugsiga SOS",
+            extension="xlsx",
+        )
+        headers = _template_download_headers(filename=filename)
+
+        self.assertEqual(filename, "SSN - Dugsiga SOS - Diiwaanka Ardeyda.xlsx")
+        self.assertEqual(headers["Content-Disposition"], f'attachment; filename="{filename}"')
+        self.assertEqual(headers["Cache-Control"], "private, no-store, max-age=0")
+        self.assertEqual(headers["Vary"], "Cookie")
+
     def test_template_has_premium_sheets_and_dropdown_contract(self):
         payload = create_ssn_candidate_template().getvalue()
         workbook = load_workbook(io.BytesIO(payload))

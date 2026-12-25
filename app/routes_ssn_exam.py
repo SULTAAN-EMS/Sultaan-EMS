@@ -2810,12 +2810,25 @@ def _template_download_filename(*, school_name=None, extension):
     return f"SSN{school_part} - Diiwaanka Ardeyda.{extension}"
 
 
+def _template_download_headers(*, filename):
+    # This response is school-scoped; a shared CDN/browser cache must never
+    # reuse one school's filename for another school's download.
+    return {
+        "Content-Disposition": f'attachment; filename="{filename}"',
+        "Cache-Control": "private, no-store, max-age=0",
+        "Pragma": "no-cache",
+        "Vary": "Cookie",
+    }
+
+
 def _csv_template_response(*, school_name=None):
     body = "full_name,mother_name,phone,external_reference,gender,level_label,class_label\nExample Student Name Here,Mother Name Here,+252 61 0000000,,Female,Dugsi Dhexe,8aad\n"
     return Response(
         body,
         mimetype="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="{_template_download_filename(school_name=school_name, extension="csv")}"'},
+        headers=_template_download_headers(
+            filename=_template_download_filename(school_name=school_name, extension="csv")
+        ),
     )
 
 
@@ -2830,7 +2843,9 @@ def _xlsx_template_response(*, organization=None, school_name=None, exam_title=N
             exam_title=exam_title,
         ).getvalue(),
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{_template_download_filename(school_name=school_name, extension="xlsx")}"'},
+        headers=_template_download_headers(
+            filename=_template_download_filename(school_name=school_name, extension="xlsx")
+        ),
     )
 
 
