@@ -53,7 +53,7 @@ from .ssn_exam_models import (
     SsnSchool,
     SsnTeacherAssignment,
 )
-from .ssn_exam_service import _new_candidate_code, _reference_code_config, _reference_code_matches_config, copy_student_snapshot, create_external_snapshot, ensure_candidate_reference_code, issue_admission_card, migrate_legacy_school_student_ids, prepare_core_roster, preview_next_school_student_id, ssn_class_scope_key, ssn_grade_details, ssn_parse_score_input, ssn_rescale_score, ssn_score_for_core, ssn_subject_core_mappings, ssn_subject_level_groups, ssn_subject_level_key, ssn_subject_max_score, ssn_subjects_for_level, sync_copied_candidate_maps
+from .ssn_exam_service import _new_candidate_code, _reference_code_config, _reference_code_matches_config, copy_student_snapshot, create_external_snapshot, ensure_candidate_reference_code, issue_admission_card, migrate_legacy_school_student_ids, prepare_core_roster, preview_next_school_student_id, release_school_student_identity, ssn_class_scope_key, ssn_grade_details, ssn_parse_score_input, ssn_rescale_score, ssn_score_for_core, ssn_subject_core_mappings, ssn_subject_level_groups, ssn_subject_level_key, ssn_subject_max_score, ssn_subjects_for_level, sync_copied_candidate_maps
 from .ssn_import import SSN_CLASS_FORM4, SSN_CLASS_GRADE8, SSN_LEVEL_MIDDLE, SSN_LEVEL_SECONDARY, build_import_summary, create_ssn_candidate_template, import_candidate_rows, is_middle_level, is_secondary_level, parse_candidate_file, validate_against_exam, validate_candidate_fields
 from .ssn_duplicates import find_candidate_duplicate_groups
 from .security import ALLOWED_PHOTOS, allowed_file
@@ -1918,11 +1918,17 @@ def delete_candidate(exam_id, candidate_id):
     candidate_name = candidate.full_name_snapshot
     try:
         candidate.status = "deleted"
+        old_school_student_id, released_school_student_id = release_school_student_identity(candidate)
         _record_ssn_candidate_change_audit(
             exam,
             candidate,
             "candidate_soft_deleted",
-            {"candidate_code": candidate.candidate_code, "candidate_name": candidate_name},
+            {
+                "candidate_code": candidate.candidate_code,
+                "candidate_name": candidate_name,
+                "previous_school_student_id": old_school_student_id,
+                "released_school_student_id": released_school_student_id,
+            },
         )
         db.session.commit()
     except Exception:
@@ -1933,7 +1939,7 @@ def delete_candidate(exam_id, candidate_id):
         )
         return redirect(url_for("ssn_exam.candidate_registry", exam_id=exam.id))
     flash(
-        f"{candidate_name} waa la tirtiray oo waxaa lagu calaamadeeyey Deleted gudaha SSN. Student-ka core ee Taysiir lama tirtirin.",
+        f"{candidate_name} waa la tirtiray; ID-giisii {released_school_student_id or '-'} ayaa history lagu xafiday, serial-kana dib ayaa loo isticmaali karaa. Student-ka core ee Taysiir lama tirtirin.",
         "success",
     )
     return redirect(url_for("ssn_exam.candidate_registry", exam_id=exam.id))
@@ -1942,9 +1948,11 @@ def delete_candidate(exam_id, candidate_id):
 def _delete_ssn_candidate_snapshot(candidate):
     """Remove one SSN-owned candidate graph, never the linked core Student.
 
-    Reference codes intentionally stay in the no-reuse ledger. This keeps a
-    deleted sticker code from being silently assigned to a future candidate.
+    Reference codes intentionally stay in the no-reuse ledger. The human-
+    readable SSN ID is released into the EX/history ledger before the snapshot
+    is removed, so a future candidate can safely reuse it.
     """
+    release_school_student_identity(candidate)
     result_ids = [row.id for row in SsnCandidateResult.query.filter_by(candidate_id=candidate.id).all()]
     if result_ids:
         SsnResultChangeRequest.query.filter(
@@ -2031,12 +2039,19 @@ def delete_duplicate_candidate(exam_id, candidate_id):
 
     candidate_name = candidate.full_name_snapshot
     candidate_code = candidate.candidate_code
+    old_school_student_id = candidate.school_student_id
+    released_school_student_id = f"EX-{old_school_student_id}" if old_school_student_id else None
     try:
         _record_ssn_candidate_change_audit(
             exam,
             candidate,
             "candidate_permanently_deleted_from_duplicates",
-            {"candidate_code": candidate_code, "candidate_name": candidate_name},
+            {
+                "candidate_code": candidate_code,
+                "candidate_name": candidate_name,
+                "previous_school_student_id": old_school_student_id,
+                "released_school_student_id": released_school_student_id,
+            },
         )
         _delete_ssn_candidate_snapshot(candidate)
         db.session.commit()

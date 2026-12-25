@@ -4,6 +4,7 @@ import secrets
 import re
 import string
 import unicodedata
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 from flask import g, has_request_context
@@ -24,6 +25,7 @@ from .ssn_exam_models import (
     SsnCoreIntegration,
     SsnOrganization,
     SsnSchool,
+    SsnStudentIdHistory,
 )
 
 
@@ -534,8 +536,33 @@ def _new_qr_token():
     return secrets.token_urlsafe(30)
 
 
+def _find_reusable_school_student_id(exam_school, *, lock=False):
+    """Find the oldest released ID for this school that is still available."""
+    school = exam_school.school
+    organization = school.organization
+    query = (
+        SsnStudentIdHistory.query
+        .filter(
+            SsnStudentIdHistory.organization_id == organization.id,
+            SsnStudentIdHistory.school_id == school.id,
+            SsnStudentIdHistory.status == "released",
+            SsnStudentIdHistory.reused_at.is_(None),
+        )
+        .order_by(SsnStudentIdHistory.released_at.asc(), SsnStudentIdHistory.id.asc())
+    )
+    if lock:
+        query = query.with_for_update()
+    for history in query.all():
+        if SsnExamCandidate.query.filter_by(school_student_id=history.student_id).first():
+            continue
+        if SsnExamCandidate.query.filter_by(global_student_serial=history.serial).first():
+            continue
+        return history
+    return None
+
+
 def _new_school_student_identity(exam_school):
-    """Allocate the next immutable SSN serial across every SSN school."""
+    """Reuse a released school ID before allocating a new SSN serial."""
     school = (
         db.session.query(SsnSchool)
         .filter_by(id=exam_school.school_id)
@@ -548,6 +575,12 @@ def _new_school_student_identity(exam_school):
         .with_for_update()
         .one()
     )
+    reusable = _find_reusable_school_student_id(exam_school, lock=True)
+    if reusable:
+        reusable.status = "reused"
+        reusable.reused_at = datetime.utcnow()
+        return reusable.serial, reusable.student_id
+
     serial = max(int(organization.next_candidate_serial or 1), 1)
     organization.next_candidate_serial = serial + 1
     return serial, _format_global_student_id(organization, school, serial)
@@ -570,10 +603,51 @@ def _format_global_student_id(organization, school, serial):
 
 def preview_next_school_student_id(exam_school):
     """Preview the next ID for the school portal without reserving it."""
+    reusable = _find_reusable_school_student_id(exam_school)
+    if reusable:
+        return reusable.student_id
     school = exam_school.school
     organization = school.organization
     serial = max(int(organization.next_candidate_serial or 1), 1)
     return _format_global_student_id(organization, school, serial)
+
+
+def release_school_student_identity(candidate):
+    """Mark a deleted candidate's ID as EX-prefixed and release its serial."""
+    current_id = (candidate.school_student_id or "").strip()
+    if not current_id:
+        return None, None
+    if current_id.upper().startswith("EX-"):
+        return current_id, current_id
+
+    released_id = f"EX-{current_id}"
+    serial = candidate.global_student_serial or candidate.school_student_serial
+    if serial is None:
+        match = re.search(r"(\d+)$", current_id)
+        serial = int(match.group(1)) if match else None
+
+    candidate.school_student_id = released_id
+    candidate.school_student_serial = None
+    candidate.global_student_serial = None
+
+    if candidate.admission_card:
+        card = candidate.admission_card
+        if not (card.card_number or "").upper().startswith("EX-"):
+            card.card_number = f"EX-{card.card_number}"
+        card.status = "revoked"
+        card.revoked_at = datetime.utcnow()
+
+    if serial is not None:
+        db.session.add(SsnStudentIdHistory(
+            organization_id=candidate.exam.organization_id,
+            school_id=candidate.school_id,
+            exam_id=candidate.exam_id,
+            candidate_id=candidate.id,
+            student_id=current_id,
+            released_id=released_id,
+            serial=int(serial),
+        ))
+    return current_id, released_id
 
 
 def migrate_legacy_school_student_ids(*, organization):

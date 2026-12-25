@@ -14,6 +14,7 @@ from app.routes_ssn_exam import (
     _delete_ssn_candidate_snapshot,
     _delete_ssn_school_membership,
 )
+from app.ssn_exam_service import create_external_snapshot
 from app.ssn_import import validate_against_exam
 from app.ssn_exam_models import (
     SsnCandidateChangeRequest,
@@ -29,6 +30,7 @@ from app.ssn_exam_models import (
     SsnSchool,
     SsnSchoolAccount,
     SsnSeatAssignment,
+    SsnStudentIdHistory,
 )
 from app.workspace_context import WORKSPACE_SESSION_KEY, WORKSPACE_SSN
 
@@ -57,6 +59,7 @@ class SsnPhase5DeleteAndPortalTests(unittest.TestCase):
 
     def setUp(self):
         db.session.rollback()
+        db.session.query(SsnStudentIdHistory).delete()
         db.session.query(SsnCandidateReferenceCode).delete()
         db.session.query(SsnCandidateImportBatch).delete()
         db.session.query(SsnCandidateChangeRequest).delete()
@@ -170,14 +173,33 @@ class SsnPhase5DeleteAndPortalTests(unittest.TestCase):
         candidate = self._candidate()
         candidate_id = candidate.id
         code = candidate.candidate_code
+        old_student_id = candidate.school_student_id
 
         _delete_ssn_candidate_snapshot(candidate)
         db.session.commit()
 
         self.assertIsNone(db.session.get(SsnExamCandidate, candidate_id))
+        released = SsnStudentIdHistory.query.filter_by(student_id=old_student_id).one()
+        self.assertEqual(released.released_id, f"EX-{old_student_id}")
+        self.assertEqual(released.status, "released")
         self.assertIsNotNone(
             SsnCandidateReferenceCode.query.filter_by(reference_code=code).first()
         )
+
+        replacement = create_external_snapshot(
+            exam=released.exam,
+            exam_school=released.exam.school_memberships[0],
+            full_name="Arday Cusub Tijaabo",
+            external_reference="NEW-001",
+            level_label="Dugsi Sare",
+            class_label="Form 4",
+            gender="Male",
+            mother_name="Hooyo Cusub",
+            phone="+252 61 0000000",
+        )
+        self.assertEqual(replacement.school_student_id, old_student_id)
+        self.assertEqual(replacement.global_student_serial, released.serial)
+        self.assertEqual(released.status, "reused")
 
     def test_school_delete_removes_the_full_ssn_graph_and_keeps_code_reservation(self):
         candidate = self._candidate()
@@ -248,6 +270,12 @@ class SsnPhase5DeleteAndPortalTests(unittest.TestCase):
         self.assertEqual(deleted.status, "deleted")
         self.assertIsNotNone(
             SsnCandidateReferenceCode.query.filter_by(reference_code=candidate.candidate_code).first()
+        )
+        self.assertEqual(deleted.school_student_id, "EX-SSN-SOS-0001")
+        self.assertIsNone(deleted.global_student_serial)
+        self.assertEqual(
+            SsnStudentIdHistory.query.filter_by(student_id="SSN-SOS-0001").count(),
+            1,
         )
 
     def test_school_edit_waits_for_admin_and_approval_propagates_snapshot(self):

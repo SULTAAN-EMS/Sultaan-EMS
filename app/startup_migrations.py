@@ -27,6 +27,7 @@ def apply_teacher_result_report_migrations(database_url):
     from migrations.phase_64_ssn_teacher_subject_bridges import upgrade as add_ssn_teacher_subject_bridges
     from migrations.phase_65_ssn_exam_teacher_scope import upgrade as add_ssn_exam_teacher_scope
     from migrations.phase_72_ssn_multi_teacher_subject_assignments import upgrade as add_ssn_multi_teacher_subject_assignments
+    from migrations.phase_74_ssn_reusable_deleted_ids import upgrade as release_deleted_ssn_ids
 
     create_reports()
     extend_reasons()
@@ -54,4 +55,5 @@ def apply_teacher_result_report_migrations(database_url):
     # teacher constraint with the multi-subject scope key.
     add_ssn_exam_teacher_scope()
     add_ssn_multi_teacher_subject_assignments()
+    release_deleted_ssn_ids()
     return True

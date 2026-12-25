@@ -21,7 +21,8 @@ class SsnOrganization(db.Model):
     name = db.Column(db.String(180), nullable=False)
     logo_path = db.Column(db.String(500), nullable=True)
     # The organization controls the stable, human-readable SSN student ID
-    # format. The counter is intentionally never decremented on deletion.
+    # format. The counter remains a fallback; released IDs are handled by the
+    # school-scoped reuse ledger below.
     candidate_id_constant = db.Column(db.String(30), nullable=False, default="SSN")
     candidate_id_separator = db.Column(db.String(3), nullable=False, default="-")
     candidate_id_padding = db.Column(db.Integer, nullable=False, default=4)
@@ -167,8 +168,8 @@ class SsnExamCandidate(db.Model):
     candidate_code = db.Column(db.String(80), nullable=False, unique=True, index=True)
     school_student_id = db.Column(db.String(80), nullable=True, index=True)
     school_student_serial = db.Column(db.Integer, nullable=True, index=True)
-    # New SSN IDs use this globally unique serial. Legacy school-scoped rows
-    # remain nullable so their existing IDs can stay unchanged.
+    # New SSN IDs use this globally unique serial. Deleted rows release these
+    # numeric fields while retaining an EX-prefixed historical ID.
     global_student_serial = db.Column(db.Integer, nullable=True, unique=True, index=True)
     qr_token = db.Column(db.String(160), nullable=False, unique=True, index=True)
     full_name_snapshot = db.Column(db.String(220), nullable=False)
@@ -200,6 +201,79 @@ class SsnExamCandidate(db.Model):
         db.UniqueConstraint("exam_id", "external_reference", name="uq_ssn_exam_external_reference"),
         db.UniqueConstraint("exam_school_id", "school_student_serial", name="uq_ssn_exam_school_student_serial"),
         db.UniqueConstraint("exam_school_id", "school_student_id", name="uq_ssn_exam_school_student_id"),
+    )
+
+
+class SsnStudentIdHistory(db.Model):
+    """Release/reuse ledger for SSN student IDs.
+
+    Sticker/reference codes remain permanently reserved, but a deleted
+    student's human-readable SSN ID can be reused after its old snapshot is
+    marked with the ``EX-`` prefix. This ledger also preserves the released ID
+    when the SSN snapshot is permanently removed.
+    """
+
+    __tablename__ = "ssn_student_id_history"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer,
+        db.ForeignKey("ssn_organizations.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    school_id = db.Column(
+        db.Integer,
+        db.ForeignKey("ssn_schools.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    exam_id = db.Column(
+        db.Integer,
+        db.ForeignKey("ssn_joint_exams.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    candidate_id = db.Column(
+        db.Integer,
+        db.ForeignKey("ssn_exam_candidates.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    student_id = db.Column(db.String(80), nullable=False)
+    released_id = db.Column(db.String(100), nullable=False)
+    serial = db.Column(db.Integer, nullable=False, index=True)
+    status = db.Column(db.String(20), nullable=False, default="released", index=True)
+    released_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    reused_at = db.Column(db.DateTime, nullable=True)
+    reused_by_candidate_id = db.Column(
+        db.Integer,
+        db.ForeignKey("ssn_exam_candidates.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    organization = db.relationship("SsnOrganization")
+    school = db.relationship("SsnSchool")
+    exam = db.relationship("SsnJointExam")
+    candidate = db.relationship(
+        "SsnExamCandidate",
+        foreign_keys=[candidate_id],
+    )
+    reused_by_candidate = db.relationship(
+        "SsnExamCandidate",
+        foreign_keys=[reused_by_candidate_id],
+    )
+
+    __table_args__ = (
+        db.Index(
+            "idx_ssn_student_id_history_reusable",
+            "organization_id",
+            "school_id",
+            "status",
+            "reused_at",
+        ),
     )
 
 
