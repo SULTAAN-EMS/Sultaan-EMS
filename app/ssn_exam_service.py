@@ -561,6 +561,40 @@ def _find_reusable_school_student_id(exam_school, *, lock=False):
     return None
 
 
+def _first_available_global_serial(organization, *, lock=False):
+    """Return the first serial not held by an active SSN candidate.
+
+    The history ledger is preferred for exact ``EX-`` recovery. This gap
+    fallback also repairs databases where a deleted snapshot was permanently
+    removed before the ledger existed, while still protecting serials held by
+    active candidates across every SSN school.
+    """
+    query = (
+        db.session.query(
+            SsnExamCandidate.global_student_serial,
+            SsnExamCandidate.school_student_serial,
+        )
+        .join(SsnExamCandidate.exam)
+        .filter(
+            SsnJointExam.organization_id == organization.id,
+            SsnExamCandidate.status.notin_(("deleted", "withdrawn")),
+        )
+    )
+    if lock:
+        query = query.with_for_update()
+    active_serials = set()
+    for global_serial, school_serial in query.all():
+        for value in (global_serial, school_serial):
+            if value is not None:
+                active_serials.add(int(value))
+
+    next_serial = max(int(organization.next_candidate_serial or 1), 1)
+    for serial in range(1, next_serial):
+        if serial not in active_serials:
+            return serial
+    return next_serial
+
+
 def _new_school_student_identity(exam_school):
     """Reuse a released school ID before allocating a new SSN serial."""
     school = (
@@ -585,8 +619,9 @@ def _new_school_student_identity(exam_school):
         reusable.reused_at = datetime.utcnow()
         return reusable.serial, reusable.student_id
 
-    serial = max(int(organization.next_candidate_serial or 1), 1)
-    organization.next_candidate_serial = serial + 1
+    serial = _first_available_global_serial(organization, lock=True)
+    if serial >= max(int(organization.next_candidate_serial or 1), 1):
+        organization.next_candidate_serial = serial + 1
     return serial, _format_global_student_id(organization, school, serial)
 
 
@@ -612,7 +647,7 @@ def preview_next_school_student_id(exam_school):
         return reusable.student_id
     school = exam_school.school
     organization = school.organization
-    serial = max(int(organization.next_candidate_serial or 1), 1)
+    serial = _first_available_global_serial(organization)
     return _format_global_student_id(organization, school, serial)
 
 

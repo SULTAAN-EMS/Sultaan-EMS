@@ -225,6 +225,19 @@ class SsnPhase5DeleteAndPortalTests(unittest.TestCase):
             old_student_id,
         )
 
+    def test_preview_uses_first_gap_when_deleted_rows_are_already_gone(self):
+        candidate = self._candidate()
+        candidate.school_student_id = "SSN-SOS-0003"
+        candidate.school_student_serial = 3
+        candidate.global_student_serial = 3
+        candidate.exam.organization.next_candidate_serial = 4
+        db.session.commit()
+
+        self.assertEqual(
+            preview_next_school_student_id(candidate.exam_school),
+            "SSN-SOS-0001",
+        )
+
     def test_school_delete_removes_the_full_ssn_graph_and_keeps_code_reservation(self):
         candidate = self._candidate()
         membership = candidate.exam_school
