@@ -746,7 +746,15 @@ def _resolve_ssn_result_scope(ssn_exam_id, selected_exam, selected_year):
     }, None
 
 
-def students_for_scope_query(academic_year_id, level_id=None, class_id=None, section_id=None, exam=None):
+def students_for_scope_query(
+    academic_year_id,
+    level_id=None,
+    class_id=None,
+    section_id=None,
+    exam=None,
+    *,
+    include_ssn_mapped=False,
+):
     """Return enrollment-first students for a Results Hub historical scope."""
     effective_level_id = level_id or (exam.academic_level_id if exam else None)
     effective_class_id = class_id or (exam.academic_class_id if exam else None)
@@ -765,6 +773,7 @@ def students_for_scope_query(academic_year_id, level_id=None, class_id=None, sec
         academic_year_level_id=year_level.id if year_level else None,
         academic_year_class_id=year_class.id if year_class else None,
         academic_section_id=effective_section_id,
+        include_ssn_mapped=include_ssn_mapped,
     )
 
 
@@ -3162,6 +3171,7 @@ def result_entry():
             level_id=level_id,
             class_id=class_id,
             section_id=section_id,
+            include_ssn_mapped=bool(ssn_scope),
         )
         if ssn_scope:
             student_query = student_query.filter(
@@ -3276,6 +3286,7 @@ def autosave_result_entry():
         level_id=scope["level_id"],
         class_id=class_id,
         section_id=section_id,
+        include_ssn_mapped=bool(ssn_scope),
     ).filter(Student.id == student.id).first()
     if not in_scope:
         return jsonify({"ok": False, "message": "Student is outside the selected scope."}), 400
@@ -3384,6 +3395,7 @@ def save_result_entry():
         level_id=scope["level_id"],
         class_id=class_id,
         section_id=section_id,
+        include_ssn_mapped=bool(ssn_scope),
     )
     if ssn_scope:
         student_query = student_query.filter(

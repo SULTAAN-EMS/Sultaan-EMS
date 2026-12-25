@@ -9,6 +9,7 @@ from flask_login import current_user
 from . import db
 from .models import AcademicClass, AcademicLevel, Result, Setting, Student, Subject, Teacher, TeacherActivity, TeacherCodeSequence, TeacherPermission, User
 from .services import get_settings, grade_for
+from .teacher_scope import exclude_ssn_mapped_students
 
 TEACHER_PERMISSIONS = [
     ("view_dashboard", "View Dashboard"),
@@ -330,7 +331,12 @@ def teacher_performance_data(teacher=None):
     for item in teachers:
         class_ids = [school_class.id for school_class in item.classes]
         subject_ids = [subject.id for subject in item.subjects]
-        students = Student.query.filter(Student.class_id.in_(class_ids)).all() if class_ids else []
+        students = (
+            exclude_ssn_mapped_students(
+                Student.query.filter(Student.class_id.in_(class_ids))
+            ).all()
+            if class_ids else []
+        )
         student_ids = [student.id for student in students]
         results = (
             Result.query.filter(Result.student_id.in_(student_ids), Result.subject_id.in_(subject_ids))

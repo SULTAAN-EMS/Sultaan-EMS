@@ -255,7 +255,14 @@ def validate_year_subject(year_id, year_level_id):
     return year_level
 
 
-def students_for_year_scope_query(year_id, year_level_id=None, year_class_id=None, section_id=None):
+def students_for_year_scope_query(
+    year_id,
+    year_level_id=None,
+    year_class_id=None,
+    section_id=None,
+    *,
+    include_ssn_mapped=False,
+):
     """Return enrollment-first students in a validated year-aware scope."""
     # Keep the public helper name used by Analytics and older Results Hub
     # routes, but centralize the compatibility fallback in Phase 2C's service.
@@ -267,6 +274,7 @@ def students_for_year_scope_query(year_id, year_level_id=None, year_class_id=Non
         academic_year_level_id=year_level_id,
         academic_year_class_id=year_class_id,
         academic_section_id=section_id,
+        include_ssn_mapped=include_ssn_mapped,
     )
 
 

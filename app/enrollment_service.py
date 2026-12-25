@@ -26,6 +26,7 @@ from .models import (
     StudentEnrollment,
     StudentEnrollmentMovement,
 )
+from .teacher_scope import exclude_ssn_mapped_students
 
 
 class EnrollmentValidationError(ValueError):
@@ -120,6 +121,8 @@ def student_enrollment_scope_query(
     academic_year_level_id=None,
     academic_year_class_id=None,
     academic_section_id=None,
+    *,
+    include_ssn_mapped=False,
 ):
     """Return an enrollment-first Student query for one year-aware scope.
 
@@ -206,6 +209,8 @@ def student_enrollment_scope_query(
             StudentEnrollment.academic_year_id == year_id,
         )
     ).correlate(Student)
+    if not include_ssn_mapped:
+        query = exclude_ssn_mapped_students(query)
     return query.filter(or_(enrolled_in_scope, and_(no_year_enrollment, *legacy_filters)))
 
 
@@ -214,6 +219,8 @@ def student_enrollment_legacy_scope_query(
     legacy_level_id=None,
     legacy_class_id=None,
     academic_section_id=None,
+    *,
+    include_ssn_mapped=False,
 ):
     """Resolve legacy selector IDs into the canonical year-aware scope."""
     year_id = _require(academic_year_id, "Academic year")
@@ -246,6 +253,7 @@ def student_enrollment_legacy_scope_query(
         academic_year_level_id=year_level.id if year_level else None,
         academic_year_class_id=year_class.id if year_class else None,
         academic_section_id=academic_section_id,
+        include_ssn_mapped=include_ssn_mapped,
     )
 
 

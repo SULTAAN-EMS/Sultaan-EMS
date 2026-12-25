@@ -662,6 +662,10 @@ def scoped_students(teacher, filters):
             query = student_enrollment_scope_query(selected_year_id).filter(Student.is_active.is_(True))
     else:
         query = Student.query.filter(Student.is_active.is_(True))
+
+    # Legacy analytics must not widen its no-year fallback into the SSN
+    # projection registry. SSN has an explicit candidate scope of its own.
+    query = exclude_ssn_mapped_students(query)
     
     # Filter by new academic hierarchy
     if scoped_class_ids and not selected_year_id:
