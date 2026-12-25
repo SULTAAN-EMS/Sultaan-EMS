@@ -53,7 +53,7 @@ from .ssn_exam_models import (
     SsnSchool,
     SsnTeacherAssignment,
 )
-from .ssn_exam_service import _new_candidate_code, _reference_code_config, _reference_code_matches_config, copy_student_snapshot, create_external_snapshot, ensure_candidate_reference_code, issue_admission_card, migrate_legacy_school_student_ids, prepare_core_roster, preview_next_school_student_id, ssn_class_scope_key, ssn_grade_details, ssn_parse_score_input, ssn_rescale_score, ssn_score_for_core, ssn_subject_level_groups, ssn_subject_level_key, ssn_subject_max_score, ssn_subjects_for_level, sync_copied_candidate_maps
+from .ssn_exam_service import _new_candidate_code, _reference_code_config, _reference_code_matches_config, copy_student_snapshot, create_external_snapshot, ensure_candidate_reference_code, issue_admission_card, migrate_legacy_school_student_ids, prepare_core_roster, preview_next_school_student_id, ssn_class_scope_key, ssn_grade_details, ssn_parse_score_input, ssn_rescale_score, ssn_score_for_core, ssn_subject_core_mappings, ssn_subject_level_groups, ssn_subject_level_key, ssn_subject_max_score, ssn_subjects_for_level, sync_copied_candidate_maps
 from .ssn_import import SSN_CLASS_FORM4, SSN_CLASS_GRADE8, SSN_LEVEL_MIDDLE, SSN_LEVEL_SECONDARY, build_import_summary, create_ssn_candidate_template, import_candidate_rows, is_middle_level, is_secondary_level, parse_candidate_file, validate_against_exam, validate_candidate_fields
 from .ssn_duplicates import find_candidate_duplicate_groups
 from .security import ALLOWED_PHOTOS, allowed_file
@@ -548,6 +548,13 @@ def detail(exam_id):
         .order_by(SsnExamSubject.sort_order.asc(), SsnExamSubject.name.asc())
         .all()
     )
+    # Load every subject-to-core-level bridge once. The old path accessed
+    # ``subject.core_maps`` inside the subject/level loop, which produced one
+    # lazy query per subject before the page could render.
+    core_subject_maps = {}
+    subject_mapping_rows = ssn_subject_core_mappings(exam.id)
+    for mapping in subject_mapping_rows:
+        core_subject_maps.setdefault(mapping.ssn_subject_id, []).append(mapping)
     subject_max_scores_by_level = {
         subject.id: {
             key: ssn_subject_max_score(exam.id, subject, level.name)
@@ -555,20 +562,12 @@ def detail(exam_id):
             for key in [ssn_subject_level_key(level.name)]
             if key and any(
                 getattr(mapping.core_year_subject, "academic_year_level_id", None) == level.id
-                for mapping in (getattr(subject, "core_maps", None) or [])
+                for mapping in core_subject_maps.get(subject.id, [])
             )
         }
         for subject in subjects
     }
     subject_level_groups = ssn_subject_level_groups(exam.id, subjects)
-    core_subject_maps = {}
-    for mapping in (
-        SsnExamSubjectCoreMap.query
-        .join(SsnExamSubject, SsnExamSubject.id == SsnExamSubjectCoreMap.ssn_subject_id)
-        .filter(SsnExamSubject.exam_id == exam.id)
-        .all()
-    ):
-        core_subject_maps.setdefault(mapping.ssn_subject_id, []).append(mapping)
     subject_level_ids = {
         subject_id: sorted({mapping.core_year_subject.academic_year_level_id for mapping in mappings})
         for subject_id, mappings in core_subject_maps.items()

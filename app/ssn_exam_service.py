@@ -66,6 +66,26 @@ def ssn_class_scope_key(value):
     return compact
 
 
+def ssn_subject_core_mappings(exam_id):
+    """Load an exam's subject-to-core bridges once per request."""
+    cache = _ssn_request_cache("subject_core_mappings")
+    if cache is not None and exam_id in cache:
+        return cache[exam_id]
+    mappings = (
+        SsnExamSubjectCoreMap.query
+        .join(SsnExamSubject, SsnExamSubject.id == SsnExamSubjectCoreMap.ssn_subject_id)
+        .filter(SsnExamSubject.exam_id == exam_id)
+        .options(
+            joinedload(SsnExamSubjectCoreMap.core_year_subject)
+            .joinedload(AcademicYearSubject.academic_year_level),
+        )
+        .all()
+    )
+    if cache is not None:
+        cache[exam_id] = mappings
+    return mappings
+
+
 def ssn_subject_level_groups(exam_id, subjects=None):
     """Group isolated SSN subjects by the linked core academic level.
 
@@ -87,19 +107,11 @@ def ssn_subject_level_groups(exam_id, subjects=None):
     cache_key = (exam_id, tuple(subject.id for subject in subjects)) if explicit_subjects else exam_id
     if cache is not None and cache_key in cache:
         return cache[cache_key]
-    mappings = (
-        SsnExamSubjectCoreMap.query
-        .join(SsnExamSubject, SsnExamSubject.id == SsnExamSubjectCoreMap.ssn_subject_id)
-        .filter(
-            SsnExamSubject.exam_id == exam_id,
-            SsnExamSubjectCoreMap.ssn_subject_id.in_([subject.id for subject in subjects] or [-1]),
-        )
-        .options(
-            joinedload(SsnExamSubjectCoreMap.core_year_subject)
-            .joinedload(AcademicYearSubject.academic_year_level),
-        )
-        .all()
-    )
+    subject_ids = {subject.id for subject in subjects}
+    mappings = [
+        mapping for mapping in ssn_subject_core_mappings(exam_id)
+        if mapping.ssn_subject_id in subject_ids
+    ]
     level_keys_by_subject = {}
     for mapping in mappings:
         level = getattr(mapping.core_year_subject, "academic_year_level", None)
@@ -170,37 +182,51 @@ def ssn_core_level_id(ssn_exam_id, level_label=None, subject_id=None):
     cache_key = (ssn_exam_id, level_key, subject_id)
     if cache is not None and cache_key in cache:
         return cache[cache_key]
-    query = (
-        SsnExamSubjectCoreMap.query
-        .join(SsnExamSubject, SsnExamSubject.id == SsnExamSubjectCoreMap.ssn_subject_id)
-        .filter(SsnExamSubject.exam_id == ssn_exam_id)
-        .options(
-            joinedload(SsnExamSubjectCoreMap.core_year_subject)
-            .joinedload(AcademicYearSubject.academic_year_level),
-        )
-    )
-    if subject_id:
-        query = query.filter(SsnExamSubjectCoreMap.ssn_subject_id == subject_id)
-
-    matches = []
-    for mapping in query.all():
-        level = getattr(mapping.core_year_subject, "academic_year_level", None)
-        key = ssn_subject_level_key(
-            " ".join(
-                str(value or "")
-                for value in (getattr(level, "name", None), getattr(level, "school_stage", None))
+    # A review/detail page can resolve the same exam mapping many times while
+    # calculating subject maxima. Load the isolated SSN mapping table once per
+    # request and answer all subsequent subject/level lookups in memory.
+    mapping_cache = _ssn_request_cache("core_level_mapping_index")
+    index = mapping_cache.get(ssn_exam_id) if mapping_cache is not None else None
+    if index is None:
+        by_subject_scope = {}
+        by_subject = {}
+        all_matches = []
+        for mapping in ssn_subject_core_mappings(ssn_exam_id):
+            level = getattr(mapping.core_year_subject, "academic_year_level", None)
+            key = ssn_subject_level_key(
+                " ".join(
+                    str(value or "")
+                    for value in (getattr(level, "name", None), getattr(level, "school_stage", None))
+                )
             )
-        )
-        if key:
-            matches.append((key, level.id))
+            if not key or not level:
+                continue
+            level_id = level.id
+            by_subject_scope.setdefault((mapping.ssn_subject_id, key), []).append(level_id)
+            by_subject.setdefault(mapping.ssn_subject_id, []).append(level_id)
+            all_matches.append((key, level_id))
+        index = {
+            "by_subject_scope": by_subject_scope,
+            "by_subject": by_subject,
+            "all": all_matches,
+        }
+        if mapping_cache is not None:
+            mapping_cache[ssn_exam_id] = index
 
+    if subject_id:
+        matches = (
+            index["by_subject_scope"].get((subject_id, level_key), [])
+            if level_key
+            else index["by_subject"].get(subject_id, [])
+        )
+    else:
+        matches = [level_id for key, level_id in index["all"] if not level_key or key == level_key]
     if level_key:
-        exact = [level_id for key, level_id in matches if key == level_key]
-        value = exact[0] if exact else None
+        value = matches[0] if matches else None
         if cache is not None:
             cache[cache_key] = value
         return value
-    unique_level_ids = list(dict.fromkeys(level_id for _key, level_id in matches))
+    unique_level_ids = list(dict.fromkeys(matches))
     value = unique_level_ids[0] if len(unique_level_ids) == 1 else None
     if cache is not None:
         cache[cache_key] = value
