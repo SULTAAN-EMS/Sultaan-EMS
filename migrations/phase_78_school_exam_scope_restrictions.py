@@ -13,7 +13,11 @@ from sqlalchemy import inspect, text
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from app import create_app, db
-from app.models import SchoolExamReviewerScope, SchoolExamTeacherAssignment
+from app.models import (
+    SchoolExamPortalAccount,
+    SchoolExamReviewerScope,
+    SchoolExamTeacherAssignment,
+)
 
 
 VERSION = "phase_78_school_exam_scope_restrictions_v1"
@@ -27,6 +31,12 @@ def upgrade():
                 "CREATE TABLE IF NOT EXISTS schema_migrations "
                 "(version VARCHAR(120) PRIMARY KEY, applied_at TIMESTAMP NOT NULL)"
             ))
+
+            # A previous deployment could record an earlier phase as applied
+            # while its account table was still missing. Repair that state
+            # before checking this phase or inspecting the table columns.
+            SchoolExamPortalAccount.__table__.create(connection, checkfirst=True)
+
             if connection.execute(
                 text("SELECT 1 FROM schema_migrations WHERE version = :version"),
                 {"version": VERSION},
