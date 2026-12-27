@@ -13,7 +13,11 @@ from sqlalchemy import text
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from app import create_app, db
-from app.models import SchoolExamSubmission, SchoolExamSubmissionEvent
+from app.models import (
+    SchoolExamPortalAccount,
+    SchoolExamSubmission,
+    SchoolExamSubmissionEvent,
+)
 
 
 VERSION = "phase_75_school_exam_registry_v1"
@@ -33,6 +37,11 @@ def upgrade():
             ).first():
                 return {"status": "already_applied", "version": VERSION}
 
+            # The submission/event models contain nullable foreign keys to the
+            # isolated reviewer/printer account table. PostgreSQL requires the
+            # referenced table to exist before creating those tables; SQLite
+            # was masking this ordering issue during local development.
+            SchoolExamPortalAccount.__table__.create(connection, checkfirst=True)
             SchoolExamSubmission.__table__.create(connection, checkfirst=True)
             SchoolExamSubmissionEvent.__table__.create(connection, checkfirst=True)
             if connection.dialect.name == "sqlite":
