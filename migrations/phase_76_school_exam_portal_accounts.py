@@ -30,13 +30,16 @@ def upgrade():
                 "CREATE TABLE IF NOT EXISTS schema_migrations "
                 "(version VARCHAR(120) PRIMARY KEY, applied_at TIMESTAMP NOT NULL)"
             ))
+
+            # Keep this migration self-healing when a previous deploy recorded
+            # its version before the account table was successfully persisted.
+            SchoolExamPortalAccount.__table__.create(connection, checkfirst=True)
+
             if connection.execute(
                 text("SELECT 1 FROM schema_migrations WHERE version = :version"),
                 {"version": VERSION},
             ).first():
                 return {"status": "already_applied", "version": VERSION}
-
-            SchoolExamPortalAccount.__table__.create(connection, checkfirst=True)
 
             # These columns are nullable so existing submissions and audit
             # history remain valid. The ORM keeps the relationships explicit.

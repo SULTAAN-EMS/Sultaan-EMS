@@ -31,6 +31,13 @@ def upgrade():
                 "CREATE TABLE IF NOT EXISTS schema_migrations "
                 "(version VARCHAR(120) PRIMARY KEY, applied_at TIMESTAMP NOT NULL)"
             ))
+
+            # Repair databases where an earlier failed release recorded this
+            # phase but rolled back only the portal-account table. This must
+            # run before the applied check so later foreign-key migrations can
+            # safely inspect/create their relationships.
+            SchoolExamPortalAccount.__table__.create(connection, checkfirst=True)
+
             if connection.execute(
                 text("SELECT 1 FROM schema_migrations WHERE version = :version"),
                 {"version": VERSION},
@@ -41,7 +48,6 @@ def upgrade():
             # isolated reviewer/printer account table. PostgreSQL requires the
             # referenced table to exist before creating those tables; SQLite
             # was masking this ordering issue during local development.
-            SchoolExamPortalAccount.__table__.create(connection, checkfirst=True)
             SchoolExamSubmission.__table__.create(connection, checkfirst=True)
             SchoolExamSubmissionEvent.__table__.create(connection, checkfirst=True)
             if connection.dialect.name == "sqlite":
