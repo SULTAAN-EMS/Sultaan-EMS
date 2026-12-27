@@ -76,6 +76,7 @@
             <span class="dashboard-module__meta"><b>{{ module.count }}</b><small>{{ module.count_label }}</small><i class="fa-solid fa-arrow-right"></i></span>
           </a>
           {% endfor %}
+          {% if can('exam_review') or can('exam_print') %}<a class="dashboard-module dashboard-module--cyan" href="{{ url_for('exam_registry_admin.portal_accounts') }}"><span class="dashboard-module__icon"><i class="fa-solid fa-user-shield"></i></span><span class="dashboard-module__copy"><strong>Portal-lada Imtixaannada</strong><small>Maamul accounts-ka qiimeeyayaasha iyo daabacayaasha</small></span><span class="dashboard-module__meta"><b>{{ stats.pending_exam_papers|default(0) }}</b><small>paper</small><i class="fa-solid fa-arrow-right"></i></span></a>{% endif %}
         </div>
       </section>
     </div>

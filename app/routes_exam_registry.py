@@ -1,0 +1,1323 @@
+"""Taysiir core school-exam paper registry.
+
+The module is intentionally separate from SSN routes and models.  Teachers
+submit exam papers here; authorised reviewers return or approve them; the
+printing queue exposes approved papers only.
+"""
+
+from datetime import datetime
+from functools import wraps
+import json
+from pathlib import Path
+from uuid import uuid4
+
+from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, send_file, session, url_for
+from flask_login import current_user, login_required
+from sqlalchemy import and_, false, or_, true
+from sqlalchemy.orm import joinedload
+from werkzeug.utils import secure_filename
+
+from . import db
+from .models import (
+    AcademicClass,
+    AcademicLevel,
+    AcademicYear,
+    AcademicYearClass,
+    AcademicYearLevel,
+    AcademicYearSubject,
+    Exam,
+    SchoolExamPortalAccount,
+    SchoolExamReviewerScope,
+    SchoolExamSubmission,
+    SchoolExamSubmissionEvent,
+    SchoolExamTeacherAssignment,
+    Subject,
+    Teacher,
+)
+from .teacher_portal import get_current_teacher, teacher_login_required, teacher_theme
+from .teacher_services import get_teacher_settings
+from .workspace_context import WORKSPACE_SSN, current_workspace
+
+
+exam_registry_teacher_bp = Blueprint("exam_registry_teacher", __name__)
+exam_registry_admin_bp = Blueprint("exam_registry_admin", __name__)
+exam_review_portal_bp = Blueprint("exam_review_portal", __name__)
+exam_print_portal_bp = Blueprint("exam_print_portal", __name__)
+
+REVIEW_SESSION_KEY = "school_exam_reviewer_account_id"
+PRINT_SESSION_KEY = "school_exam_printer_account_id"
+
+ALLOWED_PAPER_EXTENSIONS = {"pdf", "doc", "docx", "ppt", "pptx"}
+MAX_PAPER_BYTES = 5 * 1024 * 1024
+PAPER_STATUS_LABELS = {
+    "draft": "Qabyo",
+    "submitted": "La gudbiyey",
+    "under_review": "Dib-u-eegis",
+    "returned": "Loo celiyey",
+    "approved": "La ansixiyey",
+    "printed": "La daabacay",
+    "archived": "Kayd taariikheed",
+}
+PAPER_STATUS_TONES = {
+    "draft": "neutral",
+    "submitted": "blue",
+    "under_review": "violet",
+    "returned": "amber",
+    "approved": "green",
+    "printed": "teal",
+    "archived": "slate",
+}
+
+
+def _now():
+    return datetime.utcnow()
+
+
+def _storage_root():
+    root = Path(current_app.instance_path) / "exam_registry_papers"
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def _safe_paper_path(submission):
+    if not submission.storage_path:
+        abort(404)
+    root = _storage_root().resolve()
+    path = (Path(current_app.instance_path) / submission.storage_path).resolve()
+    if root not in path.parents or not path.is_file():
+        abort(404)
+    return path
+
+
+def _file_details(upload):
+    if not upload or not upload.filename:
+        return None, "Faylka imtixaanka waa qasab."
+    original = secure_filename(upload.filename)[:255]
+    suffix = Path(original).suffix.lower().lstrip(".")
+    if suffix not in ALLOWED_PAPER_EXTENSIONS:
+        return None, "Faylka waa inuu noqdaa PDF, DOC, DOCX, PPT ama PPTX."
+    try:
+        upload.stream.seek(0, 2)
+        size = upload.stream.tell()
+        upload.stream.seek(0)
+    except (AttributeError, OSError):
+        size = 0
+    if size <= 0:
+        return None, "Faylka aad gelisay waa madhan yahay."
+    if size > MAX_PAPER_BYTES:
+        return None, "Faylka kama weynaan karo 5 MB."
+    return {"original": original, "suffix": suffix, "size": size, "upload": upload}, None
+
+
+def _save_paper(upload_info):
+    name = f"{uuid4().hex}.{upload_info['suffix']}"
+    relative = Path("exam_registry_papers") / name
+    destination = Path(current_app.instance_path) / relative
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    upload_info["upload"].save(destination)
+    return str(relative).replace("\\", "/")
+
+
+def _delete_paper(storage_path):
+    if not storage_path:
+        return
+    try:
+        path = (Path(current_app.instance_path) / storage_path).resolve()
+        root = _storage_root().resolve()
+        if root in path.parents and path.is_file():
+            path.unlink()
+    except OSError:
+        current_app.logger.warning("Unable to remove replaced exam paper", exc_info=True)
+
+
+def _add_event(
+    submission,
+    event_type,
+    actor_user=None,
+    actor_teacher=None,
+    actor_portal_account=None,
+    status_from=None,
+    status_to=None,
+    note=None,
+):
+    actor_name = None
+    if actor_user:
+        actor_name = actor_user.full_name or actor_user.username
+    elif actor_teacher:
+        actor_name = actor_teacher.full_name
+    elif actor_portal_account:
+        actor_name = actor_portal_account.full_name or actor_portal_account.username
+    db.session.add(SchoolExamSubmissionEvent(
+        submission=submission,
+        actor_user_id=getattr(actor_user, "id", None),
+        actor_teacher_id=getattr(actor_teacher, "id", None),
+        actor_exam_portal_account_id=getattr(actor_portal_account, "id", None),
+        event_type=event_type,
+        status_from=status_from,
+        status_to=status_to,
+        note=(note or "")[:1000] or None,
+        actor_name=actor_name,
+    ))
+
+
+def _teacher_context(teacher, page_title):
+    return {
+        "teacher": teacher,
+        "page_title": page_title,
+        "active_endpoint": request.endpoint,
+        "teacher_can": lambda permission: True,
+        "teacher_theme": teacher_theme(),
+        "teacher_settings": get_teacher_settings(),
+    }
+
+
+def _form_options(teacher):
+    assignments = SchoolExamTeacherAssignment.query.filter_by(
+        teacher_id=teacher.id,
+        is_active=True,
+    ).options(
+        joinedload(SchoolExamTeacherAssignment.academic_level),
+        joinedload(SchoolExamTeacherAssignment.school_class).joinedload(AcademicClass.academic_level),
+        joinedload(SchoolExamTeacherAssignment.subject),
+    ).order_by(SchoolExamTeacherAssignment.id).all()
+    years = AcademicYear.query.order_by(AcademicYear.is_current.desc(), AcademicYear.id.desc()).all()
+    # The canonical ``Exam`` rows are the exam types used by this registry.
+    # Do not expose every active exam to a teacher: only exams present in an
+    # active exact assignment may be selected in the teacher portal.
+    assigned_exam_ids = {assignment.exam_id for assignment in assignments}
+    exams = Exam.query.filter(
+        Exam.is_active.is_(True),
+        Exam.id.in_(assigned_exam_ids or {-1}),
+    ).order_by(Exam.sort_order, Exam.name).all()
+    levels_by_id = {item.academic_level_id: item.academic_level for item in assignments if item.academic_level}
+    classes_by_id = {item.academic_class_id: item.school_class for item in assignments if item.school_class}
+    subjects_by_id = {item.subject_id: item.subject for item in assignments if item.subject}
+    levels = sorted(levels_by_id.values(), key=lambda item: (item.sort_order, item.name))
+    classes = sorted(classes_by_id.values(), key=lambda item: (item.sort_order, item.name))
+    subjects = sorted(subjects_by_id.values(), key=lambda item: (item.sort_order, item.name))
+    assignment_scopes = [
+        {
+            "id": assignment.id,
+            "year_id": assignment.academic_year_id,
+            "exam_id": assignment.exam_id,
+            "level_id": assignment.academic_level_id,
+            "class_id": assignment.academic_class_id,
+            "subject_id": assignment.subject_id,
+            "level_name": assignment.academic_level.name if assignment.academic_level else "",
+            "class_name": assignment.school_class.name if assignment.school_class else "",
+            "subject_name": assignment.subject.name if assignment.subject else "",
+        }
+        for assignment in assignments
+    ]
+    return years, exams, levels, classes, subjects, assignment_scopes
+
+
+def _selected_scope(teacher):
+    try:
+        year_id = int(request.form.get("academic_year_id", "0"))
+        exam_id = int(request.form.get("exam_id", "0"))
+        class_id = int(request.form.get("academic_class_id", "0"))
+        subject_id = int(request.form.get("subject_id", "0"))
+    except (TypeError, ValueError):
+        raise ValueError("Dooro sanad, imtixaan, fasal iyo maaddo sax ah.")
+    year = db.session.get(AcademicYear, year_id)
+    exam = db.session.get(Exam, exam_id)
+    school_class = db.session.get(AcademicClass, class_id)
+    subject = db.session.get(Subject, subject_id)
+    if not all((year, exam, school_class, subject)):
+        raise ValueError("Mid ka mid ah xogta scope-ka ma jiro.")
+    if not exam.is_active or exam.academic_year_id != year.id:
+        raise ValueError("Imtixaanka iyo sannad-dugsiyeedka isma laha.")
+    assignment = SchoolExamTeacherAssignment.query.filter_by(
+        teacher_id=teacher.id,
+        academic_year_id=year.id,
+        exam_id=exam.id,
+        academic_class_id=school_class.id,
+        subject_id=subject.id,
+        is_active=True,
+    ).first()
+    if not assignment:
+        raise ValueError("Isku-darkan heerka, fasalka iyo maaddada kuma jiro xilsaaristaada macallin.")
+    selected_level = (request.form.get("academic_level_id") or "").strip()
+    if selected_level:
+        try:
+            if int(selected_level) != school_class.academic_level_id:
+                raise ValueError("Heerka iyo fasalka la doortay isma laha.")
+        except (TypeError, ValueError) as error:
+            if isinstance(error, ValueError) and str(error) == "Heerka iyo fasalka la doortay isma laha.":
+                raise
+            raise ValueError("Dooro heer iyo fasal sax ah.")
+    if assignment.academic_level_id != school_class.academic_level_id:
+        raise ValueError("Xilsaarista heerkeedu kama waafaqsana fasalka la doortay.")
+    return year, exam, school_class, subject
+
+
+def _form_structure():
+    """Validate and normalize the reference form's sections and other marks."""
+    sections_raw = (request.form.get("sections_json") or "").strip()
+    extras_raw = (request.form.get("other_marks_json") or "").strip()
+    if not sections_raw:
+        value = float((request.form.get("max_marks") or "100").replace(",", "."))
+        if value <= 0 or value > 1000:
+            raise ValueError("Wadarta dhibcuhu waa inay u dhexeeyaan 0 iyo 1000.")
+        return [], [], value
+    try:
+        sections = json.loads(sections_raw)
+        extras = json.loads(extras_raw or "[]")
+    except (TypeError, ValueError, json.JSONDecodeError):
+        raise ValueError("Qaab-dhismeedka imtixaanka lama akhrin karo.")
+    if not isinstance(sections, list) or not 1 <= len(sections) <= 10:
+        raise ValueError("Dooro 1 ilaa 10 qaybood oo imtixaan ah.")
+    if not isinstance(extras, list):
+        raise ValueError("Darajooyinka kale qaab sax ah kuma jiraan.")
+    section_total = 0.0
+    for section in sections:
+        if not isinstance(section, dict) or not (section.get("question_type") or "").strip():
+            raise ValueError("Qayb kasta dooro nooca su'aasha.")
+        try:
+            questions = int(section.get("questions"))
+            marks = float(str(section.get("marks_per_question")).replace(",", "."))
+        except (TypeError, ValueError):
+            raise ValueError("Tirada su'aalaha iyo dhibcaha qayb kasta waa inay sax noqdaan.")
+        if questions < 1 or questions > 1000 or marks <= 0 or marks > 1000:
+            raise ValueError("Tirada su'aalaha iyo dhibcaha qayb kasta waa inay noqdaan kuwo macquul ah.")
+        section_total += questions * marks
+    other_total = 0.0
+    for extra in extras:
+        if not isinstance(extra, dict) or not (extra.get("name") or "").strip():
+            raise ValueError("Darajo kasta oo kale magac sii ama ka saar.")
+        try:
+            value = float(str(extra.get("marks")).replace(",", "."))
+        except (TypeError, ValueError):
+            raise ValueError("Dhibcaha darajooyinka kale waa inay sax noqdaan.")
+        if value < 0 or value > 1000:
+            raise ValueError("Dhibcaha darajooyinka kale waa inay u dhexeeyaan 0 iyo 1000.")
+        other_total += value
+    total = section_total + other_total
+    if total <= 0 or total > 1000:
+        raise ValueError("Wadarta guud waa inay u dhexeyso 0 iyo 1000.")
+    return sections, extras, total
+
+
+def _form_total_marks():
+    return _form_structure()[2]
+
+
+def _submission_query_for_teacher(teacher):
+    return SchoolExamSubmission.query.options(
+        joinedload(SchoolExamSubmission.exam),
+        joinedload(SchoolExamSubmission.academic_year),
+        joinedload(SchoolExamSubmission.school_class).joinedload(AcademicClass.academic_level),
+        joinedload(SchoolExamSubmission.subject),
+    ).filter_by(teacher_id=teacher.id)
+
+
+def _teacher_reviewer_rows(teacher):
+    """Return active reviewer accounts whose scopes cover this teacher's papers."""
+    assignments = SchoolExamTeacherAssignment.query.filter_by(
+        teacher_id=teacher.id,
+        is_active=True,
+    ).options(
+        joinedload(SchoolExamTeacherAssignment.academic_year),
+        joinedload(SchoolExamTeacherAssignment.exam),
+        joinedload(SchoolExamTeacherAssignment.academic_level),
+        joinedload(SchoolExamTeacherAssignment.school_class),
+        joinedload(SchoolExamTeacherAssignment.subject),
+    ).all()
+    if not assignments:
+        return []
+
+    accounts = SchoolExamPortalAccount.query.filter_by(
+        portal_type="reviewer",
+        status="active",
+    ).all()
+    scopes = SchoolExamReviewerScope.query.filter_by(is_active=True).all()
+    scopes_by_account = {}
+    for scope in scopes:
+        scopes_by_account.setdefault(scope.portal_account_id, []).append(scope)
+
+    rows = []
+    for account in accounts:
+        matched_assignments = []
+        if account.access_scope == "all":
+            matched_assignments = assignments
+        else:
+            account_scopes = scopes_by_account.get(account.id, [])
+            for assignment in assignments:
+                if any(
+                    (scope.teacher_id is None or scope.teacher_id == teacher.id)
+                    and (scope.academic_year_id is None or scope.academic_year_id == assignment.academic_year_id)
+                    and (scope.exam_id is None or scope.exam_id == assignment.exam_id)
+                    and (scope.academic_level_id is None or scope.academic_level_id == assignment.academic_level_id)
+                    and (scope.academic_class_id is None or scope.academic_class_id == assignment.academic_class_id)
+                    and (scope.subject_id is None or scope.subject_id == assignment.subject_id)
+                    for scope in account_scopes
+                ):
+                    matched_assignments.append(assignment)
+        if not matched_assignments:
+            continue
+
+        labels = []
+        for assignment in matched_assignments:
+            label = " · ".join(
+                item for item in (
+                    assignment.exam.name if assignment.exam else None,
+                    assignment.school_class.name if assignment.school_class else None,
+                    assignment.subject.name if assignment.subject else None,
+                )
+                if item
+            )
+            if label and label not in labels:
+                labels.append(label)
+        rows.append({
+            "account": account,
+            "assignment_count": len(matched_assignments),
+            "labels": labels,
+            "is_all": account.access_scope == "all",
+        })
+    return rows
+
+
+def _teacher_has_exact_assignment(teacher, submission):
+    """Return whether the teacher still owns this exact resubmission scope."""
+    return bool(SchoolExamTeacherAssignment.query.filter_by(
+        teacher_id=teacher.id,
+        academic_year_id=submission.academic_year_id,
+        exam_id=submission.exam_id,
+        academic_class_id=submission.academic_class_id,
+        subject_id=submission.subject_id,
+        is_active=True,
+    ).first())
+
+
+@exam_registry_teacher_bp.before_request
+def _teacher_workspace_guard():
+    if current_workspace() == WORKSPACE_SSN:
+        return redirect(url_for("ssn_exam.index"))
+
+
+@exam_registry_teacher_bp.route("/", strict_slashes=False)
+@teacher_login_required
+def index():
+    teacher = get_current_teacher()
+    submissions = _submission_query_for_teacher(teacher).order_by(SchoolExamSubmission.updated_at.desc()).all()
+    years, exams, levels, classes, subjects, assignment_scopes = _form_options(teacher)
+    reviewer_rows = _teacher_reviewer_rows(teacher)
+    context = _teacher_context(teacher, "Diiwaanka imtixaannada")
+    context.update({
+        "submissions": submissions,
+        "status_labels": PAPER_STATUS_LABELS,
+        "status_tones": PAPER_STATUS_TONES,
+        "years": years,
+        "exams": exams,
+        "levels": levels,
+        "classes": classes,
+        "subjects": subjects,
+        "assignment_scopes": assignment_scopes,
+        "reviewer_rows": reviewer_rows,
+    })
+    return render_template("exam_registry/teacher_index.html", **context)
+
+
+@exam_registry_teacher_bp.route("/new", methods=["GET", "POST"])
+@teacher_login_required
+def new_submission():
+    teacher = get_current_teacher()
+    years, exams, levels, classes, subjects, assignment_scopes = _form_options(teacher)
+    if request.method == "POST":
+        try:
+            year, exam, school_class, subject = _selected_scope(teacher)
+            upload_info, error = _file_details(request.files.get("paper"))
+            if error:
+                raise ValueError(error)
+            title = (request.form.get("title") or "").strip()[:180]
+            title = title or f"{exam.name} · {subject.name} · {school_class.name}"
+            duration_raw = (request.form.get("duration_minutes") or "").strip()
+            duration = int(duration_raw) if duration_raw else None
+            if duration is not None and not 1 <= duration <= 600:
+                raise ValueError("Waqtiga imtixaanku waa inuu u dhexeeyaa 1 iyo 600 daqiiqo.")
+            sections, other_marks, max_marks = _form_structure()
+            storage_path = _save_paper(upload_info)
+            submission = SchoolExamSubmission(
+                teacher_id=teacher.id,
+                academic_year_id=year.id,
+                exam_id=exam.id,
+                academic_level_id=school_class.academic_level_id,
+                academic_class_id=school_class.id,
+                subject_id=subject.id,
+                title=title,
+                # The selected canonical Exam is the only allowed exam type.
+                # Keep the stored snapshot aligned with the assignment even
+                # when an old client sends an arbitrary exam_type field.
+                exam_type=(exam.name or "Imtixaan").strip()[:40] or "Imtixaan",
+                term=(request.form.get("term") or "").strip()[:40] or None,
+                duration_minutes=duration,
+                max_marks=max_marks,
+                sections_json=json.dumps(sections, ensure_ascii=False),
+                other_marks_json=json.dumps(other_marks, ensure_ascii=False),
+                storage_path=storage_path,
+                original_filename=upload_info["original"],
+                mime_type=request.files["paper"].mimetype,
+                file_size_bytes=upload_info["size"],
+                status="submitted",
+                submitted_at=_now(),
+            )
+            db.session.add(submission)
+            db.session.flush()
+            _add_event(submission, "submitted", actor_user=current_user, actor_teacher=teacher, status_to="submitted")
+            db.session.commit()
+            flash("Imtixaanka si guul leh ayaa loogu gudbiyey guddiga dib-u-eegista.", "success")
+            return redirect(url_for("exam_registry_teacher.index"))
+        except (ValueError, TypeError) as error:
+            db.session.rollback()
+            flash(str(error), "danger")
+    context = _teacher_context(teacher, "Gudbi imtixaan")
+    context.update({"years": years, "exams": exams, "levels": levels, "classes": classes, "subjects": subjects, "assignment_scopes": assignment_scopes, "submission": None})
+    return render_template("exam_registry/teacher_form.html", **context)
+
+
+@exam_registry_teacher_bp.route("/<int:submission_id>")
+@teacher_login_required
+def detail(submission_id):
+    teacher = get_current_teacher()
+    submission = _submission_query_for_teacher(teacher).filter_by(id=submission_id).first_or_404()
+    context = _teacher_context(teacher, "Faahfaahinta imtixaanka")
+    context.update({"submission": submission, "events": submission.events, "status_labels": PAPER_STATUS_LABELS, "status_tones": PAPER_STATUS_TONES})
+    return render_template("exam_registry/teacher_detail.html", **context)
+
+
+@exam_registry_teacher_bp.route("/<int:submission_id>/resubmit", methods=["GET", "POST"])
+@teacher_login_required
+def resubmit(submission_id):
+    teacher = get_current_teacher()
+    submission = _submission_query_for_teacher(teacher).filter_by(id=submission_id).first_or_404()
+    if not _teacher_has_exact_assignment(teacher, submission):
+        flash("Admin-ku mar dambe uma oggola xilsaarista Heer + Fasal + Maaddo ee paper-kan.", "danger")
+        return redirect(url_for("exam_registry_teacher.detail", submission_id=submission.id))
+    if submission.status != "returned":
+        flash("Kaliya paper loo celiyey ayaa dib loo gudbin karaa.", "warning")
+        return redirect(url_for("exam_registry_teacher.detail", submission_id=submission.id))
+    years, exams, levels, classes, subjects, assignment_scopes = _form_options(teacher)
+    if request.method == "POST":
+        upload_info, error = _file_details(request.files.get("paper"))
+        if error:
+            flash(error, "danger")
+        else:
+            old_status = submission.status
+            old_path = submission.storage_path
+            submission.storage_path = _save_paper(upload_info)
+            submission.original_filename = upload_info["original"]
+            submission.mime_type = request.files["paper"].mimetype
+            submission.file_size_bytes = upload_info["size"]
+            submission.status = "submitted"
+            submission.version_number += 1
+            submission.submitted_at = _now()
+            submission.reviewed_at = None
+            submission.reviewer_id = None
+            submission.reviewer_portal_account_id = None
+            submission.review_note = None
+            _add_event(submission, "resubmitted", actor_user=current_user, actor_teacher=teacher, status_from=old_status, status_to="submitted")
+            db.session.commit()
+            _delete_paper(old_path)
+            flash("Nuqulka cusub waa la gudbiyey; guddiga ayaa dib u eegi doona.", "success")
+            return redirect(url_for("exam_registry_teacher.detail", submission_id=submission.id))
+    context = _teacher_context(teacher, "Dib u gudbi imtixaanka")
+    context.update({"years": years, "exams": exams, "levels": levels, "classes": classes, "subjects": subjects, "assignment_scopes": assignment_scopes, "submission": submission})
+    return render_template("exam_registry/teacher_form.html", **context)
+
+
+@exam_registry_teacher_bp.route("/<int:submission_id>/download")
+@teacher_login_required
+def download_teacher_paper(submission_id):
+    teacher = get_current_teacher()
+    submission = _submission_query_for_teacher(teacher).filter_by(id=submission_id).first_or_404()
+    return send_file(_safe_paper_path(submission), as_attachment=True, download_name=submission.original_filename, mimetype=submission.mime_type or "application/octet-stream")
+
+
+@exam_registry_admin_bp.before_request
+def _admin_guard():
+    if not current_user.is_authenticated:
+        return redirect(url_for("auth.login", next=request.url))
+    if current_workspace() == WORKSPACE_SSN:
+        return redirect(url_for("ssn_exam.index"))
+    if getattr(current_user, "role", None) not in {"admin", "super_admin", "staff"}:
+        abort(403)
+
+
+def _require_admin_permission(*permissions):
+    if current_user.role == "super_admin":
+        return
+    if not any(current_user.has_permission(permission) for permission in permissions):
+        abort(403)
+
+
+def _admin_submission_query():
+    return SchoolExamSubmission.query.options(
+        joinedload(SchoolExamSubmission.teacher),
+        joinedload(SchoolExamSubmission.academic_year),
+        joinedload(SchoolExamSubmission.exam),
+        joinedload(SchoolExamSubmission.school_class),
+        joinedload(SchoolExamSubmission.subject),
+        joinedload(SchoolExamSubmission.reviewer),
+    )
+
+
+@exam_registry_admin_bp.route("/", strict_slashes=False)
+def index_admin():
+    return redirect(url_for("exam_registry_admin.portal_accounts"))
+
+
+@exam_registry_admin_bp.route("/review")
+def review_queue():
+    return redirect(url_for("exam_review_portal.review_portal_login", next=request.path))
+
+
+@exam_registry_admin_bp.route("/review/<int:submission_id>")
+def review_detail(submission_id):
+    return redirect(url_for("exam_review_portal.review_portal_login", next=request.path))
+
+
+@exam_registry_admin_bp.route("/review/<int:submission_id>/action", methods=["POST"])
+def review_action(submission_id):
+    abort(404)
+
+
+@exam_registry_admin_bp.route("/print")
+def print_queue():
+    return redirect(url_for("exam_print_portal.print_portal_login", next=request.path))
+
+
+@exam_registry_admin_bp.route("/<int:submission_id>/download")
+def download_paper(submission_id):
+    return redirect(url_for("exam_print_portal.print_portal_login", next=request.path))
+
+
+@exam_registry_admin_bp.route("/<int:submission_id>/mark-printed", methods=["POST"])
+def mark_printed(submission_id):
+    abort(404)
+
+
+# ---------------------------------------------------------------------------
+# Isolated reviewer and printer portals
+# ---------------------------------------------------------------------------
+# These portals deliberately use their own account table and session keys.
+# They never call Flask-Login, so a reviewer/printer account cannot inherit an
+# administrator session or reach the admin navigation.
+
+
+def _portal_session_key(portal_type):
+    return REVIEW_SESSION_KEY if portal_type == "reviewer" else PRINT_SESSION_KEY
+
+
+def _portal_login_endpoint(portal_type):
+    return (
+        "exam_review_portal.review_portal_login"
+        if portal_type == "reviewer"
+        else "exam_print_portal.print_portal_login"
+    )
+
+
+def _get_portal_account(portal_type):
+    account_id = session.get(_portal_session_key(portal_type))
+    if not account_id:
+        return None
+    account = db.session.get(SchoolExamPortalAccount, account_id)
+    if not account or not account.is_valid_for(portal_type):
+        session.pop(_portal_session_key(portal_type), None)
+        return None
+    return account
+
+
+def _portal_required(portal_type):
+    def decorator(view):
+        @wraps(view)
+        def wrapped(*args, **kwargs):
+            account = _get_portal_account(portal_type)
+            if not account:
+                return redirect(url_for(_portal_login_endpoint(portal_type), next=request.path))
+            return view(account, *args, **kwargs)
+        return wrapped
+    return decorator
+
+
+def _safe_next_url(value, fallback):
+    value = (value or "").strip()
+    return value if value.startswith("/") and not value.startswith("//") else fallback
+
+
+def _portal_login(portal_type, title, subtitle, endpoint_name, next_url=None):
+    account = _get_portal_account(portal_type)
+    if account:
+        return redirect(_safe_next_url(next_url, url_for(endpoint_name)))
+    if request.method == "POST":
+        username = (request.form.get("username") or "").strip().lower()
+        password = request.form.get("password") or ""
+        account = SchoolExamPortalAccount.query.filter_by(username=username, portal_type=portal_type).first()
+        if account and account.is_valid_for(portal_type) and account.check_password(password):
+            account.last_login_at = _now()
+            session[_portal_session_key(portal_type)] = account.id
+            session.modified = True
+            db.session.commit()
+            return redirect(_safe_next_url(request.form.get("next"), url_for(endpoint_name)))
+        flash("Magaca isticmaalaha ama erayga sirta ah waa khalad, ama account-ku wuu xiran yahay.", "danger")
+    return render_template(
+        "exam_registry/portal_login.html",
+        portal_type=portal_type,
+        page_title=title,
+        portal_subtitle=subtitle,
+        next_url=next_url or request.args.get("next", ""),
+    )
+
+
+def _portal_logout(portal_type):
+    account = _get_portal_account(portal_type)
+    if account:
+        account.last_logout_at = _now()
+        db.session.commit()
+    session.pop(_portal_session_key(portal_type), None)
+    return redirect(url_for(_portal_login_endpoint(portal_type)))
+
+
+def _portal_submission_query():
+    return SchoolExamSubmission.query.options(
+        joinedload(SchoolExamSubmission.teacher),
+        joinedload(SchoolExamSubmission.academic_year),
+        joinedload(SchoolExamSubmission.exam),
+        joinedload(SchoolExamSubmission.school_class),
+        joinedload(SchoolExamSubmission.subject),
+        joinedload(SchoolExamSubmission.reviewer_portal_account),
+        joinedload(SchoolExamSubmission.printed_by_portal_account),
+    )
+
+
+def _reviewer_submission_query(account):
+    """Apply an account's OR-ed reviewer scopes to the core queue.
+
+    A NULL field in a scope is a deliberate wildcard. An account marked
+    restricted with no scope rows sees nothing, which is the secure default
+    for newly created reviewer accounts.
+    """
+    query = _portal_submission_query()
+    if account.access_scope == "all":
+        return query
+    scopes = SchoolExamReviewerScope.query.filter_by(
+        portal_account_id=account.id,
+        is_active=True,
+    ).all()
+    if not scopes:
+        return query.filter(false())
+    scope_conditions = []
+    columns = {
+        "teacher_id": SchoolExamSubmission.teacher_id,
+        "academic_year_id": SchoolExamSubmission.academic_year_id,
+        "exam_id": SchoolExamSubmission.exam_id,
+        "academic_level_id": SchoolExamSubmission.academic_level_id,
+        "academic_class_id": SchoolExamSubmission.academic_class_id,
+        "subject_id": SchoolExamSubmission.subject_id,
+    }
+    for scope in scopes:
+        terms = [
+            column == getattr(scope, field)
+            for field, column in columns.items()
+            if getattr(scope, field) is not None
+        ]
+        scope_conditions.append(and_(*terms) if terms else true())
+    return query.filter(or_(*scope_conditions))
+
+
+def _admin_account_guard():
+    if not current_user.is_authenticated:
+        return redirect(url_for("auth.login", next=request.url))
+    if current_workspace() == WORKSPACE_SSN:
+        return redirect(url_for("ssn_exam.index"))
+    if getattr(current_user, "role", None) not in {"admin", "super_admin", "staff"}:
+        abort(403)
+    if current_user.role != "super_admin" and not (
+        current_user.has_permission("exam_review") or current_user.has_permission("exam_print")
+    ):
+        abort(403)
+    return None
+
+
+@exam_registry_admin_bp.route("/accounts", methods=["GET", "POST"])
+def portal_accounts():
+    denied = _admin_account_guard()
+    if denied:
+        return denied
+    if request.method == "POST":
+        username = (request.form.get("username") or "").strip().lower()
+        full_name = (request.form.get("full_name") or "").strip()
+        portal_type = (request.form.get("portal_type") or "").strip()
+        password = request.form.get("password") or ""
+        if portal_type not in SchoolExamPortalAccount.PORTAL_TYPES:
+            flash("Dooro portal sax ah: qiimeeye ama daabace.", "danger")
+        elif len(username) < 3 or len(full_name) < 2:
+            flash("Username-ka iyo magaca oo buuxa waa qasab.", "danger")
+        elif len(password) < 8:
+            flash("Erayga sirta ah waa inuu ka kooban yahay ugu yaraan 8 xaraf.", "danger")
+        elif SchoolExamPortalAccount.query.filter_by(username=username).first():
+            flash("Username-kan hore ayaa loo isticmaalay.", "danger")
+        else:
+            account = SchoolExamPortalAccount(
+                username=username,
+                full_name=full_name,
+                portal_type=portal_type,
+                status="active",
+            )
+            account.set_password(password)
+            db.session.add(account)
+            db.session.commit()
+            flash("Portal account-ka si guul leh ayaa loo sameeyey.", "success")
+            return redirect(url_for("exam_registry_admin.portal_accounts"))
+    return render_template(
+        "exam_registry/admin_accounts.html",
+        accounts=SchoolExamPortalAccount.query.order_by(
+            SchoolExamPortalAccount.portal_type,
+            SchoolExamPortalAccount.full_name,
+        ).all(),
+    )
+
+
+def _exam_review_admin_guard():
+    denied = _admin_account_guard()
+    if denied:
+        return denied
+    _require_admin_permission("exam_review")
+    return None
+
+
+def _posted_int(name, *, required=True):
+    value = (request.form.get(name) or "").strip()
+    if not value:
+        if required:
+            raise ValueError("Foomka xogtiisa oo dhan buuxi.")
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        raise ValueError("Xulashada foomka ma aha mid sax ah.")
+
+
+def _assignment_admin_options():
+    # Reviewer scopes must use the same year-aware setup source as teacher
+    # assignments. Legacy rows that are not mapped to an active year setup are
+    # intentionally excluded because they cannot identify a real submission.
+    year_levels = AcademicYearLevel.query.filter(
+        AcademicYearLevel.is_active.is_(True),
+        AcademicYearLevel.legacy_level_id.isnot(None),
+    ).options(
+        joinedload(AcademicYearLevel.legacy_level),
+    ).order_by(
+        AcademicYearLevel.academic_year_id,
+        AcademicYearLevel.sort_order,
+        AcademicYearLevel.name,
+    ).all()
+    year_classes = AcademicYearClass.query.join(
+        AcademicYearLevel,
+        AcademicYearClass.academic_year_level_id == AcademicYearLevel.id,
+    ).filter(
+        AcademicYearClass.is_active.is_(True),
+        AcademicYearClass.legacy_class_id.isnot(None),
+        AcademicYearLevel.is_active.is_(True),
+        AcademicYearLevel.legacy_level_id.isnot(None),
+    ).options(
+        joinedload(AcademicYearClass.academic_year_level).joinedload(AcademicYearLevel.legacy_level),
+        joinedload(AcademicYearClass.legacy_class),
+    ).order_by(
+        AcademicYearLevel.academic_year_id,
+        AcademicYearLevel.sort_order,
+        AcademicYearClass.sort_order,
+        AcademicYearClass.name,
+    ).all()
+    year_subjects = AcademicYearSubject.query.join(
+        AcademicYearLevel,
+        AcademicYearSubject.academic_year_level_id == AcademicYearLevel.id,
+    ).filter(
+        AcademicYearSubject.is_active.is_(True),
+        AcademicYearSubject.subject_kind == "exam",
+        AcademicYearSubject.legacy_subject_id.isnot(None),
+        AcademicYearLevel.is_active.is_(True),
+        AcademicYearLevel.legacy_level_id.isnot(None),
+    ).options(
+        joinedload(AcademicYearSubject.academic_year_level).joinedload(AcademicYearLevel.legacy_level),
+        joinedload(AcademicYearSubject.legacy_subject),
+    ).order_by(
+        AcademicYearLevel.academic_year_id,
+        AcademicYearLevel.sort_order,
+        AcademicYearSubject.sort_order,
+        AcademicYearSubject.name,
+    ).all()
+    return {
+        "teachers": Teacher.query.filter_by(is_active=True).order_by(Teacher.full_name).all(),
+        "years": AcademicYear.query.order_by(AcademicYear.is_current.desc(), AcademicYear.id.desc()).all(),
+        "exams": Exam.query.filter_by(is_active=True).order_by(Exam.sort_order, Exam.name).all(),
+        "year_levels": year_levels,
+        "year_classes": year_classes,
+        "year_subjects": year_subjects,
+    }
+
+
+def _teacher_assignment_options():
+    """Use the year-aware core setup as the only assignment source."""
+    return {
+        "teachers": Teacher.query.filter_by(is_active=True).order_by(Teacher.full_name).all(),
+        "years": AcademicYear.query.order_by(AcademicYear.is_current.desc(), AcademicYear.id.desc()).all(),
+        "exams": Exam.query.filter_by(is_active=True).order_by(Exam.sort_order, Exam.name).all(),
+        "year_levels": AcademicYearLevel.query.filter_by(is_active=True).order_by(
+            AcademicYearLevel.academic_year_id,
+            AcademicYearLevel.sort_order,
+            AcademicYearLevel.name,
+        ).all(),
+        "year_classes": AcademicYearClass.query.filter_by(is_active=True).options(
+            joinedload(AcademicYearClass.academic_year_level)
+        ).order_by(AcademicYearClass.academic_year_level_id, AcademicYearClass.sort_order, AcademicYearClass.name).all(),
+        "year_subjects": AcademicYearSubject.query.filter_by(
+            is_active=True,
+            subject_kind="exam",
+        ).options(joinedload(AcademicYearSubject.academic_year_level)).order_by(
+            AcademicYearSubject.academic_year_level_id,
+            AcademicYearSubject.sort_order,
+            AcademicYearSubject.name,
+        ).all(),
+    }
+
+
+@exam_registry_admin_bp.route("/teacher-assignments", methods=["GET", "POST"])
+def teacher_assignments():
+    denied = _exam_review_admin_guard()
+    if denied:
+        return denied
+    if request.method == "POST":
+        try:
+            teacher_id = _posted_int("teacher_id")
+            year_id = _posted_int("academic_year_id")
+            exam_id = _posted_int("exam_id")
+            year_level_id = _posted_int("academic_level_id")
+            year_class_id = _posted_int("academic_class_id")
+            year_subject_id = _posted_int("subject_id")
+            teacher = db.session.get(Teacher, teacher_id)
+            year = db.session.get(AcademicYear, year_id)
+            exam = db.session.get(Exam, exam_id)
+            year_level = db.session.get(AcademicYearLevel, year_level_id)
+            year_class = db.session.get(AcademicYearClass, year_class_id)
+            year_subject = db.session.get(AcademicYearSubject, year_subject_id)
+            if not all((teacher, year, exam, year_level, year_class, year_subject)):
+                raise ValueError("Mid ka mid ah xulashooyinka assignment-ka lama helin.")
+            if not teacher.is_active or not exam.is_active or not year_class.is_active or not year_subject.is_active or not year_level.is_active:
+                raise ValueError("Macallinka, imtixaanka, heerka, fasalka ama maaddadu ma active aha.")
+            if exam.academic_year_id != year.id:
+                raise ValueError("Imtixaanka iyo sannad-dugsiyeedka isma laha.")
+            if year_level.academic_year_id != year.id or year_class.academic_year_level_id != year_level.id or year_subject.academic_year_level_id != year_level.id:
+                raise ValueError("Sanadka, heerka, fasalka iyo maaddadu isku setup ma aha.")
+            if not all((year_level.legacy_level_id, year_class.legacy_class_id, year_subject.legacy_subject_id)):
+                raise ValueError("Setup-kan wali lama xiriirin xogta core ee legacy-ga; admin-ka ha dhammaystiro mapping-ka.")
+            level = db.session.get(AcademicLevel, year_level.legacy_level_id)
+            school_class = db.session.get(AcademicClass, year_class.legacy_class_id)
+            subject = db.session.get(Subject, year_subject.legacy_subject_id)
+            if not all((level, school_class, subject)):
+                raise ValueError("Mapping-ka heerka, fasalka ama maaddada core-ka lama helin.")
+            assignment = SchoolExamTeacherAssignment.query.filter_by(
+                teacher_id=teacher.id,
+                academic_year_id=year.id,
+                exam_id=exam.id,
+                academic_class_id=school_class.id,
+                subject_id=subject.id,
+            ).first()
+            if assignment:
+                assignment.academic_level_id = level.id
+                assignment.is_active = True
+                assignment.created_by_id = current_user.id
+            else:
+                db.session.add(SchoolExamTeacherAssignment(
+                    teacher_id=teacher.id,
+                    academic_year_id=year.id,
+                    exam_id=exam.id,
+                    academic_level_id=level.id,
+                    academic_class_id=school_class.id,
+                    subject_id=subject.id,
+                    is_active=True,
+                    created_by_id=current_user.id,
+                ))
+            db.session.commit()
+            flash("Xilsaarista saxda ah ee macallinka waa la kaydiyey.", "success")
+            return redirect(url_for("exam_registry_admin.teacher_assignments"))
+        except (TypeError, ValueError) as error:
+            db.session.rollback()
+            flash(str(error), "danger")
+    assignments = SchoolExamTeacherAssignment.query.options(
+        joinedload(SchoolExamTeacherAssignment.teacher),
+        joinedload(SchoolExamTeacherAssignment.academic_year),
+        joinedload(SchoolExamTeacherAssignment.exam),
+        joinedload(SchoolExamTeacherAssignment.academic_level),
+        joinedload(SchoolExamTeacherAssignment.school_class),
+        joinedload(SchoolExamTeacherAssignment.subject),
+    ).order_by(SchoolExamTeacherAssignment.is_active.desc(), SchoolExamTeacherAssignment.updated_at.desc()).all()
+    return render_template(
+        "exam_registry/teacher_assignments.html",
+        assignments=assignments,
+        **_teacher_assignment_options(),
+    )
+
+
+@exam_registry_admin_bp.route("/teacher-assignments/<int:assignment_id>/toggle", methods=["POST"])
+def toggle_teacher_assignment(assignment_id):
+    denied = _exam_review_admin_guard()
+    if denied:
+        return denied
+    assignment = db.session.get(SchoolExamTeacherAssignment, assignment_id) or abort(404)
+    assignment.is_active = not assignment.is_active
+    db.session.commit()
+    flash("Xaaladda xilsaarista macallinka waa la cusboonaysiiyey.", "success")
+    return redirect(url_for("exam_registry_admin.teacher_assignments"))
+
+
+@exam_registry_admin_bp.route("/reviewer-scopes/<int:account_id>", methods=["GET", "POST"])
+def reviewer_scopes(account_id):
+    denied = _exam_review_admin_guard()
+    if denied:
+        return denied
+    account = db.session.get(SchoolExamPortalAccount, account_id) or abort(404)
+    if account.portal_type != "reviewer":
+        abort(404)
+    if request.method == "POST":
+        action = (request.form.get("action") or "add_scope").strip()
+        try:
+            if action == "set_mode":
+                mode = (request.form.get("access_scope") or "restricted").strip()
+                if mode not in {"all", "restricted"}:
+                    raise ValueError("Qaabka reviewer-ka ma aha mid sax ah.")
+                account.access_scope = mode
+                db.session.commit()
+                flash("Xadka portalka qiimeeyaha waa la cusboonaysiiyey.", "success")
+                return redirect(url_for("exam_registry_admin.reviewer_scopes", account_id=account.id))
+
+            teacher_id = _posted_int("teacher_id", required=False)
+            year_id = _posted_int("academic_year_id", required=False)
+            exam_id = _posted_int("exam_id", required=False)
+            level_id = _posted_int("academic_level_id", required=False)
+            class_id = _posted_int("academic_class_id", required=False)
+            subject_id = _posted_int("subject_id", required=False)
+            teacher = db.session.get(Teacher, teacher_id) if teacher_id else None
+            year = db.session.get(AcademicYear, year_id) if year_id else None
+            exam = db.session.get(Exam, exam_id) if exam_id else None
+            level = db.session.get(AcademicLevel, level_id) if level_id else None
+            school_class = db.session.get(AcademicClass, class_id) if class_id else None
+            subject = db.session.get(Subject, subject_id) if subject_id else None
+            if teacher_id and not teacher:
+                raise ValueError("Macallinka lama helin.")
+            if year_id and not year:
+                raise ValueError("Sannad-dugsiyeedka lama helin.")
+            if exam_id and not exam:
+                raise ValueError("Imtixaanka lama helin.")
+            if level_id and not level:
+                raise ValueError("Heerka lama helin.")
+            if class_id and not school_class:
+                raise ValueError("Fasalka lama helin.")
+            if subject_id and not subject:
+                raise ValueError("Maaddada lama helin.")
+            if exam and year and exam.academic_year_id != year.id:
+                raise ValueError("Imtixaanka iyo sannad-dugsiyeedka isma laha.")
+            if school_class and level and school_class.academic_level_id != level.id:
+                raise ValueError("Heerka iyo fasalka isma laha.")
+            if subject and level and subject.academic_level_id and subject.academic_level_id != level.id:
+                raise ValueError("Maaddada iyo heerka isma laha.")
+            if school_class and not level:
+                level_id = school_class.academic_level_id
+            if subject and school_class and subject.academic_level_id and subject.academic_level_id != school_class.academic_level_id:
+                raise ValueError("Maaddada iyo fasalka isma laha.")
+            if year:
+                year_level_scope = AcademicYearLevel.query.filter_by(
+                    academic_year_id=year.id,
+                    legacy_level_id=level.id if level else None,
+                    is_active=True,
+                ).first() if level else None
+                year_class_scope = AcademicYearClass.query.join(
+                    AcademicYearLevel,
+                    AcademicYearClass.academic_year_level_id == AcademicYearLevel.id,
+                ).filter(
+                    AcademicYearClass.legacy_class_id == school_class.id if school_class else false(),
+                    AcademicYearClass.is_active.is_(True),
+                    AcademicYearLevel.academic_year_id == year.id,
+                    AcademicYearLevel.is_active.is_(True),
+                ).first() if school_class else None
+                year_subject_scope = AcademicYearSubject.query.join(
+                    AcademicYearLevel,
+                    AcademicYearSubject.academic_year_level_id == AcademicYearLevel.id,
+                ).filter(
+                    AcademicYearSubject.legacy_subject_id == subject.id if subject else false(),
+                    AcademicYearSubject.subject_kind == "exam",
+                    AcademicYearSubject.is_active.is_(True),
+                    AcademicYearLevel.academic_year_id == year.id,
+                    AcademicYearLevel.is_active.is_(True),
+                ).first() if subject else None
+                if level and not year_level_scope:
+                    raise ValueError("Heerka la doortay kuma jiro setup-ka sannadkan.")
+                if school_class and not year_class_scope:
+                    raise ValueError("Fasalka la doortay kuma jiro setup-ka sannadkan.")
+                if subject and not year_subject_scope:
+                    raise ValueError("Maaddada la doortay kuma jirto setup-ka sannadkan.")
+                if year_class_scope and level and year_class_scope.academic_year_level.legacy_level_id != level.id:
+                    raise ValueError("Heerka iyo fasalka sanadkan isma laha.")
+                if year_subject_scope and level and year_subject_scope.academic_year_level.legacy_level_id != level.id:
+                    raise ValueError("Heerka iyo maaddadu sanadkan isma laha.")
+                if year_subject_scope and year_class_scope and year_subject_scope.academic_year_level_id != year_class_scope.academic_year_level_id:
+                    raise ValueError("Maaddada iyo fasalka sanadkan isma laha.")
+            if not any((teacher_id, year_id, exam_id, level_id, class_id, subject_id)):
+                raise ValueError("Scope-ka xaddidan ugu yaraan hal shuruud dooro; dhammaan waxaa laga maamulaa qaabka All.")
+            existing = SchoolExamReviewerScope.query.filter_by(
+                portal_account_id=account.id,
+                teacher_id=teacher_id,
+                academic_year_id=year_id,
+                exam_id=exam_id,
+                academic_level_id=level_id,
+                academic_class_id=class_id,
+                subject_id=subject_id,
+            ).first()
+            if existing:
+                existing.is_active = True
+                existing.created_by_id = current_user.id
+            else:
+                db.session.add(SchoolExamReviewerScope(
+                    portal_account_id=account.id,
+                    teacher_id=teacher_id,
+                    academic_year_id=year_id,
+                    exam_id=exam_id,
+                    academic_level_id=level_id,
+                    academic_class_id=class_id,
+                    subject_id=subject_id,
+                    is_active=True,
+                    created_by_id=current_user.id,
+                ))
+            account.access_scope = "restricted"
+            db.session.commit()
+            flash("Xadka qiimeeyaha waa la kaydiyey.", "success")
+            return redirect(url_for("exam_registry_admin.reviewer_scopes", account_id=account.id))
+        except (TypeError, ValueError) as error:
+            db.session.rollback()
+            flash(str(error), "danger")
+    return render_template(
+        "exam_registry/reviewer_scopes.html",
+        account=account,
+        scopes=SchoolExamReviewerScope.query.filter_by(portal_account_id=account.id).options(
+            joinedload(SchoolExamReviewerScope.teacher),
+            joinedload(SchoolExamReviewerScope.academic_year),
+            joinedload(SchoolExamReviewerScope.exam),
+            joinedload(SchoolExamReviewerScope.academic_level),
+            joinedload(SchoolExamReviewerScope.school_class),
+            joinedload(SchoolExamReviewerScope.subject),
+        ).order_by(SchoolExamReviewerScope.is_active.desc(), SchoolExamReviewerScope.id.desc()).all(),
+        **_assignment_admin_options(),
+    )
+
+
+@exam_registry_admin_bp.route("/reviewer-scopes/<int:account_id>/<int:scope_id>/toggle", methods=["POST"])
+def toggle_reviewer_scope(account_id, scope_id):
+    denied = _exam_review_admin_guard()
+    if denied:
+        return denied
+    scope = SchoolExamReviewerScope.query.filter_by(id=scope_id, portal_account_id=account_id).first_or_404()
+    scope.is_active = not scope.is_active
+    db.session.commit()
+    flash("Xaaladda scope-ka qiimeeyaha waa la cusboonaysiiyey.", "success")
+    return redirect(url_for("exam_registry_admin.reviewer_scopes", account_id=account_id))
+
+
+@exam_registry_admin_bp.route("/accounts/<int:account_id>/toggle", methods=["POST"])
+def toggle_portal_account(account_id):
+    denied = _admin_account_guard()
+    if denied:
+        return denied
+    account = db.session.get(SchoolExamPortalAccount, account_id) or abort(404)
+    account.status = "inactive" if account.status == "active" else "active"
+    db.session.commit()
+    flash("Xaaladda account-ka waa la cusboonaysiiyey.", "success")
+    return redirect(url_for("exam_registry_admin.portal_accounts"))
+
+
+@exam_review_portal_bp.route("/login", methods=["GET", "POST"])
+def review_portal_login():
+    return _portal_login(
+        "reviewer",
+        "Portalka Qiimeeyaha",
+        "Hubinta, qiimeynta iyo ansixinta imtixaannada dugsiga",
+        "exam_review_portal.review_portal_index",
+        request.args.get("next"),
+    )
+
+
+@exam_review_portal_bp.route("/logout")
+def review_portal_logout():
+    return _portal_logout("reviewer")
+
+
+@exam_review_portal_bp.route("/", strict_slashes=False)
+@_portal_required("reviewer")
+def review_portal_index(account):
+    status = (request.args.get("status") or "").strip()
+    search = (request.args.get("q") or "").strip()
+    query = _reviewer_submission_query(account)
+    if status in PAPER_STATUS_LABELS:
+        query = query.filter_by(status=status)
+    else:
+        query = query.filter(SchoolExamSubmission.status.in_(("submitted", "under_review", "returned", "approved", "printed")))
+    if search:
+        term = f"%{search}%"
+        query = (
+            query.join(Exam, SchoolExamSubmission.exam)
+            .join(Subject, SchoolExamSubmission.subject)
+            .join(AcademicClass, SchoolExamSubmission.school_class)
+            .filter(
+                or_(
+                    SchoolExamSubmission.title.ilike(term),
+                    SchoolExamSubmission.original_filename.ilike(term),
+                    Exam.name.ilike(term),
+                    Subject.name.ilike(term),
+                    AcademicClass.name.ilike(term),
+                )
+            )
+        )
+    rows = query.order_by(SchoolExamSubmission.updated_at.desc(), SchoolExamSubmission.id.desc()).all()
+    stats = {
+        key: _reviewer_submission_query(account).enable_eagerloads(False).filter_by(status=key).count()
+        for key in ("submitted", "under_review", "returned", "approved", "printed")
+    }
+    return render_template(
+        "exam_registry/review_portal_index.html",
+        account=account,
+        rows=rows,
+        stats=stats,
+        active_status=status,
+        status_labels=PAPER_STATUS_LABELS,
+        status_tones=PAPER_STATUS_TONES,
+    )
+
+
+@exam_review_portal_bp.route("/<int:submission_id>")
+@_portal_required("reviewer")
+def review_portal_detail(account, submission_id):
+    submission = _reviewer_submission_query(account).filter_by(id=submission_id).first_or_404()
+    return render_template(
+        "exam_registry/review_portal_detail.html",
+        account=account,
+        submission=submission,
+        events=submission.events,
+        status_labels=PAPER_STATUS_LABELS,
+        status_tones=PAPER_STATUS_TONES,
+    )
+
+
+@exam_review_portal_bp.route("/<int:submission_id>/action", methods=["POST"])
+@_portal_required("reviewer")
+def review_portal_action(account, submission_id):
+    submission = _reviewer_submission_query(account).filter_by(id=submission_id).first_or_404()
+    action = (request.form.get("action") or "").strip().lower()
+    note = (request.form.get("note") or "").strip()[:1000]
+    old_status = submission.status
+    if action == "start_review" and submission.status in {"submitted", "returned"}:
+        submission.status = "under_review"
+        event_type = "review_started"
+        message = "Dib-u-eegistu way bilaabatay."
+    elif action == "approve" and submission.status in {"submitted", "under_review"}:
+        submission.status = "approved"
+        submission.reviewed_at = _now()
+        submission.review_note = note or None
+        event_type = "approved"
+        message = "Imtixaanka waa la ansixiyey; wuxuu galay portalka daabacaadda."
+    elif action == "return" and submission.status in {"submitted", "under_review"}:
+        if not note:
+            flash("Sababta dib loogu celinayo waa qasab.", "danger")
+            return redirect(url_for("exam_review_portal.review_portal_detail", submission_id=submission.id))
+        submission.status = "returned"
+        submission.reviewed_at = _now()
+        submission.review_note = note
+        event_type = "returned"
+        message = "Imtixaanka macallinka ayaa dib loogu celiyey sixid."
+    else:
+        flash("Isbeddelkaas lama samayn karo xaaladda hadda jirta.", "warning")
+        return redirect(url_for("exam_review_portal.review_portal_detail", submission_id=submission.id))
+    submission.reviewer_id = None
+    submission.reviewer_portal_account_id = account.id
+    _add_event(
+        submission,
+        event_type,
+        actor_portal_account=account,
+        status_from=old_status,
+        status_to=submission.status,
+        note=note,
+    )
+    db.session.commit()
+    flash(message, "success")
+    return redirect(url_for("exam_review_portal.review_portal_detail", submission_id=submission.id))
+
+
+@exam_review_portal_bp.route("/<int:submission_id>/download")
+@_portal_required("reviewer")
+def review_portal_download(account, submission_id):
+    submission = _reviewer_submission_query(account).filter_by(id=submission_id).first_or_404()
+    return send_file(_safe_paper_path(submission), as_attachment=True, download_name=submission.original_filename, mimetype=submission.mime_type or "application/octet-stream")
+
+
+@exam_print_portal_bp.route("/login", methods=["GET", "POST"])
+def print_portal_login():
+    return _portal_login(
+        "printer",
+        "Portalka Daabacaha",
+        "Soo dejinta iyo calaamadeynta warqadaha la ansixiyey",
+        "exam_print_portal.print_portal_index",
+        request.args.get("next"),
+    )
+
+
+@exam_print_portal_bp.route("/logout")
+def print_portal_logout():
+    return _portal_logout("printer")
+
+
+@exam_print_portal_bp.route("/", strict_slashes=False)
+@_portal_required("printer")
+def print_portal_index(account):
+    status = (request.args.get("status") or "approved").strip()
+    if status not in {"approved", "printed"}:
+        status = "approved"
+    rows = _portal_submission_query().filter_by(status=status).order_by(SchoolExamSubmission.reviewed_at.desc(), SchoolExamSubmission.id.desc()).all()
+    return render_template(
+        "exam_registry/print_portal_index.html",
+        account=account,
+        rows=rows,
+        active_status=status,
+        status_labels=PAPER_STATUS_LABELS,
+        status_tones=PAPER_STATUS_TONES,
+    )
+
+
+@exam_print_portal_bp.route("/<int:submission_id>/download")
+@_portal_required("printer")
+def print_portal_download(account, submission_id):
+    submission = db.session.get(SchoolExamSubmission, submission_id) or abort(404)
+    if submission.status not in {"approved", "printed"}:
+        abort(403)
+    return send_file(_safe_paper_path(submission), as_attachment=True, download_name=submission.original_filename, mimetype=submission.mime_type or "application/octet-stream")
+
+
+@exam_print_portal_bp.route("/<int:submission_id>/mark-printed", methods=["POST"])
+@_portal_required("printer")
+def mark_printed_portal(account, submission_id):
+    submission = db.session.get(SchoolExamSubmission, submission_id) or abort(404)
+    if submission.status != "approved":
+        flash("Kaliya imtixaan la ansixiyey ayaa la calaamadin karaa inuu daabacmay.", "warning")
+        return redirect(url_for("exam_print_portal.print_portal_index"))
+    old_status = submission.status
+    submission.status = "printed"
+    submission.printed_at = _now()
+    submission.printed_by_id = None
+    submission.printed_by_portal_account_id = account.id
+    _add_event(
+        submission,
+        "printed",
+        actor_portal_account=account,
+        status_from=old_status,
+        status_to="printed",
+    )
+    db.session.commit()
+    flash("Imtixaanka waxaa loo calaamadeeyey inuu daabacmay.", "success")
+    return redirect(url_for("exam_print_portal.print_portal_index", status="approved"))

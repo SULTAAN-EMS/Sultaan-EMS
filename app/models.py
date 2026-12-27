@@ -2,7 +2,7 @@ import json
 from datetime import datetime
 
 from flask_login import UserMixin
-from sqlalchemy import CheckConstraint, UniqueConstraint, text
+from sqlalchemy import CheckConstraint, Index, UniqueConstraint, text
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import db
@@ -2574,6 +2574,256 @@ class Teacher(TimestampMixin, db.Model):
     classes = db.relationship("AcademicClass", secondary=teacher_classes, backref=db.backref("assigned_teachers", lazy="dynamic"))
     sections = db.relationship("AcademicSection", secondary=teacher_sections, backref=db.backref("assigned_teachers", lazy="dynamic"))
     academic_levels = db.relationship("AcademicLevel", secondary=teacher_academic_levels, backref=db.backref("assigned_teachers", lazy="dynamic"))
+
+
+class SchoolExamPortalAccount(TimestampMixin, db.Model):
+    """Dedicated credentials for the core exam reviewer and printer portals.
+
+    These accounts intentionally do not use Flask-Login's ``User`` model.
+    Keeping them separate prevents a reviewer or printer credential from ever
+    inheriting an administrator session or seeing the admin navigation.
+    """
+
+    __tablename__ = "school_exam_portal_accounts"
+
+    PORTAL_TYPES = ("reviewer", "printer")
+    STATUS_VALUES = ("active", "inactive", "locked")
+
+    id = db.Column(db.Integer, primary_key=True)
+    username = db.Column(db.String(80), unique=True, nullable=False, index=True)
+    password_hash = db.Column(db.String(255), nullable=False)
+    full_name = db.Column(db.String(180), nullable=False)
+    portal_type = db.Column(db.String(20), nullable=False, index=True)
+    status = db.Column(db.String(20), nullable=False, default="active", index=True)
+    # ``all`` is retained only for explicitly configured legacy accounts.
+    # New reviewer accounts default to ``restricted`` until an administrator
+    # gives them one or more reviewer scope rows.
+    access_scope = db.Column(db.String(20), nullable=False, default="restricted", index=True)
+    force_password_change = db.Column(db.Boolean, nullable=False, default=False)
+    last_login_at = db.Column(db.DateTime)
+    last_logout_at = db.Column(db.DateTime)
+
+    __table_args__ = (
+        CheckConstraint("portal_type IN ('reviewer', 'printer')", name="ck_school_exam_portal_account_type"),
+        CheckConstraint("status IN ('active', 'inactive', 'locked')", name="ck_school_exam_portal_account_status"),
+        CheckConstraint("access_scope IN ('all', 'restricted')", name="ck_school_exam_portal_account_scope"),
+    )
+
+    def set_password(self, password):
+        self.password_hash = generate_password_hash(password)
+
+    def check_password(self, password):
+        return bool(self.password_hash) and check_password_hash(self.password_hash, password)
+
+    def is_valid_for(self, portal_type):
+        return self.portal_type == portal_type and self.status == "active"
+
+
+class SchoolExamTeacherAssignment(TimestampMixin, db.Model):
+    """One exact teacher + year + exam + level + class + subject scope.
+
+    This is deliberately separate from the broad legacy teacher/class and
+    teacher/subject bridges.  Those bridges describe general teaching access;
+    this table controls which exact exam-paper combinations may be submitted.
+    """
+
+    __tablename__ = "school_exam_teacher_assignments"
+
+    id = db.Column(db.Integer, primary_key=True)
+    teacher_id = db.Column(db.Integer, db.ForeignKey("teachers.id", ondelete="CASCADE"), nullable=False, index=True)
+    academic_year_id = db.Column(db.Integer, db.ForeignKey("academic_years.id", ondelete="CASCADE"), nullable=False, index=True)
+    exam_id = db.Column(db.Integer, db.ForeignKey("exams.id", ondelete="CASCADE"), nullable=False, index=True)
+    academic_level_id = db.Column(db.Integer, db.ForeignKey("academic_levels.id", ondelete="CASCADE"), nullable=False, index=True)
+    academic_class_id = db.Column(db.Integer, db.ForeignKey("academic_classes.id", ondelete="CASCADE"), nullable=False, index=True)
+    subject_id = db.Column(db.Integer, db.ForeignKey("subjects.id", ondelete="CASCADE"), nullable=False, index=True)
+    is_active = db.Column(db.Boolean, nullable=False, default=True, index=True)
+    created_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+
+    teacher = db.relationship("Teacher", backref=db.backref("school_exam_assignments", lazy="dynamic"))
+    academic_year = db.relationship("AcademicYear")
+    exam = db.relationship("Exam")
+    academic_level = db.relationship("AcademicLevel")
+    school_class = db.relationship("AcademicClass")
+    subject = db.relationship("Subject")
+    created_by = db.relationship("User")
+
+    __table_args__ = (
+        UniqueConstraint(
+            "teacher_id",
+            "academic_year_id",
+            "exam_id",
+            "academic_class_id",
+            "subject_id",
+            name="uq_school_exam_teacher_assignment_scope",
+        ),
+        Index(
+            "idx_school_exam_teacher_assignment_lookup",
+            "teacher_id",
+            "academic_year_id",
+            "exam_id",
+            "academic_class_id",
+            "subject_id",
+            "is_active",
+        ),
+    )
+
+
+class SchoolExamReviewerScope(TimestampMixin, db.Model):
+    """Admin-defined reviewer scope; NULL filters are intentional wildcards."""
+
+    __tablename__ = "school_exam_reviewer_scopes"
+
+    id = db.Column(db.Integer, primary_key=True)
+    portal_account_id = db.Column(
+        db.Integer,
+        db.ForeignKey("school_exam_portal_accounts.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    teacher_id = db.Column(db.Integer, db.ForeignKey("teachers.id", ondelete="SET NULL"), nullable=True, index=True)
+    academic_year_id = db.Column(db.Integer, db.ForeignKey("academic_years.id", ondelete="SET NULL"), nullable=True, index=True)
+    exam_id = db.Column(db.Integer, db.ForeignKey("exams.id", ondelete="SET NULL"), nullable=True, index=True)
+    academic_level_id = db.Column(db.Integer, db.ForeignKey("academic_levels.id", ondelete="SET NULL"), nullable=True, index=True)
+    academic_class_id = db.Column(db.Integer, db.ForeignKey("academic_classes.id", ondelete="SET NULL"), nullable=True, index=True)
+    subject_id = db.Column(db.Integer, db.ForeignKey("subjects.id", ondelete="SET NULL"), nullable=True, index=True)
+    is_active = db.Column(db.Boolean, nullable=False, default=True, index=True)
+    created_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+
+    portal_account = db.relationship("SchoolExamPortalAccount", backref=db.backref("reviewer_scopes", cascade="all, delete-orphan"))
+    teacher = db.relationship("Teacher")
+    academic_year = db.relationship("AcademicYear")
+    exam = db.relationship("Exam")
+    academic_level = db.relationship("AcademicLevel")
+    school_class = db.relationship("AcademicClass")
+    subject = db.relationship("Subject")
+    created_by = db.relationship("User")
+
+    __table_args__ = (
+        Index("idx_school_exam_reviewer_scope_account_active", "portal_account_id", "is_active"),
+        Index("idx_school_exam_reviewer_scope_filters", "teacher_id", "academic_class_id", "subject_id", "is_active"),
+    )
+
+
+class SchoolExamSubmission(TimestampMixin, db.Model):
+    """Taysiir core exam-paper registry; intentionally independent from SSN."""
+
+    __tablename__ = "school_exam_submissions"
+
+    STATUS_VALUES = ("draft", "submitted", "under_review", "returned", "approved", "printed", "archived")
+
+    id = db.Column(db.Integer, primary_key=True)
+    teacher_id = db.Column(db.Integer, db.ForeignKey("teachers.id", ondelete="RESTRICT"), nullable=False, index=True)
+    academic_year_id = db.Column(db.Integer, db.ForeignKey("academic_years.id", ondelete="RESTRICT"), nullable=False, index=True)
+    exam_id = db.Column(db.Integer, db.ForeignKey("exams.id", ondelete="RESTRICT"), nullable=False, index=True)
+    academic_level_id = db.Column(db.Integer, db.ForeignKey("academic_levels.id", ondelete="SET NULL"), nullable=True, index=True)
+    academic_class_id = db.Column(db.Integer, db.ForeignKey("academic_classes.id", ondelete="RESTRICT"), nullable=False, index=True)
+    subject_id = db.Column(db.Integer, db.ForeignKey("subjects.id", ondelete="RESTRICT"), nullable=False, index=True)
+
+    title = db.Column(db.String(180), nullable=False)
+    exam_type = db.Column(db.String(40), nullable=False, default="Imtixaan")
+    term = db.Column(db.String(40), nullable=True)
+    duration_minutes = db.Column(db.Integer, nullable=True)
+    max_marks = db.Column(db.Numeric(8, 2), nullable=False, default=100)
+    # Nullable snapshots preserve old papers while keeping the new structure
+    # available to the teacher detail view.
+    sections_json = db.Column(db.Text, nullable=True)
+    other_marks_json = db.Column(db.Text, nullable=True)
+
+    storage_path = db.Column(db.String(400), nullable=False)
+    original_filename = db.Column(db.String(255), nullable=False)
+    mime_type = db.Column(db.String(120), nullable=True)
+    file_size_bytes = db.Column(db.BigInteger, nullable=False, default=0)
+
+    status = db.Column(db.String(20), nullable=False, default="draft", index=True)
+    version_number = db.Column(db.Integer, nullable=False, default=1)
+    submitted_at = db.Column(db.DateTime, nullable=True, index=True)
+    reviewed_at = db.Column(db.DateTime, nullable=True)
+    reviewer_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    reviewer_portal_account_id = db.Column(
+        db.Integer,
+        db.ForeignKey("school_exam_portal_accounts.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    review_note = db.Column(db.String(1000), nullable=True)
+    printed_at = db.Column(db.DateTime, nullable=True)
+    printed_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    printed_by_portal_account_id = db.Column(
+        db.Integer,
+        db.ForeignKey("school_exam_portal_accounts.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
+    teacher = db.relationship("Teacher", backref=db.backref("school_exam_submissions", lazy="dynamic"))
+    academic_year = db.relationship("AcademicYear")
+    exam = db.relationship("Exam")
+    academic_level = db.relationship("AcademicLevel")
+    school_class = db.relationship("AcademicClass")
+    subject = db.relationship("Subject")
+    reviewer = db.relationship("User", foreign_keys=[reviewer_id])
+    reviewer_portal_account = db.relationship("SchoolExamPortalAccount", foreign_keys=[reviewer_portal_account_id])
+    printed_by = db.relationship("User", foreign_keys=[printed_by_id])
+    printed_by_portal_account = db.relationship("SchoolExamPortalAccount", foreign_keys=[printed_by_portal_account_id])
+    events = db.relationship(
+        "SchoolExamSubmissionEvent",
+        back_populates="submission",
+        cascade="all, delete-orphan",
+        order_by="SchoolExamSubmissionEvent.created_at.desc()",
+    )
+
+    @property
+    def exam_sections(self):
+        try:
+            value = json.loads(self.sections_json or "[]")
+        except (TypeError, ValueError, json.JSONDecodeError):
+            return []
+        return value if isinstance(value, list) else []
+
+    @property
+    def other_marks(self):
+        try:
+            value = json.loads(self.other_marks_json or "[]")
+        except (TypeError, ValueError, json.JSONDecodeError):
+            return []
+        return value if isinstance(value, list) else []
+
+    __table_args__ = (
+        CheckConstraint("status IN ('draft', 'submitted', 'under_review', 'returned', 'approved', 'printed', 'archived')", name="ck_school_exam_submission_status"),
+        CheckConstraint("version_number >= 1", name="ck_school_exam_submission_version"),
+        CheckConstraint("max_marks > 0", name="ck_school_exam_submission_max_marks"),
+        CheckConstraint("duration_minutes IS NULL OR duration_minutes > 0", name="ck_school_exam_submission_duration"),
+        Index("idx_school_exam_submission_queue", "status", "submitted_at", "id"),
+        Index("idx_school_exam_submission_scope", "academic_year_id", "exam_id", "academic_class_id", "subject_id"),
+    )
+
+
+class SchoolExamSubmissionEvent(db.Model):
+    """Append-only audit trail for the core exam-paper workflow."""
+
+    __tablename__ = "school_exam_submission_events"
+
+    id = db.Column(db.Integer, primary_key=True)
+    submission_id = db.Column(db.Integer, db.ForeignKey("school_exam_submissions.id", ondelete="CASCADE"), nullable=False, index=True)
+    actor_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    actor_teacher_id = db.Column(db.Integer, db.ForeignKey("teachers.id", ondelete="SET NULL"), nullable=True, index=True)
+    actor_exam_portal_account_id = db.Column(
+        db.Integer,
+        db.ForeignKey("school_exam_portal_accounts.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    event_type = db.Column(db.String(40), nullable=False, index=True)
+    status_from = db.Column(db.String(20), nullable=True)
+    status_to = db.Column(db.String(20), nullable=True)
+    note = db.Column(db.String(1000), nullable=True)
+    actor_name = db.Column(db.String(180), nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False, index=True)
+
+    submission = db.relationship("SchoolExamSubmission", back_populates="events")
+    actor_user = db.relationship("User")
+    actor_teacher = db.relationship("Teacher")
+    actor_exam_portal_account = db.relationship("SchoolExamPortalAccount")
 
 
 class TeacherResultAssignment(TimestampMixin, db.Model):

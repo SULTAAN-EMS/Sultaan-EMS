@@ -1,0 +1,93 @@
+{% extends "admin/base.html" %}
+{% block page_title %}Xilsaarista qiimeeyaha{% endblock %}
+{% block admin_content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-portal.css', v='portal-isolation-v1') }}">
+<section class="exam-accounts-shell exam-scope-admin">
+  <header class="exam-accounts-hero"><div><span class="portal-kicker"><i class="fa-solid fa-shield-halved"></i> TAYSIIR CORE · REVIEWER ACCESS</span><h1>Xilsaarista qiimeeyaha</h1><p>{{ account.full_name }} · <strong>{{ account.username }}</strong>. Qofkani wuxuu arki doonaa oo keliya scope-yada hoose.</p></div></header>
+  <section class="portal-panel"><div class="portal-panel-head"><div><span class="portal-kicker">ACCESS MODE</span><h2>Xadka portalka</h2></div><a class="portal-link-button" href="{{ url_for('exam_registry_admin.portal_accounts') }}"><i class="fa-solid fa-arrow-left"></i> Accounts</a></div>
+    <form method="post" class="scope-mode-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="set_mode"><label class="scope-mode {{ 'scope-mode--active' if account.access_scope == 'restricted' else '' }}"><input type="radio" name="access_scope" value="restricted" {% if account.access_scope == 'restricted' %}checked{% endif %}> <span><b>Restricted</b><small>Kaliya scope-yada hoose</small></span></label><label class="scope-mode {{ 'scope-mode--active' if account.access_scope == 'all' else '' }}"><input type="radio" name="access_scope" value="all" {% if account.access_scope == 'all' %}checked{% endif %}> <span><b>Dhammaan</b><small>Dhammaan warqadaha core-ka</small></span></label><button class="portal-submit" type="submit"><i class="fa-solid fa-floppy-disk"></i> Kaydi qaabka</button></form>
+  </section>
+  <section class="portal-panel"><div class="portal-panel-head"><div><span class="portal-kicker">REVIEW SCOPE</span><h2>Ku dar xad cusub</h2></div><span class="portal-count">{{ scopes|length }} scope</span></div>
+    <form method="post" class="scope-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="add_scope">
+      <label>Macallin<select name="teacher_id"><option value="">Dhammaan macallimiinta</option>{% for item in teachers %}<option value="{{ item.id }}">{{ item.full_name }} · {{ item.teacher_code }}</option>{% endfor %}</select></label>
+      <label>Sanad<select name="academic_year_id"><option value="">Dhammaan sannadaha</option>{% for item in years %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}</select></label>
+      <label>Imtixaan<select name="exam_id"><option value="">Dhammaan imtixaannada</option>{% for item in exams %}<option value="{{ item.id }}" data-year-id="{{ item.academic_year_id }}">{{ item.name }}</option>{% endfor %}</select></label>
+      <label>Heer<select id="reviewer-level" name="academic_level_id"><option value="">Dhammaan heerarka</option>{% for item in year_levels %}<option value="{{ item.legacy_level_id }}" data-year-id="{{ item.academic_year_id }}">{{ item.name }}</option>{% endfor %}</select></label>
+      <label>Fasal<select id="reviewer-class" name="academic_class_id"><option value="">Dhammaan fasallada</option>{% for item in year_classes %}<option value="{{ item.legacy_class_id }}" data-year-id="{{ item.academic_year_level.academic_year_id }}" data-level-id="{{ item.academic_year_level.legacy_level_id }}">{{ item.name }}</option>{% endfor %}</select></label>
+      <label>Maaddo<select id="reviewer-subject" name="subject_id"><option value="">Dhammaan maaddooyinka</option>{% for item in year_subjects %}<option value="{{ item.legacy_subject_id }}" data-year-id="{{ item.academic_year_level.academic_year_id }}" data-level-id="{{ item.academic_year_level.legacy_level_id }}">{{ item.name }}</option>{% endfor %}</select></label>
+      <button class="portal-submit" type="submit"><i class="fa-solid fa-plus"></i> Ku dar scope</button>
+    </form>
+  </section>
+  <section class="portal-panel"><div class="portal-panel-head"><div><span class="portal-kicker">CURRENT RULES</span><h2>Scope-yada la kaydiyey</h2></div></div>
+    <div class="scope-table-wrap"><table class="portal-table"><thead><tr><th>Macallin</th><th>Sanad / Imtixaan</th><th>Heer / Fasal</th><th>Maaddo</th><th>Xaalad</th><th></th></tr></thead><tbody>
+      {% for item in scopes %}<tr><td>{{ item.teacher.full_name if item.teacher else 'Dhammaan macallimiinta' }}</td><td>{{ item.academic_year.name if item.academic_year else 'Dhammaan sannadaha' }}<small>{{ item.exam.name if item.exam else 'Dhammaan imtixaannada' }}</small></td><td>{{ item.academic_level.name if item.academic_level else 'Dhammaan heerarka' }}<small>{{ item.school_class.name if item.school_class else 'Dhammaan fasallada' }}</small></td><td>{{ item.subject.name if item.subject else 'Dhammaan maaddooyinka' }}</td><td><span class="portal-status portal-status--{{ 'green' if item.is_active else 'amber' }}">{{ 'Active' if item.is_active else 'Joojin' }}</span></td><td><form method="post" action="{{ url_for('exam_registry_admin.toggle_reviewer_scope', account_id=account.id, scope_id=item.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="portal-icon-button" type="submit" title="Beddel xaaladda" aria-label="Beddel xaaladda"><i class="fa-solid fa-power-off"></i></button></form></td></tr>
+      {% else %}<tr><td colspan="6"><div class="portal-empty"><i class="fa-solid fa-filter-circle-xmark"></i><strong>Weli scope lama samayn</strong><span>Restricted account-ku waxba ma arki doono ilaa scope la sameeyo.</span></div></td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+</section>
+<script>
+(() => {
+  const year = document.querySelector('select[name="academic_year_id"]');
+  const exam = document.querySelector('select[name="exam_id"]');
+  const level = document.getElementById('reviewer-level');
+  const schoolClass = document.getElementById('reviewer-class');
+  const subject = document.getElementById('reviewer-subject');
+  if (!year || !exam || !level || !schoolClass || !subject) return;
+  const read = select => Array.from(select.options).slice(1).map(option => ({
+    value: String(option.value),
+    text: option.textContent,
+    yearId: String(option.dataset.yearId || ''),
+    levelId: String(option.dataset.levelId || '')
+  }));
+  const options = { exams: read(exam), levels: read(level), classes: read(schoolClass), subjects: read(subject) };
+  const unique = items => Array.from(new Map(items.map(item => [`${item.value}:${item.yearId}:${item.levelId}`, item])).values());
+  const rebuild = (select, items, placeholder, selectedValue = '') => {
+    const current = String(selectedValue || select.value || '');
+    select.innerHTML = '';
+    const empty = document.createElement('option');
+    empty.value = '';
+    empty.textContent = placeholder;
+    select.appendChild(empty);
+    unique(items).forEach(item => {
+      const option = document.createElement('option');
+      option.value = item.value;
+      option.textContent = item.text;
+      option.dataset.yearId = item.yearId;
+      option.dataset.levelId = item.levelId;
+      select.appendChild(option);
+    });
+    if (current && Array.from(select.options).some(option => option.value === current)) select.value = current;
+  };
+  const refresh = () => {
+    const yearId = String(year.value || '');
+    const selectedLevel = String(level.value || '');
+    rebuild(exam, options.exams.filter(item => !yearId || item.yearId === yearId), 'Dhammaan imtixaannada');
+    rebuild(level, options.levels.filter(item => !yearId || item.yearId === yearId), 'Dhammaan heerarka', selectedLevel);
+    const activeLevel = String(level.value || '');
+    rebuild(schoolClass, options.classes.filter(item => (!yearId || item.yearId === yearId) && (!activeLevel || item.levelId === activeLevel)), 'Dhammaan fasallada');
+    rebuild(subject, options.subjects.filter(item => (!yearId || item.yearId === yearId) && (!activeLevel || item.levelId === activeLevel)), 'Dhammaan maaddooyinka');
+  };
+  year.addEventListener('change', () => { exam.value = ''; level.value = ''; schoolClass.value = ''; subject.value = ''; refresh(); });
+  level.addEventListener('change', () => { schoolClass.value = ''; subject.value = ''; refresh(); });
+  refresh();
+})();
+</script>
+<style>
+.exam-scope-admin .scope-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:end}
+.exam-scope-admin .scope-form label{display:grid;gap:7px;color:#365b49;font-weight:700;font-size:.85rem}
+.exam-scope-admin .scope-form select{width:100%;min-height:44px;border:1px solid #d8e8d8;border-radius:12px;padding:0 12px;background:#fff;color:#12351f;font:inherit}
+.exam-scope-admin .portal-submit{min-height:44px;border:0;border-radius:12px;background:#166534;color:#fff;font-weight:800;cursor:pointer;padding:0 16px}
+.exam-scope-admin .portal-link-button{display:inline-flex;gap:8px;align-items:center;color:#166534;background:#e3f4e5;border-radius:10px;padding:10px 14px;text-decoration:none;font-weight:800}
+.exam-scope-admin .scope-mode-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;align-items:stretch;padding:14px 0 0}
+.exam-scope-admin .scope-mode{display:flex;align-items:center;gap:12px;min-width:0;min-height:72px;border:1px solid #d8e8d8;border-radius:14px;padding:14px 16px;background:#fff;cursor:pointer;transition:border-color .18s ease,background .18s ease,box-shadow .18s ease}
+.exam-scope-admin .scope-mode:hover{border-color:#8ac59b;box-shadow:0 8px 20px rgba(21,128,61,.08)}
+.exam-scope-admin .scope-mode--active{border-color:#15803d;background:#e3f4e5;box-shadow:0 8px 20px rgba(21,128,61,.1)}
+.exam-scope-admin .scope-mode input{flex:0 0 auto;width:18px;height:18px;margin:0;accent-color:#15803d}
+.exam-scope-admin .scope-mode span{display:flex;align-items:baseline;gap:10px;min-width:0;flex-wrap:wrap}
+.exam-scope-admin .scope-mode b{color:#12351f;font-size:1rem;line-height:1.2}
+.exam-scope-admin .scope-mode small,.exam-scope-admin .portal-table small{display:block;color:#5d7a66;margin-top:3px;line-height:1.35}
+.exam-scope-admin .scope-mode-form .portal-submit{width:100%;min-width:190px;align-self:stretch}
+.exam-scope-admin .scope-table-wrap{overflow:auto}
+@media(max-width:760px){.exam-scope-admin .scope-form{grid-template-columns:1fr}.exam-scope-admin .scope-mode-form{grid-template-columns:1fr}.exam-scope-admin .scope-mode,.exam-scope-admin .scope-mode-form .portal-submit{width:100%}}
+</style>
+{% endblock %}

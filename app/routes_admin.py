@@ -273,6 +273,13 @@ def dashboard():
                 StudentPortalAccessCode.status.in_(("draft", "pending"))
             ).count(),
         }
+        try:
+            from .models import SchoolExamSubmission
+            stats["pending_exam_papers"] = SchoolExamSubmission.query.filter(
+                SchoolExamSubmission.status.in_(("submitted", "under_review", "returned"))
+            ).count()
+        except Exception:
+            stats["pending_exam_papers"] = 0
         latest_results = (
             Result.query
             .options(
@@ -291,6 +298,7 @@ def dashboard():
             "students": 0, "classes": 0, "exams": 0, "published": 0, "subjects": 0, "locked": 0,
             "results": 0, "published_results": 0, "teachers": 0, "attendance": 0,
             "active_assignments": 0, "pending_submissions": 0, "portal_codes_pending": 0,
+            "pending_exam_papers": 0,
         }
         latest_results = []
 

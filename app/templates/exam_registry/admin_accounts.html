@@ -1,0 +1,22 @@
+{% extends "admin/base.html" %}
+{% block page_title %}Portal-lada imtixaannada{% endblock %}
+{% block admin_content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-portal.css', v='portal-isolation-v1') }}">
+<section class="exam-accounts-shell">
+  <header class="exam-accounts-hero"><div><span class="portal-kicker"><i class="fa-solid fa-user-shield"></i> TAYSIIR CORE · EXAM REGISTRY</span><h1>Accounts-ka portal-lada imtixaannada</h1><p>Qiimeeyaha iyo daabacaha waxay helayaan portals gooni ah; login-koodu ma geli karo admin ama Invigilator.</p></div></header>
+  <div class="portal-link-grid">
+    <a href="{{ url_for('exam_review_portal.review_portal_login') }}"><i class="fa-solid fa-shield-halved"></i><span><b>Portalka Qiimeeyaha</b><small>/exam-review/login</small></span><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+    <a href="{{ url_for('exam_print_portal.print_portal_login') }}"><i class="fa-solid fa-print"></i><span><b>Portalka Daabacaha</b><small>/exam-print/login</small></span><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+    <a href="{{ url_for('exam_registry_admin.teacher_assignments') }}"><i class="fa-solid fa-link"></i><span><b>Xilsaarista macallimiinta</b><small>Heer · Fasal · Maaddo</small></span><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+  </div>
+  <section class="portal-panel">
+    <div class="portal-panel-head"><div><span class="portal-kicker">PORTAL ACCOUNTS</span><h2>Liiska accounts-ka</h2></div><span class="portal-count">{{ accounts|length }} account</span></div>
+    <div class="portal-account-form"><form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Magaca buuxa<input name="full_name" required placeholder="Tusaale: Guddi Qiimeyn"></label><label>Username<input name="username" required autocomplete="off" placeholder="qiimeeye01"></label><label>Portal<select name="portal_type" required><option value="reviewer">Qiimeeye / Kormeere</option><option value="printer">Daabace</option></select></label><label>Password<input name="password" type="password" minlength="8" required autocomplete="new-password" placeholder="Ugu yaraan 8 xaraf"></label><button class="portal-submit" type="submit"><i class="fa-solid fa-user-plus"></i> Samee account</button></form></div>
+    <div class="portal-table-wrap"><table class="portal-table"><thead><tr><th>Qofka</th><th>Portal</th><th>Xaalad</th><th>Login ugu dambeeyey</th><th></th></tr></thead><tbody>
+      {% for account in accounts %}<tr><td><strong>{{ account.full_name }}</strong><small>{{ account.username }}</small></td><td><span class="portal-status portal-status--{{ 'violet' if account.portal_type == 'reviewer' else 'teal' }}">{{ 'Qiimeeye' if account.portal_type == 'reviewer' else 'Daabace' }}</span>{% if account.portal_type == 'reviewer' %}<a class="account-scope-link" href="{{ url_for('exam_registry_admin.reviewer_scopes', account_id=account.id) }}"><i class="fa-solid fa-filter"></i> Maamul scope</a>{% endif %}</td><td><span class="portal-status portal-status--{{ 'green' if account.status == 'active' else 'amber' }}">{{ account.status }}</span><small>{{ 'Restricted' if account.access_scope == 'restricted' else 'Dhammaan' if account.portal_type == 'reviewer' else 'Core queue' }}</small></td><td>{{ account.last_login_at.strftime('%d/%m/%Y · %I:%M %p') if account.last_login_at else 'Weli lama gelin' }}</td><td><form method="post" action="{{ url_for('exam_registry_admin.toggle_portal_account', account_id=account.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="portal-icon-button" type="submit" title="Beddel xaaladda" aria-label="Beddel xaaladda"><i class="fa-solid fa-power-off"></i></button></form></td></tr>
+      {% else %}<tr><td colspan="5"><div class="portal-empty"><i class="fa-solid fa-user-lock"></i><strong>Weli account lama samayn</strong><span>Samee account ka hor inta aan portalka lala wadaagin qiimeeyaha ama daabacaha.</span></div></td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+</section>
+<style>.account-scope-link{display:inline-flex;gap:5px;align-items:center;margin-top:8px;color:#166534;font-size:.78rem;font-weight:800;text-decoration:none}.account-scope-link:hover{text-decoration:underline}</style>
+{% endblock %}

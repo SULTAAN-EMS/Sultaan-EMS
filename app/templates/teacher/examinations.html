@@ -1,7 +1,7 @@
 {% extends "teacher/base.html" %}
 {% block teacher_content %}
 <section class="panel glass-card">
-  <div class="section-heading"><span><i class="fa-solid fa-file-circle-check"></i></span><div><h2>Examinations</h2><p>Published results within your assigned scope</p></div></div>
+  <div class="section-heading"><span><i class="fa-solid fa-file-circle-check"></i></span><div><h2>Examinations</h2><p>Published results within your assigned scope</p></div><a class="btn pri" href="{{ url_for('exam_registry_teacher.index') }}"><i class="fa-solid fa-file-signature"></i> Xareynta imtixaanka</a></div>
   <div class="responsive-table">
     <table class="premium-table">
       <thead>

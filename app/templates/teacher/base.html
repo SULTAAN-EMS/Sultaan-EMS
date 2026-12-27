@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% set ssn_teacher_entry = active_endpoint in ['teacher_portal.ssn_result_entry', 'teacher_portal.ssn_qr_scanner'] %}
+{% set exam_registry_page = active_endpoint.startswith('exam_registry_teacher.') %}
 {% set teacher_brand_name = ssn_organization.name if ssn_teacher_entry and ssn_organization else ('SSN · Midowga Imtixaanka Dhexe' if ssn_teacher_entry else (ui_settings.school_name or 'Taysiir International Schools')) %}
 {% set teacher_brand_name_so = 'SSN · Waaxda Natiijooyinka' if ssn_teacher_entry else (ui_settings.school_name_so or 'Dugsiyada Caalamiga ah ee Taysiir') %}
 {% set teacher_brand_logo = ssn_organization.logo_path if ssn_teacher_entry and ssn_organization else (ui_settings.admin_logo_path or ui_settings.logo_path) %}
@@ -11,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-announcement.css', v='teacher-announcement-emerald-20261203-4') }}">
-<header class="teacher-portal-bar{% if active_endpoint == 'teacher_portal.result_entry' %} teacher-portal-bar--result-entry{% endif %}">
+{% if not exam_registry_page %}<header class="teacher-portal-bar{% if active_endpoint == 'teacher_portal.result_entry' %} teacher-portal-bar--result-entry{% endif %}">
   <a class="teacher-brand{% if ssn_teacher_entry %} teacher-brand--ssn{% endif %}" href="{{ url_for('teacher_portal.ssn_result_entry') if ssn_teacher_entry else url_for('teacher_portal.result_entry') }}" aria-label="{{ teacher_brand_name }} - Portalka Macallinka">
     <span class="brand-logo" aria-hidden="true">
       {% if teacher_brand_logo %}
@@ -46,7 +47,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button type="submit" class="icon-btn teacher-back-login" title="Dib-u-noqo" aria-label="Dib-u-noqo, kuna noqo gelitaanka macallinka"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></button>
   </form>
-</header>
+</header>{% endif %}
 <div id="teacher-announcement-shell" class="teacher-announcement-shell" hidden
      data-feed-url="{{ url_for('teacher_portal.teacher_notifications_feed') }}"
      data-read-base="{{ url_for('teacher_portal.mark_teacher_notification_read', announcement_id=0) }}"
@@ -91,7 +92,8 @@
   </div>
 </div>
 <main class="teacher-main{% if active_endpoint == 'teacher_portal.result_entry' %} teacher-main-results{% endif %}">
-  {% if active_endpoint != 'teacher_portal.result_entry' and not ssn_teacher_entry %}<header class="teacher-top glass-card">
+  {# Exam-registry has its own standalone hero; avoid the duplicate Results header and password action here. #}
+  {% if active_endpoint != 'teacher_portal.result_entry' and not ssn_teacher_entry and not active_endpoint.startswith('exam_registry_teacher.') %}<header class="teacher-top glass-card">
     <div class="teacher-top-main">
       {% if active_endpoint == 'teacher_portal.result_entry' %}
         <span class="teacher-top-mark" aria-hidden="true"><i class="fa-solid fa-pen-to-square"></i></span>

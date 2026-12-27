@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Qiimeynta imtixaannada{% endblock %}
+{% block extra_head %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-portal.css', v='qiimeeye-reference-v2') }}">
+{% endblock %}
+{% block body_class %}exam-standalone-body{% endblock %}
+{% block content %}
+{% macro somali_datetime(value) -%}
+  {% if value %}{% set days = {'0': 'Axad', '1': 'Isniin', '2': 'Talaado', '3': 'Arbaco', '4': 'Khamiis', '5': 'Jimco', '6': 'Sabti'} %}{% set months = {'01': 'Janaayo', '02': 'Febraayo', '03': 'Maarso', '04': 'Abriil', '05': 'Maajo', '06': 'Juun', '07': 'Luulyo', '08': 'Agoosto', '09': 'Sebteembar', '10': 'Oktoobar', '11': 'Nofeembar', '12': 'Diseembar'} %}{{ days.get(value.strftime('%w'), '-') }}, {{ months.get(value.strftime('%m'), '-') }} {{ value.strftime('%d, %Y · %I:%M %p') }}{% else %}-{% endif %}
+{%- endmacro %}
+{% macro status_icon(status) -%}
+  {% if status == 'submitted' %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/></svg>
+  {% elif status in ['under_review', 'review_started'] %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+  {% elif status == 'approved' %}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="6"/><path d="M9 14l-2 7 5-3 5 3-2-7"/></svg>
+  {% elif status == 'printed' %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H3V8h18v9h-4M7 14h10v7H7z"/></svg>
+  {% else %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5M4 12h11a5 5 0 0 1 5 5"/></svg>
+  {% endif %}
+{%- endmacro %}
+{% set org_so = settings.school_name_so if settings is defined and settings.school_name_so else 'DUGSIYADA CAALAMIGA AH EE TAYSIIR (TIS)' %}
+{% set org_ar = settings.school_name_ar if settings is defined and settings.school_name_ar else 'مدارس تيسير العالمية' %}
+{% set org_en = settings.school_name if settings is defined and settings.school_name else 'Taysiir International Schools' %}
+{% set all_count = stats.get('submitted', 0) + stats.get('under_review', 0) + stats.get('returned', 0) + stats.get('approved', 0) %}
+{% set step_index = {'submitted': 0, 'under_review': 1, 'returned': 1, 'approved': 2, 'printed': 3} %}
+<main class="qiimeeye" data-theme="4">
+  <header class="qiimeeye-header"><div class="qiimeeye-wrap">
+    <div class="qiimeeye-brand"><img src="{{ url_for('static', filename='images/taysiir-school-icon-192.png') }}" alt="Logo-ga {{ org_so }}"><div><b>{{ org_so }}</b><span lang="ar" dir="rtl">{{ org_ar }}</span><small>{{ org_en }}</small></div></div>
+    <div class="qiimeeye-reviewer"><div class="qiimeeye-avatar" aria-hidden="true">{{ account.full_name[:2]|upper }}</div><div class="qiimeeye-reviewer-copy"><b>{{ account.full_name }}</b><span>Qiimeeye Imtixaan</span><small>@{{ account.username }}</small></div><a class="qiimeeye-logout" href="{{ url_for('exam_review_portal.review_portal_logout') }}" title="Ka bax" aria-label="Ka bax"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/></svg></a></div>
+    <div class="qiimeeye-title-block"><div class="qiimeeye-title-kicker"><i aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8 12l2.5 2.5L16 9"/></svg></i><span>WAAXDA QIIMEYNTA IMTIXAANNADA</span></div><p>Hubi, qiimee, kadibna ansixi ama u celi macallinka.</p></div>
+  </div></header>
+  <div class="qiimeeye-wrap qiimeeye-content">
+    {% with messages = get_flashed_messages(with_categories=true) %}{% for category, message in messages %}<div class="qiimeeye-alert qiimeeye-alert--{{ category }}" role="status"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm-1 5h2v6h-2zm0 8h2v2h-2z"/></svg><span>{{ message }}</span></div>{% endfor %}{% endwith %}
+    <section class="qiimeeye-stats" aria-label="Xaaladaha warqadaha">
+      {% for item in [('Cusub', stats.get('submitted', 0), 'send', 'blue', 'submitted'), ('Dib-u-eegis', stats.get('under_review', 0), 'eye', 'gold', 'under_review'), ('La ansixiyey', stats.get('approved', 0), 'seal', 'green', 'approved'), ('Loo celiyey', stats.get('returned', 0), 'back', 'red', 'returned')] %}
+      <a class="qiimeeye-stat {% if request.args.get('status', '') == item[4] %}is-active{% endif %}" href="{{ url_for('exam_review_portal.review_portal_index', status=item[4]) }}"><i class="qiimeeye-icon qiimeeye-icon--{{ item[3] }}">{% if item[2] == 'send' %}<svg viewBox="0 0 24 24"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/></svg>{% elif item[2] == 'seal' %}<svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="6"/><path d="M9 14l-2 7 5-3 5 3-2-7"/></svg>{% elif item[2] == 'eye' %}<svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>{% else %}<svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h11a5 5 0 0 1 5 5"/></svg>{% endif %}</i><strong>{{ item[1] }}</strong><span>{{ item[0] }}</span></a>
+      {% endfor %}
+    </section>
+    <form class="qiimeeye-search" method="get" action="{{ url_for('exam_review_portal.review_portal_index') }}"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input name="q" type="search" value="{{ request.args.get('q', '') }}" placeholder="Raadi maaddo ama fasal" aria-label="Raadi maaddo ama fasal">{% if request.args.get('status') %}<input type="hidden" name="status" value="{{ request.args.get('status') }}">{% endif %}{% if request.args.get('q') %}<a href="{{ url_for('exam_review_portal.review_portal_index', status=request.args.get('status', '')) if request.args.get('status') else url_for('exam_review_portal.review_portal_index') }}" title="Nadiifi raadinta" aria-label="Nadiifi raadinta">×</a>{% endif %}</form>
+     {% set current_status = request.args.get('status', '') %}<nav class="qiimeeye-chips" aria-label="Shaandhee warqadaha">{% for label, value, icon, tone in [('Cusub', 'submitted', 'send', 'blue'), ('Dib-u-eegis', 'under_review', 'eye', 'gold'), ('La ansixiyey', 'approved', 'seal', 'green'), ('La daabacay', 'printed', 'print', 'violet'), ('Loo celiyey', 'returned', 'back', 'red')] %}<a class="{% if current_status == value %}is-active{% endif %}" href="{{ url_for('exam_review_portal.review_portal_index', q=request.args.get('q', '')) if current_status == value else url_for('exam_review_portal.review_portal_index', status=value, q=request.args.get('q', '')) }}" title="{% if current_status == value %}Ku noqo dhammaan warqadaha{% else %}Shaandhee: {{ label }}{% endif %}"><i class="qiimeeye-chip-icon qiimeeye-chip-icon--{{ tone }}" aria-hidden="true">{% if icon == 'send' %}<svg viewBox="0 0 24 24"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/></svg>{% elif icon == 'eye' %}<svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>{% elif icon == 'seal' %}<svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="6"/><path d="M9 14l-2 7 5 3-2-7"/></svg>{% elif icon == 'print' %}<svg viewBox="0 0 24 24"><path d="M7 8V3h10v5M7 17H3V8h18v9h-4M7 14h10v7H7z"/></svg>{% else %}<svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h11a5 5 0 0 1 5 5"/></svg>{% endif %}</i><span>{{ label }}</span></a>{% endfor %}</nav>
+    <section class="qiimeeye-list" aria-labelledby="queue-title"><div class="qiimeeye-section-title"><div><h2 id="queue-title">Warqadaha imtixaanka</h2></div><b>{{ rows|length }} warqadood</b></div>
+    {% for row in rows %}
+      {% set subject_name = row.subject.name if row.subject else 'Maaddo' %}{% set subject_key = subject_name|lower %}
+      {% set subject_class = 'language' %}
+      {% if 'xisaab' in subject_key or 'math' in subject_key %}{% set subject_class = 'math' %}
+      {% elif 'physics' in subject_key or 'fisikis' in subject_key or 'fiisigis' in subject_key %}{% set subject_class = 'physics' %}
+      {% elif 'geography' in subject_key or 'juqraafi' in subject_key %}{% set subject_class = 'geography' %}
+      {% elif 'history' in subject_key or 'taariikh' in subject_key or 'histrory' in subject_key %}{% set subject_class = 'history' %}
+      {% elif 'arabic' in subject_key or 'carabi' in subject_key or 'عربي' in subject_key or 'العربية' in subject_key or 'اللغة' in subject_key %}{% set subject_class = 'arabic' %}
+      {% elif 'tarbiy' in subject_key or 'tarbiya' in subject_key or 'islam' in subject_key or 'التربية' in subject_key or 'اسلام' in subject_key %}{% set subject_class = 'islamic' %}
+      {% elif 'english' in subject_key or 'ingiriis' in subject_key %}{% set subject_class = 'english' %}
+      {% elif 'bayoloji' in subject_key or 'biology' in subject_key %}{% set subject_class = 'biology' %}
+      {% elif 'kimistari' in subject_key or 'chemistry' in subject_key or 'chem' in subject_key %}{% set subject_class = 'chemistry' %}
+      {% elif 'business' in subject_key or 'ganacsi' in subject_key %}{% set subject_class = 'business' %}
+      {% elif 'technology' in subject_key or 'teknooloji' in subject_key or 'ict' in subject_key or 'computer' in subject_key %}{% set subject_class = 'technology' %}
+      {% elif 'saynis' in subject_key or 'science' in subject_key %}{% set subject_class = 'science' %}
+      {% elif 'cilmi bulsho' in subject_key or 'social studies' in subject_key %}{% set subject_class = 'social' %}{% endif %}
+      {% set level_name = row.academic_level.name if row.academic_level else (row.school_class.academic_level.name if row.school_class and row.school_class.academic_level else '-') %}{% set active_step = step_index.get(row.status, 0) %}
+      <article class="qiimeeye-paper"><div class="qiimeeye-subject" data-subject="{{ subject_key }}"><span class="qiimeeye-subject-icon qiimeeye-subject-icon--{{ subject_class }}">{% if subject_class == 'math' %}<i class="fa-solid fa-calculator" aria-hidden="true"></i>{% elif subject_class == 'physics' %}<i class="fa-solid fa-atom" aria-hidden="true"></i>{% elif subject_class == 'geography' %}<i class="fa-solid fa-globe-africa" aria-hidden="true"></i>{% elif subject_class == 'history' %}<i class="fa-solid fa-landmark" aria-hidden="true"></i>{% elif subject_class == 'arabic' %}<span class="qiimeeye-arabic-icon" aria-hidden="true">ع</span>{% elif subject_class == 'islamic' %}<i class="fa-solid fa-mosque" aria-hidden="true"></i>{% elif subject_class == 'english' %}<i class="fa-solid fa-language" aria-hidden="true"></i>{% elif subject_class == 'biology' %}<i class="fa-solid fa-dna" aria-hidden="true"></i>{% elif subject_class == 'chemistry' %}<i class="fa-solid fa-flask" aria-hidden="true"></i>{% elif subject_class == 'business' %}<i class="fa-solid fa-briefcase" aria-hidden="true"></i>{% elif subject_class == 'technology' %}<i class="fa-solid fa-laptop-code" aria-hidden="true"></i>{% elif subject_class == 'science' %}<i class="fa-solid fa-microscope" aria-hidden="true"></i>{% elif subject_class == 'social' %}<i class="fa-solid fa-users" aria-hidden="true"></i>{% else %}<i class="fa-solid fa-language" aria-hidden="true"></i>{% endif %}</span><div class="qiimeeye-grow"><small>Maaddada</small><h3>{{ subject_name }}</h3></div><button class="qiimeeye-paper-status qiimeeye-paper-status--{{ status_tones.get(row.status, 'neutral') }}" type="button" title="Faahfaahinta: {{ status_labels.get(row.status, row.status) }}" aria-label="Faahfaahinta: {{ status_labels.get(row.status, row.status) }}" data-status-dialog data-status-label="{{ status_labels.get(row.status, row.status) }}" data-status-tone="{{ status_tones.get(row.status, 'neutral') }}">{{ status_icon(row.status) }}<span>{{ status_labels.get(row.status, row.status) }}</span></button><a class="qiimeeye-open" href="{{ url_for('exam_review_portal.review_portal_detail', submission_id=row.id) }}" title="Fur faahfaahinta" aria-label="Fur faahfaahinta"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M10 6H5v13h13v-5"/></svg></a><div class="qiimeeye-exam-line"><b><svg viewBox="0 0 24 24"><path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6"/></svg>{{ row.title }}</b></div></div>
+      <div class="qiimeeye-teacher"><div class="qiimeeye-avatar qiimeeye-avatar--small">{{ row.teacher.full_name[:2]|upper }}</div><div class="qiimeeye-grow"><b>{{ row.teacher.full_name }}</b><small>Macallin · {{ row.teacher.teacher_code }}</small></div></div>
+       <div class="qiimeeye-meta"><span><i class="qiimeeye-meta-icon qiimeeye-meta-icon--level" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 9.5 12 4l9 5.5L12 15 3 9.5Z"/><path d="M7 12v5.2c2.9 2.2 7.1 2.2 10 0V12M21 10v6"/></svg></i><small>Heerka</small><b>{{ level_name }}</b></span><span><i class="qiimeeye-meta-icon qiimeeye-meta-icon--class" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 4v16"/></svg></i><small>Fasalka</small><b>{{ row.school_class.name if row.school_class else '-' }}</b></span><span><i class="qiimeeye-meta-icon qiimeeye-meta-icon--time" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg></i><small>Waqtiga la gudbiyey</small><b>{{ somali_datetime(row.submitted_at or row.updated_at) }}</b></span></div>
+      <div class="qiimeeye-steps" aria-label="Horumarka warqadda">{% for label in ['Gudbin', 'Dib-u-eegis', 'Ansixin', 'Daabacaad'] %}<div class="{% if loop.index0 <= active_step %}is-on{% endif %}"><i>{% if loop.index0 == 0 %}<svg viewBox="0 0 24 24"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/></svg>{% elif loop.index0 == 1 %}<svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>{% elif loop.index0 == 2 %}<svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="6"/><path d="M9 14l-2 7 5-3 5 3-2-7"/></svg>{% else %}<svg viewBox="0 0 24 24"><path d="M7 8V3h10v5M7 17H3V8h18v9h-4M7 14h10v7H7z"/></svg>{% endif %}</i>{{ label }}</div>{% endfor %}</div></article>
+    {% else %}<div class="qiimeeye-empty"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm-1 5h2v6h-2zm0 8h2v2h-2z"/></svg><strong>Warqad lama helin</strong><span>Weli paper ku jira shaandhadan ma jiro.</span></div>{% endfor %}</section>
+</div>
+<dialog class="qiimeeye-status-dialog" id="qiimeeye-status-dialog" aria-labelledby="qiimeeye-status-dialog-title"><div class="qiimeeye-status-dialog-inner"><button class="qiimeeye-status-dialog-close" type="button" data-status-dialog-close aria-label="Xir"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button><div class="qiimeeye-status-dialog-content"><span class="qiimeeye-dialog-status-icon" data-status-dialog-icon aria-hidden="true"></span><div><small>Xaaladda warqadda</small><h2 id="qiimeeye-status-dialog-title" data-status-dialog-label></h2><p>Halkan waxaad ka arki kartaa xaaladda hadda ee warqaddan.</p></div></div></div></dialog>
+<script>
+(() => {
+  const dialog = document.getElementById('qiimeeye-status-dialog');
+  if (!dialog) return;
+  const icon = dialog.querySelector('[data-status-dialog-icon]');
+  const label = dialog.querySelector('[data-status-dialog-label]');
+  const close = () => dialog.close();
+  document.querySelectorAll('[data-status-dialog]').forEach(button => {
+    button.addEventListener('click', () => {
+      const sourceIcon = button.querySelector('svg');
+      icon.className = `qiimeeye-dialog-status-icon qiimeeye-dialog-status-icon--${button.dataset.statusTone || 'neutral'}`;
+      icon.replaceChildren(sourceIcon ? sourceIcon.cloneNode(true) : document.createElement('span'));
+      label.textContent = button.dataset.statusLabel || '';
+      dialog.showModal();
+    });
+  });
+  dialog.querySelector('[data-status-dialog-close]').addEventListener('click', close);
+  dialog.addEventListener('click', event => { if (event.target === dialog) close(); });
+})();
+</script>
+</main>
+{% endblock %}

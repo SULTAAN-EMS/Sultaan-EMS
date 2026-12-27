@@ -14,6 +14,12 @@ from migrations.phase_70_ssn_reference_code_backfill import upgrade as backfill_
 from migrations.phase_71_ssn_canonical_level_class import upgrade as canonicalize_ssn_level_class
 from migrations.phase_72_ssn_multi_teacher_subject_assignments import upgrade as make_ssn_multi_teacher_subject_assignments
 from migrations.phase_73_ssn_result_read_indexes import upgrade as make_ssn_result_read_indexes
+from migrations.phase_75_school_exam_registry import upgrade as make_school_exam_registry
+from migrations.phase_76_school_exam_portal_accounts import upgrade as make_school_exam_portal_accounts
+from migrations.phase_77_school_exam_structure import upgrade as make_school_exam_structure
+from migrations.phase_78_school_exam_scope_restrictions import upgrade as make_school_exam_scope_restrictions
+from migrations.phase_79_remove_core_exam_demo_classes import upgrade as remove_core_exam_demo_classes
+from migrations.phase_80_remove_year_exam_demo_classes import upgrade as remove_year_exam_demo_classes
 
 apply_teacher_result_report_migrations(os.getenv("DATABASE_URL"))
 # The local SQLite process does not use the production migration chain, but it
@@ -39,6 +45,21 @@ canonicalize_ssn_level_class()
 make_ssn_multi_teacher_subject_assignments()
 # Keep the SSN review/control-center read path indexed as the result volume grows.
 make_ssn_result_read_indexes()
+# Taysiir core school-exam paper registry; independent from all SSN tables.
+make_school_exam_registry()
+# Reviewer and printer credentials are isolated from admin and invigilator
+# sessions. Their nullable links keep existing paper history untouched.
+make_school_exam_portal_accounts()
+# Keep submitted sections and other marks available in the teacher detail view.
+# The new columns are nullable so old papers remain unchanged.
+make_school_exam_structure()
+# Exact core teacher assignments and isolated reviewer scopes. This migration
+# is additive and does not touch any SSN tables.
+make_school_exam_scope_restrictions()
+# Remove only the three explicit core exam UI-demo classes and their demo
+# paper; this does not touch SSN or real teacher/student records.
+remove_core_exam_demo_classes()
+remove_year_exam_demo_classes()
 
 app = create_app()
 

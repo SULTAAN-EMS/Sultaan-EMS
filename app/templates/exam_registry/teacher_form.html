@@ -1,0 +1,92 @@
+{% extends "teacher/base.html" %}
+{% block teacher_filters %}{% endblock %}
+{% block teacher_content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry.css', v='core-exam-registry-v1') }}">
+<section class="exam-registry-shell exam-registry-shell--narrow">
+  <header class="exam-registry-hero exam-registry-hero--compact">
+    <div class="exam-registry-hero__copy"><h2>{{ 'Dib u gudbi imtixaanka' if submission else 'Gudbi imtixaan cusub' }}</h2></div>
+    <a class="exam-icon-btn exam-icon-btn--light" href="{{ url_for('exam_registry_teacher.detail', submission_id=submission.id) if submission else url_for('exam_registry_teacher.index') }}" title="Dib u noqo" aria-label="Dib u noqo"><i class="fa-solid fa-arrow-left"></i></a>
+  </header>
+  <form class="exam-registry-form" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="exam-form-grid">
+      <label>Sanad-dugsiyeed<select id="exam-year" name="academic_year_id" required {% if submission %}disabled{% endif %}><option value="">Dooro sanad</option>{% for item in years %}<option value="{{ item.id }}" {% if submission and submission.academic_year_id == item.id or not submission and item.is_current %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+      <label>Nuuca imtixaanka<select id="exam-name" name="exam_id" required {% if submission %}disabled{% endif %}><option value="">Dooro nuuca imtixaanka</option>{% for item in exams %}<option value="{{ item.id }}" {% if submission and submission.exam_id == item.id %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+      <label>Heerka<select id="exam-level" name="academic_level_id" required {% if submission %}disabled{% endif %}><option value="">Marka hore dooro imtixaan</option>{% if submission %}{% for item in levels %}{% if item.id == submission.academic_level_id %}<option value="{{ item.id }}" selected>{{ item.name }}</option>{% endif %}{% endfor %}{% endif %}</select></label>
+      <label>Fasalka<select id="exam-class" name="academic_class_id" required {% if submission %}disabled{% endif %}><option value="">Dooro fasal</option>{% for item in classes %}<option value="{{ item.id }}" data-level-id="{{ item.academic_level_id }}" {% if submission and submission.academic_class_id == item.id %}selected{% endif %}>{{ item.name }}{% if item.academic_level %} · {{ item.academic_level.name }}{% endif %}</option>{% endfor %}</select></label>
+      <label>Maaddada<select id="exam-subject" name="subject_id" required {% if submission %}disabled{% endif %}><option value="">Dooro maaddo</option>{% for item in subjects %}<option value="{{ item.id }}" {% if submission and submission.subject_id == item.id %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+      <label>Muddada (daqiiqo)<input name="duration_minutes" type="number" min="1" max="600" value="{{ submission.duration_minutes or '' if submission else '' }}" placeholder="120"></label>
+      <label>Max marks<input name="max_marks" type="number" min="0.01" max="1000" step="0.01" value="{{ submission.max_marks if submission else '100' }}" required></label>
+      <label class="exam-form-wide">Cinwaanka warqadda<input name="title" value="{{ submission.title if submission else '' }}" placeholder="Waxaa si automatic ah looga dhisi karaa imtixaan + maaddo + fasal"></label>
+      <label class="exam-file-field exam-form-wide"><span>Warqadda imtixaanka{% if submission %} · geli nuqulka cusub{% endif %}</span><input name="paper" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx" required><small><i class="fa-solid fa-shield-halved"></i> PDF, DOC, DOCX, PPT ama PPTX · ugu badnaan 5 MB</small></label>
+    </div>
+    <p id="exam-assignment-hint" class="exam-form-hint" role="status"></p>
+    {% if submission and submission.review_note %}<div class="exam-return-note"><i class="fa-solid fa-message"></i><div><strong>Fariinta guddiga</strong><p>{{ submission.review_note }}</p></div></div>{% endif %}
+    <div class="exam-form-actions"><a class="exam-registry-action exam-registry-action--soft" href="{{ url_for('exam_registry_teacher.detail', submission_id=submission.id) if submission else url_for('exam_registry_teacher.index') }}"><i class="fa-solid fa-xmark"></i> Jooji</a><button class="exam-registry-action exam-registry-action--primary" type="submit" {% if not assignment_scopes and not submission %}disabled title="Admin assignment ayaa loo baahan yahay"{% endif %}><i class="fa-solid fa-paper-plane"></i> {{ 'Dib u gudbi paper-ka' if submission else 'Gudbi paper-ka' }}</button></div>
+  </form>
+</section>
+<script>
+(() => {
+  const scopes = {{ assignment_scopes|default([])|tojson }};
+  const year = document.getElementById('exam-year');
+  const exam = document.getElementById('exam-name');
+  const level = document.getElementById('exam-level');
+  const schoolClass = document.getElementById('exam-class');
+  const subject = document.getElementById('exam-subject');
+  const hint = document.getElementById('exam-assignment-hint');
+  const locked = {{ 'true' if submission else 'false' }};
+  const initial = {
+    level: '{{ submission.academic_level_id if submission else '' }}',
+    classId: '{{ submission.academic_class_id if submission else '' }}',
+    subject: '{{ submission.subject_id if submission else '' }}'
+  };
+
+  const unique = (items, key) => Array.from(new Map(items.map(item => [item[key], item])).values());
+  const writeOptions = (select, values, placeholder, selectedValue) => {
+    const current = String(selectedValue || select.value || '');
+    select.innerHTML = '';
+    const empty = document.createElement('option');
+    empty.value = '';
+    empty.textContent = placeholder;
+    select.appendChild(empty);
+    values.forEach(item => {
+      const option = document.createElement('option');
+      option.value = item.id;
+      option.textContent = item.name;
+      if (String(item.id) === current) option.selected = true;
+      select.appendChild(option);
+    });
+    if (current && !values.some(item => String(item.id) === current)) select.value = '';
+    select.disabled = locked || values.length === 0;
+  };
+
+  const scoped = () => scopes.filter(item => String(item.year_id) === year.value && String(item.exam_id) === exam.value);
+  const refresh = (keepInitial = false) => {
+    const base = scoped();
+    const levels = unique(base.map(item => ({ id: item.level_id, name: item.level_name })), 'id');
+    const chosenLevel = level.value || (keepInitial ? initial.level : '');
+    writeOptions(level, levels, base.length ? 'Dooro heer' : 'Admin assignment lama siin', chosenLevel);
+    const levelRows = base.filter(item => !level.value || String(item.level_id) === level.value);
+    const classes = unique(levelRows.map(item => ({ id: item.class_id, name: item.class_name })), 'id');
+    const chosenClass = schoolClass.value || (keepInitial ? initial.classId : '');
+    writeOptions(schoolClass, classes, classes.length ? 'Dooro fasal' : 'Dooro heer marka hore', chosenClass);
+    const classRows = levelRows.filter(item => !schoolClass.value || String(item.class_id) === schoolClass.value);
+    const subjects = unique(classRows.map(item => ({ id: item.subject_id, name: item.subject_name })), 'id');
+    const chosenSubject = subject.value || (keepInitial ? initial.subject : '');
+    writeOptions(subject, subjects, subjects.length ? 'Dooro maaddo' : 'Dooro fasal marka hore', chosenSubject);
+    if (!scopes.length) {
+      hint.textContent = 'Weli admin-ku macallinkan uma samayn xilsaaris gaar ah oo Heer + Fasal + Maaddo ah.';
+      hint.hidden = false;
+    } else if (!base.length && year.value && exam.value) {
+      hint.textContent = 'Imtixaankan sannadkan kuma jiro xilsaaristaada saxda ah.';
+      hint.hidden = false;
+    } else {
+      hint.hidden = true;
+    }
+  };
+  [year, exam].forEach(element => element.addEventListener('change', () => refresh(false)));
+  [level, schoolClass].forEach(element => element.addEventListener('change', () => refresh(false)));
+  refresh(true);
+})();
+</script>
+{% endblock %}

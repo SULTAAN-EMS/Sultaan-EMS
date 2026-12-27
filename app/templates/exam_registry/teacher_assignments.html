@@ -1,0 +1,101 @@
+{% extends "admin/base.html" %}
+{% block page_title %}Xilsaarista macallimiinta{% endblock %}
+{% block admin_content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-portal.css', v='portal-isolation-v1') }}">
+<section class="exam-accounts-shell exam-scope-admin">
+  <header class="exam-accounts-hero"><div><span class="portal-kicker"><i class="fa-solid fa-sliders"></i> TAYSIIR CORE · EXAM REGISTRY</span><h1>Xilsaarista macallimiinta</h1><p>Macallin kasta waxaa loo sameeyaa isku-dar sax ah: Heer + Fasal + Maaddo + Imtixaan.</p></div></header>
+  <section class="portal-panel">
+    <div class="portal-panel-head"><div><span class="portal-kicker">EXACT TEACHER SCOPE</span><h2>Samee xilsaaris cusub</h2></div><a class="portal-link-button" href="{{ url_for('exam_registry_admin.portal_accounts') }}"><i class="fa-solid fa-user-shield"></i> Portal accounts</a></div>
+    <form method="post" class="scope-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Macallin<select name="teacher_id" required><option value="">Dooro macallin</option>{% for item in teachers %}<option value="{{ item.id }}">{{ item.full_name }} · {{ item.teacher_code }}</option>{% endfor %}</select></label>
+      <label>Sanad-dugsiyeed<select id="assignment-year" name="academic_year_id" required><option value="">Dooro sanad</option>{% for item in years %}<option value="{{ item.id }}" {% if item.is_current %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+      <label>Nuuca imtixaanka<select id="assignment-exam" name="exam_id" required><option value="">Marka hore dooro sanad</option>{% for item in exams %}<option value="{{ item.id }}" data-year-id="{{ item.academic_year_id }}">{{ item.name }}</option>{% endfor %}</select></label>
+      <label>Heer<select id="assignment-level" name="academic_level_id" required><option value="">Marka hore dooro sanad</option>{% for item in year_levels %}<option value="{{ item.id }}" data-year-id="{{ item.academic_year_id }}">{{ item.name }}</option>{% endfor %}</select></label>
+      <label>Fasal<select id="assignment-class" name="academic_class_id" required><option value="">Marka hore dooro heer</option>{% for item in year_classes %}<option value="{{ item.id }}" data-year-id="{{ item.academic_year_level.academic_year_id }}" data-level-id="{{ item.academic_year_level_id }}">{{ item.name }} · {{ item.academic_year_level.name }}</option>{% endfor %}</select></label>
+      <label>Maaddo<select id="assignment-subject" name="subject_id" required><option value="">Marka hore dooro heer</option>{% for item in year_subjects %}<option value="{{ item.id }}" data-year-id="{{ item.academic_year_level.academic_year_id }}" data-level-id="{{ item.academic_year_level_id }}">{{ item.name }} · {{ item.academic_year_level.name }}</option>{% endfor %}</select></label>
+      <button class="portal-submit" type="submit"><i class="fa-solid fa-link"></i> Kaydi xilsaarista</button>
+    </form>
+  </section>
+  <section class="portal-panel"><div class="portal-panel-head"><div><span class="portal-kicker">ACTIVE + INACTIVE</span><h2>Liiska xilsaarista saxda ah</h2></div><span class="portal-count">{{ assignments|length }} assignment</span></div>
+    <div class="scope-table-wrap"><table class="portal-table"><thead><tr><th>Macallin</th><th>Imtixaan / Sanad</th><th>Heer</th><th>Fasal</th><th>Maaddo</th><th>Xaalad</th><th></th></tr></thead><tbody>
+      {% for item in assignments %}<tr><td><strong>{{ item.teacher.full_name }}</strong><small>{{ item.teacher.teacher_code }}</small></td><td><strong>{{ item.exam.name }}</strong><small>{{ item.academic_year.name }}</small></td><td>{{ item.academic_level.name }}</td><td>{{ item.school_class.name }}</td><td>{{ item.subject.name }}</td><td><span class="portal-status portal-status--{{ 'green' if item.is_active else 'amber' }}">{{ 'Active' if item.is_active else 'Joojin' }}</span></td><td><form method="post" action="{{ url_for('exam_registry_admin.toggle_teacher_assignment', assignment_id=item.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="portal-icon-button" type="submit" title="Beddel xaaladda" aria-label="Beddel xaaladda"><i class="fa-solid fa-power-off"></i></button></form></td></tr>
+      {% else %}<tr><td colspan="7"><div class="portal-empty"><i class="fa-solid fa-link-slash"></i><strong>Weli xilsaaris sax ah lama samayn</strong><span>Macallinku ma gudbin karo paper ilaa assignment-kan la sameeyo.</span></div></td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+</section>
+<script>
+(() => {
+  const year = document.getElementById('assignment-year');
+  const exam = document.getElementById('assignment-exam');
+  const level = document.getElementById('assignment-level');
+  const schoolClass = document.getElementById('assignment-class');
+  const subject = document.getElementById('assignment-subject');
+  if (!year || !exam || !level || !schoolClass || !subject) return;
+
+  // Read the server-rendered options once. Rebuilding from the live select
+  // would lose the source options after the first filter pass.
+  const readOptions = (select) => Array.from(select.options).slice(1).map(option => ({
+    value: String(option.value),
+    text: option.textContent,
+    yearId: String(option.dataset.yearId || ''),
+    levelId: String(option.dataset.levelId || '')
+  }));
+  const options = {
+    exams: readOptions(exam),
+    levels: readOptions(level),
+    classes: readOptions(schoolClass),
+    subjects: readOptions(subject)
+  };
+  const rebuild = (select, items, placeholder, selectedValue = '') => {
+    select.innerHTML = '';
+    const empty = document.createElement('option');
+    empty.value = '';
+    empty.textContent = placeholder;
+    select.appendChild(empty);
+    items.forEach(item => {
+      const option = document.createElement('option');
+      option.value = item.value;
+      option.textContent = item.text;
+      option.dataset.yearId = item.yearId;
+      option.dataset.levelId = item.levelId;
+      select.appendChild(option);
+    });
+    if (selectedValue && items.some(item => item.value === String(selectedValue))) {
+      select.value = String(selectedValue);
+    }
+  };
+  const selectedYearId = () => String(year.value || '');
+  const refreshExams = () => {
+    const yearId = selectedYearId();
+    rebuild(exam, options.exams.filter(item => !yearId || item.yearId === yearId), yearId ? 'Dooro imtixaan' : 'Marka hore dooro sanad');
+  };
+  const refreshLevels = () => {
+    const yearId = selectedYearId();
+    const levelId = String(level.value || '');
+    rebuild(level, options.levels.filter(item => !!yearId && item.yearId === yearId), yearId ? 'Dooro heer' : 'Marka hore dooro sanad', levelId);
+  };
+  const refreshDependents = () => {
+    // The selected year-level is already year-scoped. Use its id as the
+    // canonical join key so duplicate display names across years cannot make
+    // the dependent selects appear empty.
+    const activeLevelId = String(level.value || '');
+    rebuild(schoolClass, options.classes.filter(item => !!activeLevelId && item.levelId === activeLevelId), activeLevelId ? 'Dooro fasal' : 'Marka hore dooro heer');
+    rebuild(subject, options.subjects.filter(item => !!activeLevelId && item.levelId === activeLevelId), activeLevelId ? 'Dooro maaddo' : 'Marka hore dooro heer');
+  };
+  year.addEventListener('change', () => { exam.value = ''; level.value = ''; schoolClass.value = ''; subject.value = ''; refreshExams(); refreshLevels(); refreshDependents(); });
+  level.addEventListener('change', () => { schoolClass.value = ''; subject.value = ''; refreshDependents(); });
+  refreshExams();
+  refreshLevels();
+  refreshDependents();
+})();
+</script>
+<style>
+.exam-scope-admin .scope-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:end}
+.exam-scope-admin .scope-form label{display:grid;gap:7px;color:#365b49;font-weight:700;font-size:.85rem}
+.exam-scope-admin .scope-form select{width:100%;min-height:44px;border:1px solid #d8e8d8;border-radius:12px;padding:0 12px;background:#fff;color:#12351f;font:inherit}
+.exam-scope-admin .scope-form .portal-submit{grid-column:1 / -1;justify-self:center;min-height:44px;min-width:240px;margin-top:6px;border:0;border-radius:12px;background:#166534;color:#fff;font-weight:800;cursor:pointer}
+.exam-scope-admin .portal-link-button{display:inline-flex;gap:8px;align-items:center;color:#166534;background:#e3f4e5;border-radius:10px;padding:10px 14px;text-decoration:none;font-weight:800}
+.exam-scope-admin .scope-table-wrap{overflow:auto}.exam-scope-admin .portal-table small{display:block;color:#5d7a66;margin-top:3px}
+@media(max-width:760px){.exam-scope-admin .scope-form{grid-template-columns:1fr}.exam-scope-admin .scope-form .portal-submit{grid-column:1;justify-self:stretch;min-width:0}.exam-scope-admin .portal-panel-head{align-items:flex-start;gap:12px;flex-wrap:wrap}}
+</style>
+{% endblock %}

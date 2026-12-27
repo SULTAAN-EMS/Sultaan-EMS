@@ -31,6 +31,9 @@ def apply_teacher_result_report_migrations(database_url):
     from migrations.phase_64_ssn_teacher_subject_bridges import upgrade as add_ssn_teacher_subject_bridges
     from migrations.phase_65_ssn_exam_teacher_scope import upgrade as add_ssn_exam_teacher_scope
     from migrations.phase_72_ssn_multi_teacher_subject_assignments import upgrade as add_ssn_multi_teacher_subject_assignments
+    from migrations.phase_78_school_exam_scope_restrictions import upgrade as add_school_exam_scope_restrictions
+    from migrations.phase_79_remove_core_exam_demo_classes import upgrade as remove_core_exam_demo_classes
+    from migrations.phase_80_remove_year_exam_demo_classes import upgrade as remove_year_exam_demo_classes
     create_reports()
     extend_reasons()
     # The Render service starts through ``run:app``. Keep the announcement
@@ -57,5 +60,8 @@ def apply_teacher_result_report_migrations(database_url):
     # teacher constraint with the multi-subject scope key.
     add_ssn_exam_teacher_scope()
     add_ssn_multi_teacher_subject_assignments()
+    add_school_exam_scope_restrictions()
+    remove_core_exam_demo_classes()
+    remove_year_exam_demo_classes()
     release_deleted_ssn_ids()
     return True
