@@ -2,8 +2,8 @@
 {% block teacher_filters %}{% endblock %}
 {% block teacher_content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry.css', v='core-exam-registry-v1') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-overrides.css', v='core-exam-overrides-v4-4564661') }}">
-<style>.exam-registry-shell .exam-form-summary{grid-template-columns:repeat(4,minmax(0,1fr));position:static;min-height:94px}.exam-registry-shell .exam-form-summary__limit{grid-column:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;margin:0;padding:0;border:0}.exam-registry-shell .exam-form-summary__limit strong{display:block}.exam-registry-shell .exam-form-inline-error{display:flex;align-items:flex-start;gap:9px;margin:18px 24px 0;padding:12px 14px;border:1px solid #fecdd3;border-radius:13px;background:#fff1f2;color:#b4232e;font-weight:800;line-height:1.45}.exam-registry-shell .exam-form-inline-error i{padding-top:2px}.exam-registry-shell .exam-form-hint{margin:0 24px 16px;color:#b4232e;font-size:.84rem;font-weight:800}.exam-registry-shell .exam-form-summary:not(.is-over-limit) .exam-form-summary__limit{color:#08785e}.exam-registry-shell .exam-form-summary.is-over-limit .exam-form-summary__limit{color:#b4232e}@media(max-width:650px){.exam-registry-shell .exam-form-summary{grid-template-columns:repeat(2,minmax(0,1fr));min-height:120px}}</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-overrides.css', v='exam-limit-dialog-v1-2bcd9fd') }}">
+<style>.exam-registry-shell .exam-form-summary{grid-template-columns:repeat(4,minmax(0,1fr));position:static;min-height:94px}.exam-registry-shell .exam-form-summary__limit{grid-column:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;margin:0;padding:0;border:0}.exam-registry-shell .exam-form-summary__limit strong{display:block}.exam-registry-shell .exam-form-inline-error{display:flex;align-items:flex-start;gap:9px;margin:18px 24px 0;padding:12px 14px;border:1px solid #fecdd3;border-radius:13px;background:#fff1f2;color:#b4232e;font-weight:800;line-height:1.45}.exam-registry-shell .exam-form-inline-error i{padding-top:2px}.exam-registry-shell .exam-form-hint{margin:0 24px 16px;color:#b4232e;font-size:.84rem;font-weight:800}.exam-registry-shell .exam-form-summary:not(.is-over-limit):not(.is-under-limit) .exam-form-summary__limit{color:#08785e}.exam-registry-shell .exam-form-summary.is-over-limit .exam-form-summary__limit{color:#b4232e}.exam-registry-shell .exam-form-summary.is-under-limit .exam-form-summary__limit{color:#9a6700}@media(max-width:650px){.exam-registry-shell .exam-form-summary{grid-template-columns:repeat(2,minmax(0,1fr));min-height:120px}}</style>
 <section class="exam-registry-shell exam-registry-shell--narrow">
   {% set form_state = form_state|default({}) %}
   {% set selected_year_id = form_state.get('academic_year_id') or (submission.academic_year_id if submission else '') %}
@@ -47,6 +47,17 @@
     {% if submission and submission.review_note %}<div class="exam-return-note"><i class="fa-solid fa-message"></i><div><strong>Fariinta guddiga</strong><p>{{ submission.review_note }}</p></div></div>{% endif %}
     <div class="exam-form-actions"><a class="exam-registry-action exam-registry-action--soft" href="{{ url_for('exam_registry_teacher.detail', submission_id=submission.id) if submission else url_for('exam_registry_teacher.index') }}"><i class="fa-solid fa-xmark"></i> Jooji</a><button class="exam-registry-action exam-registry-action--primary" type="submit" {% if not assignment_scopes and not submission %}disabled title="Admin assignment ayaa loo baahan yahay"{% endif %}><i class="fa-solid fa-paper-plane"></i> {{ 'Dib u gudbi paper-ka' if submission else 'Gudbi paper-ka' }}</button></div>
   </form>
+  <dialog class="exam-limit-dialog" id="exam-limit-dialog" aria-labelledby="exam-limit-dialog-title">
+    <div class="exam-limit-dialog__inner">
+      <button class="exam-limit-dialog__close" type="button" data-close-limit-dialog aria-label="Xir">×</button>
+      <div class="exam-limit-dialog__icon"><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i></div>
+      <p class="exam-limit-dialog__eyebrow">XADKA MAAMULKA</p>
+      <h2 id="exam-limit-dialog-title">Max score-ka lama dhammaystirin</h2>
+      <p id="exam-limit-dialog-copy">Wadarta qaybaha iyo darajooyinka kale waa inay si buuxda ula mid noqdaan max score-ka maamulka.</p>
+      <div class="exam-limit-dialog__numbers"><div><small>Wadarta la qoray</small><b id="exam-limit-dialog-total">0</b></div><div><small>Max score-ka</small><b id="exam-limit-dialog-limit">0</b></div></div>
+      <button class="exam-limit-dialog__ok" type="button" data-close-limit-dialog>Haye, sax dhibcaha</button>
+    </div>
+  </dialog>
 </section>
 <script>
 (() => {
@@ -129,6 +140,10 @@
   const markingLimitLabel = markingLimitBox.querySelector('span');
   const summary = document.querySelector('.exam-form-summary');
   const hint = document.getElementById('exam-assignment-hint');
+  const limitDialog = document.getElementById('exam-limit-dialog');
+  const limitDialogCopy = document.getElementById('exam-limit-dialog-copy');
+  const limitDialogTotal = document.getElementById('exam-limit-dialog-total');
+  const limitDialogLimit = document.getElementById('exam-limit-dialog-limit');
   const submitButton = form.querySelector('button[type="submit"]');
   const scopeRows = {{ assignment_scopes|default([])|tojson }};
   const initialSections = {{ (submission.exam_sections if submission else form_state.get('sections', []))|tojson }};
@@ -138,6 +153,7 @@
   const colors = ['#3b82f6','#8b5cf6','#ec4899','#f59e0b','#10b981'];
   const format = value => Number(value || 0).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
   let totalsOverLimit = false;
+  let totalsUnderLimit = false;
   const currentMarkingLimit = () => {
     const values = {
       year_id: document.getElementById('exam-year').value,
@@ -150,6 +166,18 @@
     const limit = scope ? Number(scope.max_marks) : NaN;
     return Number.isFinite(limit) && limit > 0 ? limit : null;
   };
+  const showLimitDialog = (limit, total) => {
+    if (!limitDialog) return;
+    const difference = limit - total;
+    limitDialogTotal.textContent = format(total);
+    limitDialogLimit.textContent = format(limit);
+    limitDialogCopy.textContent = difference > 0.0001
+      ? `Wadarta hadda waa ${format(total)}. Waxaa ka dhiman ${format(difference)} si ay ula mid noqoto max score-ka maamulka.`
+      : `Wadarta hadda waa ${format(total)}. Waxay ka badan tahay max score-ka maamulka ${format(limit)}.`;
+    if (!limitDialog.open) limitDialog.showModal();
+  };
+  document.querySelectorAll('[data-close-limit-dialog]').forEach(button => button.addEventListener('click', () => limitDialog?.close()));
+  limitDialog?.addEventListener('click', event => { if (event.target === limitDialog) limitDialog.close(); });
   const sectionMarkup = (index, data = {}) => {
     const item = document.createElement('article');
     item.className = 'exam-form-part';
@@ -187,24 +215,37 @@
     otherMarksJson.value = JSON.stringify(extras);
     const limit = currentMarkingLimit();
     totalsOverLimit = limit !== null && total > limit + 0.0001;
+    totalsUnderLimit = limit !== null && total < limit - 0.0001;
+    const totalsAtLimit = limit !== null && !totalsOverLimit && !totalsUnderLimit;
     summary.classList.toggle('is-over-limit', totalsOverLimit);
+    summary.classList.toggle('is-under-limit', totalsUnderLimit);
+    summary.classList.toggle('is-at-limit', totalsAtLimit);
     markingLimitBox.hidden = limit === null;
     if (limit !== null) {
       grandTotalInput.max = limit.toFixed(2);
       markingLimitText.textContent = format(limit);
-      markingLimitLabel.textContent = total ? `Xadka · Hadhay ${format(Math.max(limit - total, 0))}` : 'Xadka maamulka';
+      markingLimitLabel.textContent = totalsOverLimit
+        ? `Xadka · Dhaafay ${format(total - limit)}`
+        : totalsUnderLimit
+          ? `Xadka · Ka dhiman ${format(limit - total)}`
+          : 'Xadka · Waa la buuxiyey';
       markingLimitBox.classList.toggle('is-over-limit', totalsOverLimit);
+      markingLimitBox.classList.toggle('is-under-limit', totalsUnderLimit);
+      markingLimitBox.classList.toggle('is-at-limit', totalsAtLimit);
       parts.querySelectorAll('.form-question-mark').forEach(input => { input.max = String(limit); });
       extra.querySelectorAll('.form-extra-mark').forEach(input => { input.max = String(limit); });
     } else {
-      markingLimitBox.classList.remove('is-over-limit');
+      markingLimitBox.classList.remove('is-over-limit', 'is-under-limit', 'is-at-limit');
       grandTotalInput.removeAttribute('max');
     }
-    if (!locked && scopeRows.length) submitButton.disabled = totalsOverLimit;
+    if (!locked && scopeRows.length) submitButton.disabled = false;
     if (totalsOverLimit) {
-      hint.textContent = `Wadarta Qaab-dhismeedka iyo Darajooyinka kale kama badnaan karto ${format(limit)} dhibcood.`;
+      hint.textContent = `Wadarta hadda waxay dhaaftay max score-ka ${format(limit)} dhibcood.`;
       hint.hidden = false;
-    } else if (hint.textContent.startsWith('Wadarta Qaab-dhismeedka')) {
+    } else if (totalsUnderLimit) {
+      hint.textContent = `Wadarta hadda ${format(total)} · Max score ${format(limit)} · Ka dhiman ${format(limit - total)}.`;
+      hint.hidden = false;
+    } else if (hint.textContent.startsWith('Wadarta hadda')) {
       hint.textContent = '';
       hint.hidden = true;
     }
@@ -230,11 +271,16 @@
   ['exam-year', 'exam-name', 'exam-level', 'exam-class', 'exam-subject'].forEach(id => document.getElementById(id).addEventListener('change', updateTotals));
   form.addEventListener('submit', event => {
     updateTotals();
-    if (!parts.children.length || !Number(grandTotalInput.value || 0) || totalsOverLimit) {
+    const total = Number(grandTotalInput.value || 0);
+    const limit = currentMarkingLimit();
+    const mismatch = limit !== null && Math.abs(total - limit) > 0.0001;
+    if (!parts.children.length || !total || mismatch) {
       event.preventDefault();
-      hint.textContent = totalsOverLimit
-        ? `Wadarta Qaab-dhismeedka iyo Darajooyinka kale kama badnaan karto ${format(currentMarkingLimit())} dhibcood.`
-        : 'Fadlan buuxi ugu yaraan hal qayb iyo dhibcaheeda.';
+      if (mismatch) {
+        showLimitDialog(limit, total);
+      } else {
+        hint.textContent = 'Fadlan buuxi ugu yaraan hal qayb iyo dhibcaheeda.';
+      }
       hint.hidden = false;
     }
   });

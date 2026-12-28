@@ -373,8 +373,14 @@ def _form_structure(max_marks_limit=None):
         value = float((request.form.get("max_marks") or str(max_marks_limit or 100)).replace(",", "."))
         if value <= 0 or value > 1000:
             raise ValueError("Wadarta dhibcuhu waa inay u dhexeeyaan 0 iyo 1000.")
-        if max_marks_limit is not None and value > max_marks_limit + 0.0001:
-            raise ValueError(f"Wadarta dhibcuhu kama badnaan karto xadka maamulka ee {max_marks_limit:.2f}.")
+        if max_marks_limit is not None:
+            if value > max_marks_limit + 0.0001:
+                raise ValueError(f"Wadarta dhibcuhu kama badnaan karto xadka maamulka ee {max_marks_limit:.2f}.")
+            if value < max_marks_limit - 0.0001:
+                raise ValueError(
+                    f"Wadarta dhibcuhu waa inay si buuxda u noqotaa {max_marks_limit:.2f}. "
+                    f"Hadda waa {value:.2f}; waxaa ka dhiman {max_marks_limit - value:.2f}."
+                )
         return [], [], value
     try:
         sections = json.loads(sections_raw)
@@ -411,8 +417,15 @@ def _form_structure(max_marks_limit=None):
     total = section_total + other_total
     if total <= 0 or total > 1000:
         raise ValueError("Wadarta guud waa inay u dhexeyso 0 iyo 1000.")
-    if max_marks_limit is not None and total > max_marks_limit + 0.0001:
-        raise ValueError(f"Wadarta dhibcuhu kama badnaan karto xadka maamulka ee {max_marks_limit:.2f}.")
+    if max_marks_limit is not None:
+        if total > max_marks_limit + 0.0001:
+            raise ValueError(f"Wadarta dhibcuhu kama badnaan karto xadka maamulka ee {max_marks_limit:.2f}.")
+        if total < max_marks_limit - 0.0001:
+            difference = max_marks_limit - total
+            raise ValueError(
+                f"Wadarta dhibcuhu waa inay si buuxda u noqotaa {max_marks_limit:.2f}. "
+                f"Hadda waa {total:.2f}; waxaa ka dhiman {difference:.2f}."
+            )
     return sections, extras, total
 
 
