@@ -2,7 +2,7 @@
 {% block teacher_filters %}{% endblock %}
 {% block teacher_content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-reference.css', v='kayn-exact-v25-4564661') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-overrides.css', v='core-exam-overrides-v4-4564661') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-overrides.css', v='exam-submit-dialog-v1-0119025') }}">
 {% macro subject_icon(subject_name, class_name='') -%}
   {% set name = (subject_name or '')|lower %}
   {% set class_text = (class_name or '')|lower %}
