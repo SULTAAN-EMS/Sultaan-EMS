@@ -3,7 +3,10 @@
 {% set exam_registry_page = active_endpoint.startswith('exam_registry_teacher.') %}
 {% set teacher_brand_name = ssn_organization.name if ssn_teacher_entry and ssn_organization else ('SSN · Midowga Imtixaanka Dhexe' if ssn_teacher_entry else (ui_settings.school_name or 'Taysiir International Schools')) %}
 {% set teacher_brand_name_so = 'SSN · Waaxda Natiijooyinka' if ssn_teacher_entry else (ui_settings.school_name_so or 'Dugsiyada Caalamiga ah ee Taysiir') %}
-{% set teacher_brand_logo = ssn_organization.logo_path if ssn_teacher_entry and ssn_organization else (ui_settings.admin_logo_path or ui_settings.logo_path) %}
+{# The teacher exam registry is school-facing: prefer the school logo and
+   use the admin logo only when no school logo is configured. #}
+{% set teacher_brand_logo = ssn_organization.logo_path if ssn_teacher_entry and ssn_organization else (ui_settings.logo_path or ui_settings.admin_logo_path) %}
+{% set teacher_brand_fallback_logo = asset_url(ui_settings.admin_logo_path) if ui_settings.admin_logo_path and ui_settings.admin_logo_path != teacher_brand_logo else url_for('static', filename='images/taysiir-school-icon-512.png') %}
 {% block body_class %}teacher-body {{ 'teacher-ssn-body' if ssn_teacher_entry else '' }} {{ 'teacher-results-body' if active_endpoint == 'teacher_portal.result_entry' else '' }} {{ 'theme-dark' if active_endpoint != 'teacher_portal.result_entry' and teacher_theme == 'dark' else 'theme-light' }}{% endblock %}
 {% block title %}{% block teacher_title %}{{ page_title }}{% endblock %} | {{ teacher_brand_name }}{% endblock %}
 {% block content %}
@@ -16,7 +19,7 @@
   <a class="teacher-brand{% if ssn_teacher_entry %} teacher-brand--ssn{% endif %}" href="{{ url_for('teacher_portal.ssn_result_entry') if ssn_teacher_entry else url_for('teacher_portal.result_entry') }}" aria-label="{{ teacher_brand_name }} - Portalka Macallinka">
     <span class="brand-logo" aria-hidden="true">
       {% if teacher_brand_logo %}
-        <img src="{{ asset_url(teacher_brand_logo) }}" alt="" data-fallback-src="{{ asset_url(ui_settings.admin_logo_path) if not ssn_teacher_entry and ui_settings.admin_logo_path and ui_settings.admin_logo_path != teacher_brand_logo else '' }}" onerror="if(this.dataset.fallbackSrc&&!this.dataset.fallbackTried){this.dataset.fallbackTried='1';this.src=this.dataset.fallbackSrc;}else{this.hidden=true;this.nextElementSibling.hidden=false;}">
+        <img src="{{ asset_url(teacher_brand_logo) }}" alt="Logo-ga dugsiga" loading="eager" decoding="async" data-fallback-src="{{ teacher_brand_fallback_logo }}" onerror="if(this.dataset.fallbackSrc&&!this.dataset.fallbackTried){this.dataset.fallbackTried='1';this.src=this.dataset.fallbackSrc;}else{this.hidden=true;this.nextElementSibling.hidden=false;}">
       {% endif %}
       <i class="fa-solid {{ 'fa-shield-halved' if ssn_teacher_entry else 'fa-school' }}" {% if teacher_brand_logo %}hidden{% endif %}></i>
     </span>
