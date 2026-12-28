@@ -1,30 +1,42 @@
 {% extends "base.html" %}
 {% block title %}{{ page_title }}{% endblock %}
 {% block extra_head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-portal.css', v='portal-isolation-v1') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-portal.css', v='portal-login-reference-v2') }}">
 {% endblock %}
 {% block body_class %}exam-standalone-body{% endblock %}
 {% block content %}
-<main class="portal-login-page">
-  <section class="portal-login-card">
-    <div class="portal-brand-mark"><i class="fa-solid {{ 'fa-shield-halved' if portal_type == 'reviewer' else 'fa-print' }}"></i></div>
-    <span class="portal-kicker">TAYSIIR CORE · EXAM REGISTRY</span>
-    <h1>{{ page_title }}</h1>
-    <p>{{ portal_subtitle }}</p>
-    <div class="portal-boundary"><i class="fa-solid fa-lock"></i><span>Portal gooni ah · ma aha Admin ama Invigilator</span></div>
+<main class="core-exam-login">
+  <section class="core-exam-login__card" aria-labelledby="portal-login-title">
+    <div class="core-exam-login__logo-wrap">
+      <img src="{{ url_for('static', filename='images/taysiir-school-icon-192.png') }}" alt="Logo-ga Taysiir International Schools">
+    </div>
+    <p class="core-exam-login__kicker"><i class="fa-solid {{ 'fa-shield-halved' if portal_type == 'reviewer' else 'fa-print' }}" aria-hidden="true"></i> TAYSIIR INTERNATIONAL SCHOOLS</p>
+    <h1 id="portal-login-title">{{ page_title }}</h1>
     {% with messages = get_flashed_messages(with_categories=true) %}
-      {% for category, message in messages %}<div class="portal-alert portal-alert--{{ category }}" role="alert"><i class="fa-solid fa-circle-exclamation"></i>{{ message }}</div>{% endfor %}
+      {% for category, message in messages %}
+        <div class="core-exam-login__alert core-exam-login__alert--{{ category }}" role="alert">
+          <i class="fa-solid {{ 'fa-circle-check' if category == 'success' else 'fa-circle-exclamation' }}" aria-hidden="true"></i>
+          <span>{{ message }}</span>
+        </div>
+      {% endfor %}
     {% endwith %}
-    <form method="post" class="portal-login-form" autocomplete="on">
+    <form method="post" class="core-exam-login__form" autocomplete="on">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="next" value="{{ next_url }}">
-      <label for="username">Username-ka</label>
-      <div class="portal-input"><i class="fa-solid fa-user"></i><input id="username" name="username" type="text" required autocomplete="username" placeholder="Geli username-ka"></div>
-      <label for="password">Password-ka</label>
-      <div class="portal-input"><i class="fa-solid fa-key"></i><input id="password" name="password" type="password" required autocomplete="current-password" placeholder="Geli password-ka"></div>
-      <button type="submit" class="portal-submit"><i class="fa-solid fa-arrow-right-to-bracket"></i> Gal portalka</button>
+      <label for="username">Username</label>
+      <div class="core-exam-login__input"><i class="fa-solid fa-user" aria-hidden="true"></i><input id="username" name="username" type="text" required autocomplete="username" placeholder="Geli username-ka"></div>
+      <label for="password">Password</label>
+      <div class="core-exam-login__input"><i class="fa-solid fa-key" aria-hidden="true"></i><input id="password" name="password" type="password" required autocomplete="current-password" placeholder="Geli password-ka"></div>
+      <label class="core-exam-login__show"><input type="checkbox" data-show-password> <span>Muuji password-ka</span></label>
+      <button type="submit" class="core-exam-login__submit"><i class="fa-solid fa-arrow-right-to-bracket" aria-hidden="true"></i> Gal portalka</button>
     </form>
-    <small class="portal-login-note">Account-kan waxaa maamula maamulka Taysiir Core.</small>
   </section>
 </main>
+<script>
+(() => {
+  const toggle = document.querySelector('[data-show-password]');
+  const password = document.getElementById('password');
+  if (toggle && password) toggle.addEventListener('change', () => { password.type = toggle.checked ? 'text' : 'password'; });
+})();
+</script>
 {% endblock %}

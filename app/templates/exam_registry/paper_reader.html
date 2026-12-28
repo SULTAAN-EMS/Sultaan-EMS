@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ portal_title }} · {{ submission.title }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-portal.css', v='paper-reader-v1') }}">{% endblock %}
+{% block body_class %}exam-standalone-body{% endblock %}
+{% block content %}
+<main class="exam-paper-reader">
+  <header class="paper-reader-header"><div><span class="portal-kicker">TAYSIIR CORE · EXAM REGISTRY</span><h1>{{ portal_title }}</h1><p>{{ submission.title }}</p></div><a class="portal-header-back" href="{{ back_url }}" title="Dib-u-noqo" aria-label="Dib-u-noqo"><i class="fa-solid fa-arrow-left"></i></a></header>
+  {% if is_deleted %}<div class="reader-state reader-state--deleted"><i class="fa-solid fa-trash-can"></i><span>Warqaddan macallinku wuu tirtiray. Waa la akhrin karaa, laakiin lama ansixin karo lamana daabici karo.</span></div>{% endif %}
+  <section class="reader-card">
+    <div class="reader-meta"><span><small>Maaddo</small><b>{{ submission.subject.name if submission.subject else '-' }}</b></span><span><small>Heer / Fasal</small><b>{{ submission.academic_level.name if submission.academic_level else (submission.school_class.academic_level.name if submission.school_class and submission.school_class.academic_level else '-') }} · {{ submission.school_class.name if submission.school_class else '-' }}</b></span><span><small>Macallin</small><b>{{ submission.teacher.full_name }}</b></span><span><small>Faylka</small><b class="reader-wrap">{{ submission.original_filename }}</b></span></div>
+    <div class="reader-actions"><a class="portal-text-button portal-text-button--download" href="{{ download_url }}"><i class="fa-solid fa-download"></i> La Dag Imtixaanka</a>{% if submission.original_filename.lower().endswith('.pdf') %}<span class="reader-hint"><i class="fa-solid fa-eye"></i> PDF akhris toos ah</span>{% endif %}</div>
+    {% if submission.original_filename.lower().endswith('.pdf') %}<iframe class="paper-frame" src="{{ download_url }}?inline=1" title="Akhri {{ submission.title }}"></iframe>{% else %}<div class="reader-nonpdf"><i class="fa-solid fa-file-lines"></i><h2>Faylka waa {{ submission.original_filename.rsplit('.', 1)[-1]|upper }}</h2><p>Browser-ku si toos ah uma akhriyo nuucan faylka ah. Isticmaal “La Dag Imtixaanka” si aad ugu furto barnaamijka ku habboon.</p></div>{% endif %}
+  </section>
+</main>
+{% endblock %}

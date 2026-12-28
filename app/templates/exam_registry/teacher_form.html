@@ -2,24 +2,47 @@
 {% block teacher_filters %}{% endblock %}
 {% block teacher_content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry.css', v='core-exam-registry-v1') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-overrides.css', v='core-exam-overrides-v3') }}">
+<style>.exam-registry-shell .exam-form-summary{grid-template-columns:repeat(4,minmax(0,1fr));position:static;min-height:94px}.exam-registry-shell .exam-form-summary__limit{grid-column:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;margin:0;padding:0;border:0}.exam-registry-shell .exam-form-summary__limit strong{display:block}.exam-registry-shell .exam-form-inline-error{display:flex;align-items:flex-start;gap:9px;margin:18px 24px 0;padding:12px 14px;border:1px solid #fecdd3;border-radius:13px;background:#fff1f2;color:#b4232e;font-weight:800;line-height:1.45}.exam-registry-shell .exam-form-inline-error i{padding-top:2px}.exam-registry-shell .exam-form-hint{margin:0 24px 16px;color:#b4232e;font-size:.84rem;font-weight:800}.exam-registry-shell .exam-form-summary:not(.is-over-limit) .exam-form-summary__limit{color:#08785e}.exam-registry-shell .exam-form-summary.is-over-limit .exam-form-summary__limit{color:#b4232e}@media(max-width:650px){.exam-registry-shell .exam-form-summary{grid-template-columns:repeat(2,minmax(0,1fr));min-height:120px}}</style>
 <section class="exam-registry-shell exam-registry-shell--narrow">
+  {% set form_state = form_state|default({}) %}
+  {% set selected_year_id = form_state.get('academic_year_id') or (submission.academic_year_id if submission else '') %}
+  {% set selected_exam_id = form_state.get('exam_id') or (submission.exam_id if submission else '') %}
+  {% set selected_level_id = form_state.get('academic_level_id') or (submission.academic_level_id if submission else '') %}
+  {% set selected_class_id = form_state.get('academic_class_id') or (submission.academic_class_id if submission else '') %}
+  {% set selected_subject_id = form_state.get('subject_id') or (submission.subject_id if submission else '') %}
   <header class="exam-registry-hero exam-registry-hero--compact">
     <div class="exam-registry-hero__copy"><h2>{{ 'Dib u gudbi imtixaanka' if submission else 'Gudbi imtixaan cusub' }}</h2></div>
     <a class="exam-icon-btn exam-icon-btn--light" href="{{ url_for('exam_registry_teacher.detail', submission_id=submission.id) if submission else url_for('exam_registry_teacher.index') }}" title="Dib u noqo" aria-label="Dib u noqo"><i class="fa-solid fa-arrow-left"></i></a>
   </header>
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}<div class="exam-registry-toast exam-registry-toast--{{ category }}" role="status"><i class="fa-solid {% if category == 'success' %}fa-circle-check{% else %}fa-circle-exclamation{% endif %}"></i><span>{{ message }}</span></div>{% endfor %}
+  {% endwith %}
   <form class="exam-registry-form" method="post" enctype="multipart/form-data">
+    {% if form_error %}<div class="exam-form-inline-error" role="alert"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span>{{ form_error }}</span></div>{% endif %}
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="sections_json" id="form-sections-json">
+    <input type="hidden" name="other_marks_json" id="form-other-marks-json">
+    <input type="hidden" name="max_marks" id="form-grand-total-input">
     <div class="exam-form-grid">
-      <label>Sanad-dugsiyeed<select id="exam-year" name="academic_year_id" required {% if submission %}disabled{% endif %}><option value="">Dooro sanad</option>{% for item in years %}<option value="{{ item.id }}" {% if submission and submission.academic_year_id == item.id or not submission and item.is_current %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
-      <label>Nuuca imtixaanka<select id="exam-name" name="exam_id" required {% if submission %}disabled{% endif %}><option value="">Dooro nuuca imtixaanka</option>{% for item in exams %}<option value="{{ item.id }}" {% if submission and submission.exam_id == item.id %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
-      <label>Heerka<select id="exam-level" name="academic_level_id" required {% if submission %}disabled{% endif %}><option value="">Marka hore dooro imtixaan</option>{% if submission %}{% for item in levels %}{% if item.id == submission.academic_level_id %}<option value="{{ item.id }}" selected>{{ item.name }}</option>{% endif %}{% endfor %}{% endif %}</select></label>
-      <label>Fasalka<select id="exam-class" name="academic_class_id" required {% if submission %}disabled{% endif %}><option value="">Dooro fasal</option>{% for item in classes %}<option value="{{ item.id }}" data-level-id="{{ item.academic_level_id }}" {% if submission and submission.academic_class_id == item.id %}selected{% endif %}>{{ item.name }}{% if item.academic_level %} · {{ item.academic_level.name }}{% endif %}</option>{% endfor %}</select></label>
-      <label>Maaddada<select id="exam-subject" name="subject_id" required {% if submission %}disabled{% endif %}><option value="">Dooro maaddo</option>{% for item in subjects %}<option value="{{ item.id }}" {% if submission and submission.subject_id == item.id %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
-      <label>Muddada (daqiiqo)<input name="duration_minutes" type="number" min="1" max="600" value="{{ submission.duration_minutes or '' if submission else '' }}" placeholder="120"></label>
-      <label>Max marks<input name="max_marks" type="number" min="0.01" max="1000" step="0.01" value="{{ submission.max_marks if submission else '100' }}" required></label>
-      <label class="exam-form-wide">Cinwaanka warqadda<input name="title" value="{{ submission.title if submission else '' }}" placeholder="Waxaa si automatic ah looga dhisi karaa imtixaan + maaddo + fasal"></label>
-      <label class="exam-file-field exam-form-wide"><span>Warqadda imtixaanka{% if submission %} · geli nuqulka cusub{% endif %}</span><input name="paper" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx" required><small><i class="fa-solid fa-shield-halved"></i> PDF, DOC, DOCX, PPT ama PPTX · ugu badnaan 5 MB</small></label>
+      <label><span>Sanad-dugsiyeed <span class="exam-required" aria-hidden="true">*</span></span><select id="exam-year" name="academic_year_id" required {% if submission %}disabled{% endif %}><option value="">Dooro sanad</option>{% for item in years %}<option value="{{ item.id }}" {% if item.id|string == selected_year_id|string or not selected_year_id and item.is_current %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+      <label><span>Nuuca imtixaanka <span class="exam-required" aria-hidden="true">*</span></span><select id="exam-name" name="exam_id" required {% if submission %}disabled{% endif %}><option value="">Dooro nuuca imtixaanka</option>{% for item in exams %}<option value="{{ item.id }}" {% if item.id|string == selected_exam_id|string %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+      <label><span>Heerka <span class="exam-required" aria-hidden="true">*</span></span><select id="exam-level" name="academic_level_id" required {% if submission %}disabled{% endif %}><option value="">Marka hore dooro imtixaan</option>{% if selected_level_id %}{% for item in levels %}{% if item.id|string == selected_level_id|string %}<option value="{{ item.id }}" selected>{{ item.name }}</option>{% endif %}{% endfor %}{% endif %}</select></label>
+      <label><span>Fasalka <span class="exam-required" aria-hidden="true">*</span></span><select id="exam-class" name="academic_class_id" required {% if submission %}disabled{% endif %}><option value="">Dooro fasal</option>{% for item in classes %}<option value="{{ item.id }}" data-level-id="{{ item.academic_level_id }}" {% if item.id|string == selected_class_id|string %}selected{% endif %}>{{ item.name }}{% if item.academic_level %} · {{ item.academic_level.name }}{% endif %}</option>{% endfor %}</select></label>
+      <label><span>Maaddada <span class="exam-required" aria-hidden="true">*</span></span><select id="exam-subject" name="subject_id" required {% if submission %}disabled{% endif %}><option value="">Dooro maaddo</option>{% for item in subjects %}<option value="{{ item.id }}" {% if item.id|string == selected_subject_id|string %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+      <label><span>Muddada (daqiiqo) <span class="exam-required" aria-hidden="true">*</span></span><input name="duration_minutes" type="number" min="1" max="600" value="{{ form_state.get('duration_minutes') or (submission.duration_minutes if submission else '') }}" placeholder="120"></label>
+      <label class="exam-form-wide"><span>Cinwaanka warqadda <span class="exam-required" aria-hidden="true">*</span></span><input name="title" value="{{ form_state.get('title') or (submission.title if submission else '') }}" placeholder="Waxaa si automatic ah looga dhisi karaa imtixaan + maaddo + fasal" required></label>
     </div>
+    <section class="exam-form-section-editor">
+      <div class="exam-form-section-editor__heading"><div><span class="exam-form-eyebrow"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i> Qaab-dhismeedka</span><h3>Qaybaha imtixaanka</h3></div><label><span>Tirada qaybaha <span class="exam-required" aria-hidden="true">*</span></span><select id="form-section-count" required><option value="">Dooro 1 ilaa 10</option>{% for number in range(1, 11) %}<option value="{{ number }}">{{ number }}</option>{% endfor %}</select></label></div>
+      <div id="form-parts" class="exam-form-parts"></div>
+    </section>
+    <section class="exam-form-section-editor">
+      <div class="exam-form-eyebrow"><i class="fa-solid fa-star" aria-hidden="true"></i> Darajooyinka kale</div>
+      <div id="form-extra" class="exam-form-extra"></div>
+      <button type="button" class="exam-form-add" id="form-add-extra"><i class="fa-solid fa-plus" aria-hidden="true"></i> Ku dar darajo kale</button>
+    </section>
+    <section class="exam-form-summary" aria-live="polite"><div><strong id="form-total-questions">0</strong><span>Su'aalaha</span></div><div><strong id="form-question-marks">0</strong><span>Darajada su'aalaha</span></div><div><strong id="form-grand-total">0</strong><span>Wadarta guud</span></div><div id="form-marking-limit" class="exam-form-summary__limit" hidden><strong id="form-marking-limit-text">-</strong><span>Xadka maamulka</span></div></section>
     <p id="exam-assignment-hint" class="exam-form-hint" role="status"></p>
     {% if submission and submission.review_note %}<div class="exam-return-note"><i class="fa-solid fa-message"></i><div><strong>Fariinta guddiga</strong><p>{{ submission.review_note }}</p></div></div>{% endif %}
     <div class="exam-form-actions"><a class="exam-registry-action exam-registry-action--soft" href="{{ url_for('exam_registry_teacher.detail', submission_id=submission.id) if submission else url_for('exam_registry_teacher.index') }}"><i class="fa-solid fa-xmark"></i> Jooji</a><button class="exam-registry-action exam-registry-action--primary" type="submit" {% if not assignment_scopes and not submission %}disabled title="Admin assignment ayaa loo baahan yahay"{% endif %}><i class="fa-solid fa-paper-plane"></i> {{ 'Dib u gudbi paper-ka' if submission else 'Gudbi paper-ka' }}</button></div>
@@ -36,9 +59,9 @@
   const hint = document.getElementById('exam-assignment-hint');
   const locked = {{ 'true' if submission else 'false' }};
   const initial = {
-    level: '{{ submission.academic_level_id if submission else '' }}',
-    classId: '{{ submission.academic_class_id if submission else '' }}',
-    subject: '{{ submission.subject_id if submission else '' }}'
+    level: '{{ selected_level_id }}',
+    classId: '{{ selected_class_id }}',
+    subject: '{{ selected_subject_id }}'
   };
 
   const unique = (items, key) => Array.from(new Map(items.map(item => [item[key], item])).values());
@@ -87,6 +110,137 @@
   [year, exam].forEach(element => element.addEventListener('change', () => refresh(false)));
   [level, schoolClass].forEach(element => element.addEventListener('change', () => refresh(false)));
   refresh(true);
+})();
+</script>
+<script>
+(() => {
+  const form = document.querySelector('.exam-registry-form');
+  const count = document.getElementById('form-section-count');
+  const parts = document.getElementById('form-parts');
+  const extra = document.getElementById('form-extra');
+  const sectionsJson = document.getElementById('form-sections-json');
+  const otherMarksJson = document.getElementById('form-other-marks-json');
+  const grandTotalInput = document.getElementById('form-grand-total-input');
+  const totalQuestions = document.getElementById('form-total-questions');
+  const questionMarks = document.getElementById('form-question-marks');
+  const grandTotal = document.getElementById('form-grand-total');
+  const markingLimitBox = document.getElementById('form-marking-limit');
+  const markingLimitText = document.getElementById('form-marking-limit-text');
+  const markingLimitLabel = markingLimitBox.querySelector('span');
+  const summary = document.querySelector('.exam-form-summary');
+  const hint = document.getElementById('exam-assignment-hint');
+  const submitButton = form.querySelector('button[type="submit"]');
+  const scopeRows = {{ assignment_scopes|default([])|tojson }};
+  const initialSections = {{ (submission.exam_sections if submission else form_state.get('sections', []))|tojson }};
+  const initialExtras = {{ (submission.other_marks if submission else form_state.get('other_marks', []))|tojson }};
+  const hasPostedState = {{ 'true' if form_state else 'false' }};
+  const questionTypes = ['Doorasho','Run iyo been','Buuxi meelaha banaan','Isku aadin','Jawaab gaaban','Sharaxaad','Xisaabin'];
+  const colors = ['#3b82f6','#8b5cf6','#ec4899','#f59e0b','#10b981'];
+  const format = value => Number(value || 0).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+  let totalsOverLimit = false;
+  const currentMarkingLimit = () => {
+    const values = {
+      year_id: document.getElementById('exam-year').value,
+      exam_id: document.getElementById('exam-name').value,
+      level_id: document.getElementById('exam-level').value,
+      class_id: document.getElementById('exam-class').value,
+      subject_id: document.getElementById('exam-subject').value
+    };
+    const scope = scopeRows.find(item => Object.keys(values).every(key => String(item[key]) === String(values[key])));
+    const limit = scope ? Number(scope.max_marks) : NaN;
+    return Number.isFinite(limit) && limit > 0 ? limit : null;
+  };
+  const sectionMarkup = (index, data = {}) => {
+    const item = document.createElement('article');
+    item.className = 'exam-form-part';
+    item.style.setProperty('--part-color', colors[index % colors.length]);
+    item.innerHTML = `<div class="exam-form-part__head"><strong>Qeybta ${index + 1}aad</strong><em>0 dhibcood</em></div><label><span>Nooca su'aasha <span class="exam-required" aria-hidden="true">*</span></span><select class="form-question-type" required><option value="">Dooro</option>${questionTypes.map(type => `<option>${type}</option>`).join('')}</select></label><div class="exam-form-part__fields"><label><span>Tirada su'aalaha <span class="exam-required" aria-hidden="true">*</span></span><input class="form-question-count" type="number" inputmode="numeric" min="1" max="1000" step="1" required></label><label><span>Dhibcaha su'aal kasta <span class="exam-required" aria-hidden="true">*</span></span><input class="form-question-mark" type="number" inputmode="decimal" min="0.01" max="1000" step="0.01" required></label></div>`;
+    item.querySelector('.form-question-type').value = data.question_type || '';
+    item.querySelector('.form-question-count').value = data.questions || '';
+    item.querySelector('.form-question-mark').value = data.marks_per_question || '';
+    return item;
+  };
+  const updateTotals = () => {
+    let questionsTotal = 0;
+    let questionMarksTotal = 0;
+    const sections = [...parts.children].map(item => {
+      const questions = Number(item.querySelector('.form-question-count').value || 0);
+      const marks = Number(item.querySelector('.form-question-mark').value || 0);
+      const total = questions * marks;
+      questionsTotal += questions;
+      questionMarksTotal += total;
+      item.querySelector('em').textContent = `${format(total)} dhibcood`;
+      return {question_type: item.querySelector('.form-question-type').value, questions, marks_per_question: marks};
+    });
+    let extrasTotal = 0;
+    const extras = [...extra.children].map(item => {
+      const marks = Number(item.querySelector('.form-extra-mark').value || 0);
+      extrasTotal += marks;
+      return {name: item.querySelector('.form-extra-name').value.trim(), marks};
+    });
+    const total = questionMarksTotal + extrasTotal;
+    totalQuestions.textContent = format(questionsTotal);
+    questionMarks.textContent = format(questionMarksTotal);
+    grandTotal.textContent = format(total);
+    grandTotalInput.value = total ? total.toFixed(2) : '';
+    sectionsJson.value = JSON.stringify(sections);
+    otherMarksJson.value = JSON.stringify(extras);
+    const limit = currentMarkingLimit();
+    totalsOverLimit = limit !== null && total > limit + 0.0001;
+    summary.classList.toggle('is-over-limit', totalsOverLimit);
+    markingLimitBox.hidden = limit === null;
+    if (limit !== null) {
+      grandTotalInput.max = limit.toFixed(2);
+      markingLimitText.textContent = format(limit);
+      markingLimitLabel.textContent = total ? `Xadka · Hadhay ${format(Math.max(limit - total, 0))}` : 'Xadka maamulka';
+      markingLimitBox.classList.toggle('is-over-limit', totalsOverLimit);
+      parts.querySelectorAll('.form-question-mark').forEach(input => { input.max = String(limit); });
+      extra.querySelectorAll('.form-extra-mark').forEach(input => { input.max = String(limit); });
+    } else {
+      markingLimitBox.classList.remove('is-over-limit');
+      grandTotalInput.removeAttribute('max');
+    }
+    if (!locked && scopeRows.length) submitButton.disabled = totalsOverLimit;
+    if (totalsOverLimit) {
+      hint.textContent = `Wadarta Qaab-dhismeedka iyo Darajooyinka kale kama badnaan karto ${format(limit)} dhibcood.`;
+      hint.hidden = false;
+    } else if (hint.textContent.startsWith('Wadarta Qaab-dhismeedka')) {
+      hint.textContent = '';
+      hint.hidden = true;
+    }
+  };
+  const addExtra = (data = {}) => {
+    const item = document.createElement('div');
+    item.className = 'exam-form-extra__row';
+    item.innerHTML = '<input class="form-extra-name" type="text" placeholder="Magaca darajada" required><input class="form-extra-mark" type="number" inputmode="decimal" min="0" max="1000" step="0.01" placeholder="0" required><button type="button" class="exam-form-remove" aria-label="Ka saar"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>';
+    item.querySelector('.form-extra-name').value = data.name || '';
+    item.querySelector('.form-extra-mark').value = data.marks ?? '';
+    item.querySelector('.exam-form-remove').addEventListener('click', () => { item.remove(); updateTotals(); });
+    extra.append(item);
+  };
+  const updateSections = () => {
+    const target = Number(count.value || 0);
+    while (parts.children.length > target) parts.lastElementChild.remove();
+    while (parts.children.length < target) parts.append(sectionMarkup(parts.children.length, initialSections[parts.children.length] || {}));
+    updateTotals();
+  };
+  count.addEventListener('change', updateSections);
+  document.getElementById('form-add-extra').addEventListener('click', () => addExtra());
+  form.addEventListener('input', updateTotals);
+  ['exam-year', 'exam-name', 'exam-level', 'exam-class', 'exam-subject'].forEach(id => document.getElementById(id).addEventListener('change', updateTotals));
+  form.addEventListener('submit', event => {
+    updateTotals();
+    if (!parts.children.length || !Number(grandTotalInput.value || 0) || totalsOverLimit) {
+      event.preventDefault();
+      hint.textContent = totalsOverLimit
+        ? `Wadarta Qaab-dhismeedka iyo Darajooyinka kale kama badnaan karto ${format(currentMarkingLimit())} dhibcood.`
+        : 'Fadlan buuxi ugu yaraan hal qayb iyo dhibcaheeda.';
+      hint.hidden = false;
+    }
+  });
+  if (initialSections.length) { count.value = String(initialSections.length); updateSections(); }
+  (hasPostedState ? initialExtras : (initialExtras.length ? initialExtras : [{name:'Anshaxa'}, {name:'Waxqabadyo'}, {name:'Dhiirigelin'}])).forEach(addExtra);
+  updateTotals();
 })();
 </script>
 {% endblock %}

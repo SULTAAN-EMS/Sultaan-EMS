@@ -9,6 +9,7 @@ from datetime import datetime
 from functools import wraps
 import json
 from pathlib import Path
+import re
 from uuid import uuid4
 
 from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, send_file, session, url_for
@@ -36,6 +37,7 @@ from .models import (
 )
 from .teacher_portal import get_current_teacher, teacher_login_required, teacher_theme
 from .teacher_services import get_teacher_settings
+from .services import get_exam_marking_configuration
 from .workspace_context import WORKSPACE_SSN, current_workspace
 
 
@@ -49,6 +51,7 @@ PRINT_SESSION_KEY = "school_exam_printer_account_id"
 
 ALLOWED_PAPER_EXTENSIONS = {"pdf", "doc", "docx", "ppt", "pptx"}
 MAX_PAPER_BYTES = 5 * 1024 * 1024
+PORTAL_PASSWORD_PATTERN = re.compile(r"^[A-Za-z0-9]+$")
 PAPER_STATUS_LABELS = {
     "draft": "Qabyo",
     "submitted": "La gudbiyey",
@@ -56,7 +59,7 @@ PAPER_STATUS_LABELS = {
     "returned": "Loo celiyey",
     "approved": "La ansixiyey",
     "printed": "La daabacay",
-    "archived": "Kayd taariikheed",
+    "archived": "La tirtiray",
 }
 PAPER_STATUS_TONES = {
     "draft": "neutral",
@@ -206,6 +209,12 @@ def _form_options(teacher):
             "level_name": assignment.academic_level.name if assignment.academic_level else "",
             "class_name": assignment.school_class.name if assignment.school_class else "",
             "subject_name": assignment.subject.name if assignment.subject else "",
+            "max_marks": _marking_limit_for_scope(
+                assignment.academic_year,
+                assignment.exam,
+                assignment.school_class,
+                assignment.subject,
+            ),
         }
         for assignment in assignments
     ]
@@ -252,14 +261,28 @@ def _selected_scope(teacher):
     return year, exam, school_class, subject
 
 
-def _form_structure():
+def _marking_limit_for_scope(year, exam, school_class, subject):
+    """Resolve the authoritative maximum for this exact core exam scope."""
+    configuration = get_exam_marking_configuration(
+        exam,
+        academic_level_id=school_class.academic_level_id if school_class else None,
+    )
+    if configuration and configuration.default_full_marks:
+        return float(configuration.default_full_marks)
+    subject_max = float(getattr(subject, "max_score", 0) or 0)
+    return subject_max if subject_max > 0 else 100.0
+
+
+def _form_structure(max_marks_limit=None):
     """Validate and normalize the reference form's sections and other marks."""
     sections_raw = (request.form.get("sections_json") or "").strip()
     extras_raw = (request.form.get("other_marks_json") or "").strip()
     if not sections_raw:
-        value = float((request.form.get("max_marks") or "100").replace(",", "."))
+        value = float((request.form.get("max_marks") or str(max_marks_limit or 100)).replace(",", "."))
         if value <= 0 or value > 1000:
             raise ValueError("Wadarta dhibcuhu waa inay u dhexeeyaan 0 iyo 1000.")
+        if max_marks_limit is not None and value > max_marks_limit + 0.0001:
+            raise ValueError(f"Wadarta dhibcuhu kama badnaan karto xadka maamulka ee {max_marks_limit:.2f}.")
         return [], [], value
     try:
         sections = json.loads(sections_raw)
@@ -296,7 +319,31 @@ def _form_structure():
     total = section_total + other_total
     if total <= 0 or total > 1000:
         raise ValueError("Wadarta guud waa inay u dhexeyso 0 iyo 1000.")
+    if max_marks_limit is not None and total > max_marks_limit + 0.0001:
+        raise ValueError(f"Wadarta dhibcuhu kama badnaan karto xadka maamulka ee {max_marks_limit:.2f}.")
     return sections, extras, total
+
+
+def _exam_form_state_from_request():
+    """Keep the teacher's inputs visible when server-side validation fails."""
+    def parsed_list(field):
+        try:
+            value = json.loads((request.form.get(field) or "[]").strip() or "[]")
+            return value if isinstance(value, list) else []
+        except (TypeError, ValueError, json.JSONDecodeError):
+            return []
+
+    return {
+        "academic_year_id": (request.form.get("academic_year_id") or "").strip(),
+        "exam_id": (request.form.get("exam_id") or "").strip(),
+        "academic_level_id": (request.form.get("academic_level_id") or "").strip(),
+        "academic_class_id": (request.form.get("academic_class_id") or "").strip(),
+        "subject_id": (request.form.get("subject_id") or "").strip(),
+        "duration_minutes": (request.form.get("duration_minutes") or "").strip(),
+        "title": (request.form.get("title") or "").strip(),
+        "sections": parsed_list("sections_json"),
+        "other_marks": parsed_list("other_marks_json"),
+    }
 
 
 def _form_total_marks():
@@ -396,35 +443,12 @@ def _teacher_workspace_guard():
         return redirect(url_for("ssn_exam.index"))
 
 
-@exam_registry_teacher_bp.route("/", strict_slashes=False)
+@exam_registry_teacher_bp.route("/", methods=["GET", "POST"], strict_slashes=False)
 @teacher_login_required
 def index():
     teacher = get_current_teacher()
-    submissions = _submission_query_for_teacher(teacher).order_by(SchoolExamSubmission.updated_at.desc()).all()
-    years, exams, levels, classes, subjects, assignment_scopes = _form_options(teacher)
-    reviewer_rows = _teacher_reviewer_rows(teacher)
-    context = _teacher_context(teacher, "Diiwaanka imtixaannada")
-    context.update({
-        "submissions": submissions,
-        "status_labels": PAPER_STATUS_LABELS,
-        "status_tones": PAPER_STATUS_TONES,
-        "years": years,
-        "exams": exams,
-        "levels": levels,
-        "classes": classes,
-        "subjects": subjects,
-        "assignment_scopes": assignment_scopes,
-        "reviewer_rows": reviewer_rows,
-    })
-    return render_template("exam_registry/teacher_index.html", **context)
-
-
-@exam_registry_teacher_bp.route("/new", methods=["GET", "POST"])
-@teacher_login_required
-def new_submission():
-    teacher = get_current_teacher()
-    years, exams, levels, classes, subjects, assignment_scopes = _form_options(teacher)
     if request.method == "POST":
+        form_state = _exam_form_state_from_request()
         try:
             year, exam, school_class, subject = _selected_scope(teacher)
             upload_info, error = _file_details(request.files.get("paper"))
@@ -436,7 +460,8 @@ def new_submission():
             duration = int(duration_raw) if duration_raw else None
             if duration is not None and not 1 <= duration <= 600:
                 raise ValueError("Waqtiga imtixaanku waa inuu u dhexeeyaa 1 iyo 600 daqiiqo.")
-            sections, other_marks, max_marks = _form_structure()
+            marking_limit = _marking_limit_for_scope(year, exam, school_class, subject)
+            sections, other_marks, max_marks = _form_structure(marking_limit)
             storage_path = _save_paper(upload_info)
             submission = SchoolExamSubmission(
                 teacher_id=teacher.id,
@@ -470,10 +495,40 @@ def new_submission():
             return redirect(url_for("exam_registry_teacher.index"))
         except (ValueError, TypeError) as error:
             db.session.rollback()
-            flash(str(error), "danger")
-    context = _teacher_context(teacher, "Gudbi imtixaan")
-    context.update({"years": years, "exams": exams, "levels": levels, "classes": classes, "subjects": subjects, "assignment_scopes": assignment_scopes, "submission": None})
-    return render_template("exam_registry/teacher_form.html", **context)
+            context = _teacher_index_context(
+                teacher,
+                form_state=form_state,
+                form_error=str(error),
+                open_exam_upload=True,
+            )
+            return render_template("exam_registry/teacher_index.html", **context)
+
+    context = _teacher_index_context(teacher, open_exam_upload=request.args.get("upload") == "1")
+    return render_template("exam_registry/teacher_index.html", **context)
+
+
+def _teacher_index_context(teacher, *, form_state=None, form_error=None, open_exam_upload=False):
+    """Build the teacher dashboard context, including the upload modal state."""
+    submissions = _submission_query_for_teacher(teacher).order_by(SchoolExamSubmission.updated_at.desc()).all()
+    years, exams, levels, classes, subjects, assignment_scopes = _form_options(teacher)
+    reviewer_rows = _teacher_reviewer_rows(teacher)
+    context = _teacher_context(teacher, "Diiwaanka imtixaannada")
+    context.update({
+        "submissions": submissions,
+        "status_labels": PAPER_STATUS_LABELS,
+        "status_tones": PAPER_STATUS_TONES,
+        "years": years,
+        "exams": exams,
+        "levels": levels,
+        "classes": classes,
+        "subjects": subjects,
+        "assignment_scopes": assignment_scopes,
+        "reviewer_rows": reviewer_rows,
+        "form_state": form_state or {},
+        "form_error": form_error,
+        "open_exam_upload": open_exam_upload,
+    })
+    return context
 
 
 @exam_registry_teacher_bp.route("/<int:submission_id>")
@@ -484,6 +539,46 @@ def detail(submission_id):
     context = _teacher_context(teacher, "Faahfaahinta imtixaanka")
     context.update({"submission": submission, "events": submission.events, "status_labels": PAPER_STATUS_LABELS, "status_tones": PAPER_STATUS_TONES})
     return render_template("exam_registry/teacher_detail.html", **context)
+
+
+@exam_registry_teacher_bp.route("/<int:submission_id>/delete", methods=["POST"])
+@teacher_login_required
+def delete_submission(submission_id):
+    """Archive a teacher-owned paper without deleting its file or audit trail."""
+    teacher = get_current_teacher()
+    submission = _submission_query_for_teacher(teacher).filter_by(id=submission_id).first_or_404()
+    if submission.status == "archived":
+        flash("Warqaddan hore ayaa loo tirtiray.", "warning")
+        return redirect(url_for("exam_registry_teacher.index"))
+    old_status = submission.status
+    submission.status = "archived"
+    _add_event(
+        submission,
+        "deleted",
+        actor_user=current_user,
+        actor_teacher=teacher,
+        status_from=old_status,
+        status_to="archived",
+        note="Macallinku wuxuu tirtiray warqadda. History-ga iyo faylka waa la ilaaliyey.",
+    )
+    db.session.commit()
+    flash("Warqadda waa la tirtiray; history-geeda iyo faylkeedu way sii jiraan.", "success")
+    return redirect(url_for("exam_registry_teacher.index"))
+
+
+@exam_registry_teacher_bp.route("/<int:submission_id>/read")
+@teacher_login_required
+def read_teacher_paper(submission_id):
+    teacher = get_current_teacher()
+    submission = _submission_query_for_teacher(teacher).filter_by(id=submission_id).first_or_404()
+    return render_template(
+        "exam_registry/paper_reader.html",
+        submission=submission,
+        portal_title="Akhri imtixaanka",
+        back_url=url_for("exam_registry_teacher.index"),
+        download_url=url_for("exam_registry_teacher.download_teacher_paper", submission_id=submission.id),
+        is_deleted=submission.status == "archived",
+    )
 
 
 @exam_registry_teacher_bp.route("/<int:submission_id>/resubmit", methods=["GET", "POST"])
@@ -498,17 +593,30 @@ def resubmit(submission_id):
         flash("Kaliya paper loo celiyey ayaa dib loo gudbin karaa.", "warning")
         return redirect(url_for("exam_registry_teacher.detail", submission_id=submission.id))
     years, exams, levels, classes, subjects, assignment_scopes = _form_options(teacher)
+    form_state = {}
+    form_error = None
     if request.method == "POST":
-        upload_info, error = _file_details(request.files.get("paper"))
-        if error:
-            flash(error, "danger")
-        else:
+        form_state = _exam_form_state_from_request()
+        try:
+            upload_info, error = _file_details(request.files.get("paper"))
+            if error:
+                raise ValueError(error)
+            marking_limit = _marking_limit_for_scope(
+                submission.academic_year,
+                submission.exam,
+                submission.school_class,
+                submission.subject,
+            )
+            sections, other_marks, max_marks = _form_structure(marking_limit)
             old_status = submission.status
             old_path = submission.storage_path
             submission.storage_path = _save_paper(upload_info)
             submission.original_filename = upload_info["original"]
             submission.mime_type = request.files["paper"].mimetype
             submission.file_size_bytes = upload_info["size"]
+            submission.sections_json = json.dumps(sections, ensure_ascii=False)
+            submission.other_marks_json = json.dumps(other_marks, ensure_ascii=False)
+            submission.max_marks = max_marks
             submission.status = "submitted"
             submission.version_number += 1
             submission.submitted_at = _now()
@@ -521,8 +629,11 @@ def resubmit(submission_id):
             _delete_paper(old_path)
             flash("Nuqulka cusub waa la gudbiyey; guddiga ayaa dib u eegi doona.", "success")
             return redirect(url_for("exam_registry_teacher.detail", submission_id=submission.id))
+        except (ValueError, TypeError) as error:
+            db.session.rollback()
+            form_error = str(error)
     context = _teacher_context(teacher, "Dib u gudbi imtixaanka")
-    context.update({"years": years, "exams": exams, "levels": levels, "classes": classes, "subjects": subjects, "assignment_scopes": assignment_scopes, "submission": submission})
+    context.update({"years": years, "exams": exams, "levels": levels, "classes": classes, "subjects": subjects, "assignment_scopes": assignment_scopes, "submission": submission, "form_state": form_state, "form_error": form_error})
     return render_template("exam_registry/teacher_form.html", **context)
 
 
@@ -531,7 +642,12 @@ def resubmit(submission_id):
 def download_teacher_paper(submission_id):
     teacher = get_current_teacher()
     submission = _submission_query_for_teacher(teacher).filter_by(id=submission_id).first_or_404()
-    return send_file(_safe_paper_path(submission), as_attachment=True, download_name=submission.original_filename, mimetype=submission.mime_type or "application/octet-stream")
+    return send_file(
+        _safe_paper_path(submission),
+        as_attachment=request.args.get("inline") != "1",
+        download_name=submission.original_filename,
+        mimetype=submission.mime_type or "application/octet-stream",
+    )
 
 
 @exam_registry_admin_bp.before_request
@@ -739,6 +855,21 @@ def _admin_account_guard():
     return None
 
 
+def _portal_password_error(password):
+    if len(password) < 4:
+        return "Erayga sirta ah waa inuu ka kooban yahay ugu yaraan 4 xaraf ama tiro."
+    if not PORTAL_PASSWORD_PATTERN.fullmatch(password):
+        return "Erayga sirta ah wuxuu isticmaali karaa xarfo iyo tirooyin oo keliya."
+    return None
+
+
+def _portal_accounts_for_admin():
+    return SchoolExamPortalAccount.query.order_by(
+        SchoolExamPortalAccount.portal_type,
+        SchoolExamPortalAccount.full_name,
+    ).all()
+
+
 @exam_registry_admin_bp.route("/accounts", methods=["GET", "POST"])
 def portal_accounts():
     denied = _admin_account_guard()
@@ -753,8 +884,8 @@ def portal_accounts():
             flash("Dooro portal sax ah: qiimeeye ama daabace.", "danger")
         elif len(username) < 3 or len(full_name) < 2:
             flash("Username-ka iyo magaca oo buuxa waa qasab.", "danger")
-        elif len(password) < 8:
-            flash("Erayga sirta ah waa inuu ka kooban yahay ugu yaraan 8 xaraf.", "danger")
+        elif _portal_password_error(password):
+            flash(_portal_password_error(password), "danger")
         elif SchoolExamPortalAccount.query.filter_by(username=username).first():
             flash("Username-kan hore ayaa loo isticmaalay.", "danger")
         else:
@@ -767,14 +898,35 @@ def portal_accounts():
             account.set_password(password)
             db.session.add(account)
             db.session.commit()
-            flash("Portal account-ka si guul leh ayaa loo sameeyey.", "success")
-            return redirect(url_for("exam_registry_admin.portal_accounts"))
+            return render_template(
+                "exam_registry/admin_accounts.html",
+                accounts=_portal_accounts_for_admin(),
+                password_reveal={"username": account.username, "password": password, "action": "created"},
+            )
     return render_template(
         "exam_registry/admin_accounts.html",
-        accounts=SchoolExamPortalAccount.query.order_by(
-            SchoolExamPortalAccount.portal_type,
-            SchoolExamPortalAccount.full_name,
-        ).all(),
+        accounts=_portal_accounts_for_admin(),
+    )
+
+
+@exam_registry_admin_bp.route("/accounts/<int:account_id>/password", methods=["POST"])
+def reset_portal_account_password(account_id):
+    denied = _admin_account_guard()
+    if denied:
+        return denied
+    account = db.session.get(SchoolExamPortalAccount, account_id) or abort(404)
+    password = request.form.get("password") or ""
+    error = _portal_password_error(password)
+    if error:
+        flash(error, "danger")
+        return redirect(url_for("exam_registry_admin.portal_accounts"))
+    account.set_password(password)
+    account.force_password_change = False
+    db.session.commit()
+    return render_template(
+        "exam_registry/admin_accounts.html",
+        accounts=_portal_accounts_for_admin(),
+        password_reveal={"username": account.username, "password": password, "action": "reset"},
     )
 
 
@@ -1138,7 +1290,7 @@ def toggle_portal_account(account_id):
 def review_portal_login():
     return _portal_login(
         "reviewer",
-        "Portalka Qiimeeyaha",
+        "WAAXDA QIIMEYNTA IMTIXAANNADA",
         "Hubinta, qiimeynta iyo ansixinta imtixaannada dugsiga",
         "exam_review_portal.review_portal_index",
         request.args.get("next"),
@@ -1159,7 +1311,7 @@ def review_portal_index(account):
     if status in PAPER_STATUS_LABELS:
         query = query.filter_by(status=status)
     else:
-        query = query.filter(SchoolExamSubmission.status.in_(("submitted", "under_review", "returned", "approved", "printed")))
+        query = query.filter(SchoolExamSubmission.status.in_(("submitted", "under_review", "returned", "approved", "printed", "archived")))
     if search:
         term = f"%{search}%"
         query = (
@@ -1179,7 +1331,7 @@ def review_portal_index(account):
     rows = query.order_by(SchoolExamSubmission.updated_at.desc(), SchoolExamSubmission.id.desc()).all()
     stats = {
         key: _reviewer_submission_query(account).enable_eagerloads(False).filter_by(status=key).count()
-        for key in ("submitted", "under_review", "returned", "approved", "printed")
+        for key in ("submitted", "under_review", "returned", "approved", "printed", "archived")
     }
     return render_template(
         "exam_registry/review_portal_index.html",
@@ -1203,6 +1355,7 @@ def review_portal_detail(account, submission_id):
         events=submission.events,
         status_labels=PAPER_STATUS_LABELS,
         status_tones=PAPER_STATUS_TONES,
+        review_started=request.args.get("confirm_review") == "1",
     )
 
 
@@ -1213,6 +1366,9 @@ def review_portal_action(account, submission_id):
     action = (request.form.get("action") or "").strip().lower()
     note = (request.form.get("note") or "").strip()[:1000]
     old_status = submission.status
+    if submission.status == "archived":
+        flash("Warqad la tirtiray lama ansixin karo, lama celin karo, lamana bilaabi karo.", "warning")
+        return redirect(url_for("exam_review_portal.review_portal_detail", submission_id=submission.id))
     if action == "start_review" and submission.status in {"submitted", "returned"}:
         submission.status = "under_review"
         event_type = "review_started"
@@ -1254,7 +1410,26 @@ def review_portal_action(account, submission_id):
 @_portal_required("reviewer")
 def review_portal_download(account, submission_id):
     submission = _reviewer_submission_query(account).filter_by(id=submission_id).first_or_404()
-    return send_file(_safe_paper_path(submission), as_attachment=True, download_name=submission.original_filename, mimetype=submission.mime_type or "application/octet-stream")
+    return send_file(
+        _safe_paper_path(submission),
+        as_attachment=request.args.get("inline") != "1",
+        download_name=submission.original_filename,
+        mimetype=submission.mime_type or "application/octet-stream",
+    )
+
+
+@exam_review_portal_bp.route("/<int:submission_id>/read")
+@_portal_required("reviewer")
+def review_portal_read(account, submission_id):
+    submission = _reviewer_submission_query(account).filter_by(id=submission_id).first_or_404()
+    return render_template(
+        "exam_registry/paper_reader.html",
+        submission=submission,
+        portal_title="Akhri imtixaanka",
+        back_url=url_for("exam_review_portal.review_portal_detail", submission_id=submission.id),
+        download_url=url_for("exam_review_portal.review_portal_download", submission_id=submission.id),
+        is_deleted=submission.status == "archived",
+    )
 
 
 @exam_print_portal_bp.route("/login", methods=["GET", "POST"])
@@ -1277,7 +1452,7 @@ def print_portal_logout():
 @_portal_required("printer")
 def print_portal_index(account):
     status = (request.args.get("status") or "approved").strip()
-    if status not in {"approved", "printed"}:
+    if status not in {"approved", "printed", "archived"}:
         status = "approved"
     rows = _portal_submission_query().filter_by(status=status).order_by(SchoolExamSubmission.reviewed_at.desc(), SchoolExamSubmission.id.desc()).all()
     return render_template(
@@ -1294,9 +1469,31 @@ def print_portal_index(account):
 @_portal_required("printer")
 def print_portal_download(account, submission_id):
     submission = db.session.get(SchoolExamSubmission, submission_id) or abort(404)
-    if submission.status not in {"approved", "printed"}:
+    if submission.status not in {"approved", "printed", "archived"}:
         abort(403)
-    return send_file(_safe_paper_path(submission), as_attachment=True, download_name=submission.original_filename, mimetype=submission.mime_type or "application/octet-stream")
+    return send_file(
+        _safe_paper_path(submission),
+        as_attachment=request.args.get("inline") != "1",
+        download_name=submission.original_filename,
+        mimetype=submission.mime_type or "application/octet-stream",
+    )
+
+
+@exam_print_portal_bp.route("/<int:submission_id>")
+@_portal_required("printer")
+def print_portal_detail(account, submission_id):
+    submission = _portal_submission_query().filter(
+        SchoolExamSubmission.id == submission_id,
+        SchoolExamSubmission.status.in_(("approved", "printed", "archived")),
+    ).first_or_404()
+    return render_template(
+        "exam_registry/paper_reader.html",
+        submission=submission,
+        portal_title="Akhri imtixaanka",
+        back_url=url_for("exam_print_portal.print_portal_index", status=request.args.get("status", "approved")),
+        download_url=url_for("exam_print_portal.print_portal_download", submission_id=submission.id),
+        is_deleted=submission.status == "archived",
+    )
 
 
 @exam_print_portal_bp.route("/<int:submission_id>/mark-printed", methods=["POST"])

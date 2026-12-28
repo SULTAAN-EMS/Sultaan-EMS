@@ -1,7 +1,8 @@
 {% extends "teacher/base.html" %}
 {% block teacher_filters %}{% endblock %}
 {% block teacher_content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-reference.css', v='kayn-exact-v22') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-reference.css', v='kayn-exact-v24') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-overrides.css', v='core-exam-overrides-v1') }}">
 {% macro subject_icon(subject_name, class_name='') -%}
   {% set name = (subject_name or '')|lower %}
   {% set class_text = (class_name or '')|lower %}
@@ -79,6 +80,13 @@
     <i class="detail-line-icon" style="--c:#64748b"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></i>
   {% endif %}
 {%- endmacro %}
+{% set form_state = form_state|default({}) %}
+{% set selected_year_id = form_state.get('academic_year_id') or '' %}
+{% set selected_exam_id = form_state.get('exam_id') or '' %}
+{% set selected_level_id = form_state.get('academic_level_id') or '' %}
+{% set selected_class_id = form_state.get('academic_class_id') or '' %}
+{% set selected_subject_id = form_state.get('subject_id') or '' %}
+{% set open_exam_upload = open_exam_upload|default(false) %}
 {% set counts = namespace(approved=0, waiting=0) %}
 {% for row in submissions %}{% if row.status in ['approved', 'printed'] %}{% set counts.approved = counts.approved + 1 %}{% elif row.status not in ['archived'] %}{% set counts.waiting = counts.waiting + 1 %}{% endif %}{% endfor %}
 <section class="kayn-stage" data-t="4">
@@ -88,6 +96,11 @@
     <h1>Diiwaanka imtixaannada</h1>
   </div></header>
   <main class="wrap">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="exam-registry-toast exam-registry-toast--{{ category }}" role="status"><i class="fa-solid {% if category == 'success' %}fa-circle-check{% else %}fa-circle-exclamation{% endif %}"></i><span>{{ message }}</span></div>
+      {% endfor %}
+    {% endwith %}
     <section class="reviewer-strip" aria-label="Qiimeeyayaasha imtixaannada">
       <div class="reviewer-strip__head"><span class="reviewer-strip__icon"><i class="fa-solid fa-user-shield" aria-hidden="true"></i></span><div><b>Qiimeeyayaasha imtixaannadaada</b><small>Qofka ama dadka loo xilsaaray inay hubiyaan warqadahaaga</small></div></div>
       <div class="reviewer-strip__list">
@@ -119,14 +132,14 @@
     <h2>Warqadahaaga</h2>
     <div id="list">
       {% for row in submissions %}
-        {% set stage = 0 if row.status == 'draft' else 1 if row.status in ['submitted'] else 2 if row.status in ['under_review', 'returned'] else 3 if row.status == 'approved' else 4 %}
-        <article class="paper {{ status_class(row.status) }}" data-status="{{ row.status }}">
+        {% set stage = 0 if row.status in ['draft', 'archived'] else 1 if row.status in ['submitted'] else 2 if row.status in ['under_review', 'returned'] else 3 if row.status == 'approved' else 4 %}
+        <article class="paper {{ status_class(row.status) }}{% if row.status == 'archived' %} paper--deleted{% endif %}" data-status="{{ row.status }}">
           <div class="row paper-head">
             {{ subject_icon(row.subject.name, row.school_class.name) }}
             <div class="paper-copy">
               <h3>{{ row.subject.name }}: {{ row.exam.name }}</h3>
-              <div class="meta">{{ row.school_class.name }} · {{ row.updated_at.strftime('%d/%m/%Y') if row.updated_at else '-' }} · {{ (row.original_filename.rsplit('.', 1)[-1] if '.' in row.original_filename else 'FILE')|upper }}</div>
-              <span class="badge">{{ status_labels.get(row.status, row.status) }}</span>
+              <div class="meta">{{ row.school_class.name }} · {{ row.updated_at|ssn_somalia_datetime if row.updated_at else '-' }} · {{ (row.original_filename.rsplit('.', 1)[-1] if '.' in row.original_filename else 'FILE')|upper }}</div>
+              <span class="badge{% if row.status == 'archived' %} badge--slate{% endif %}">{{ status_labels.get(row.status, row.status) }}</span>
             </div>
             <button class="open" type="button" data-open-paper-detail="{{ row.id }}" title="Fur faahfaahinta" aria-label="Fur faahfaahinta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M10 6H5v13h13v-5"/></svg></button>
           </div>
@@ -138,9 +151,10 @@
     </div>
   </main>
 <button class="btn fab" type="button" data-open-exam-upload><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Gudbi imtixaan</button>
-<dialog id="dlg" aria-labelledby="dlg-title">
+<dialog id="dlg" aria-labelledby="dlg-title"{% if open_exam_upload %} data-auto-open="1"{% endif %}>
   <div class="row"><h2 id="dlg-title" style="margin:0">Gudbi imtixaan</h2><button class="x" type="button" aria-label="Xir" data-close-exam-upload><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
-  <form method="post" action="{{ url_for('exam_registry_teacher.new_submission') }}" enctype="multipart/form-data" id="f">
+  <form method="post" action="{{ url_for('exam_registry_teacher.index') }}" enctype="multipart/form-data" id="f">
+    {% if form_error %}<div class="exam-form-inline-error" role="alert"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span>{{ form_error }}</span></div>{% endif %}
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="sections_json" id="sections-json">
     <input type="hidden" name="other_marks_json" id="other-marks-json">
@@ -148,12 +162,12 @@
     <section class="box">
       <h4 class="sh" style="--c:#3b82f6"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6"/></svg></i>Qeybta aasaasiga ah</h4>
       <div class="grid">
-        <label class="full">Sanad-dugsiyeed<select name="academic_year_id" required><option value="">Dooro sanad</option>{% for item in years %}<option value="{{ item.id }}" {% if item.is_current %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
-        <label class="full">Imtixaanka<select name="exam_id" required><option value="">Dooro imtixaan</option>{% for item in exams %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}</select></label>
-        <label>Heerka<select name="academic_level_id" id="exam-level" required><option value="">Dooro heer</option>{% for item in levels %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}</select></label>
-        <label>Fasalka<select name="academic_class_id" id="exam-class" required disabled><option value="">Dooro heerka</option>{% for item in classes %}<option value="{{ item.id }}" data-level-id="{{ item.academic_level_id }}">{{ item.name }}</option>{% endfor %}</select></label>
-        <label>Maaddada<select name="subject_id" required><option value="">Dooro maaddo</option>{% for item in subjects %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}</select></label>
-        <label>Muddada (daqiiqo)<input name="duration_minutes" type="number" inputmode="numeric" min="1" max="600" placeholder="60" required></label>
+        <label class="full">Sanad-dugsiyeed <span class="exam-required" aria-hidden="true">*</span><select name="academic_year_id" id="exam-year" required><option value="">Dooro sanad</option>{% for item in years %}<option value="{{ item.id }}" {% if item.id|string == selected_year_id|string or not selected_year_id and item.is_current %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+        <label class="full">Imtixaanka <span class="exam-required" aria-hidden="true">*</span><select name="exam_id" id="exam-name" required><option value="">Dooro imtixaan</option>{% for item in exams %}<option value="{{ item.id }}" {% if item.id|string == selected_exam_id|string %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+        <label>Heerka <span class="exam-required" aria-hidden="true">*</span><select name="academic_level_id" id="exam-level" required><option value="">Dooro heer</option>{% for item in levels %}<option value="{{ item.id }}" {% if item.id|string == selected_level_id|string %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+        <label>Fasalka <span class="exam-required" aria-hidden="true">*</span><select name="academic_class_id" id="exam-class" required disabled><option value="">Dooro heerka</option>{% for item in classes %}<option value="{{ item.id }}" data-level-id="{{ item.academic_level_id }}" {% if item.id|string == selected_class_id|string %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+        <label>Maaddada <span class="exam-required" aria-hidden="true">*</span><select name="subject_id" id="exam-subject" required><option value="">Dooro maaddo</option>{% for item in subjects %}<option value="{{ item.id }}" {% if item.id|string == selected_subject_id|string %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+        <label>Muddada (daqiiqo) <span class="exam-required" aria-hidden="true">*</span><input name="duration_minutes" type="number" inputmode="numeric" min="1" max="600" value="{{ form_state.get('duration_minutes') or '' }}" placeholder="60" required></label>
       </div>
     </section>
     <section class="box">
@@ -168,11 +182,12 @@
     </section>
     <section class="box">
       <h4 class="sh" style="--c:#10b981"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4"/></svg></i>Warqadda imtixaanka</h4>
-      <label class="full">Cinwaanka warqadda<input name="title" placeholder="Tusaale: Bileedka Soomaaliga" required></label>
+      <label class="full">Cinwaanka warqadda<input name="title" value="{{ form_state.get('title') or '' }}" placeholder="Tusaale: Bileedka Soomaaliga" required></label>
       <label class="drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4"/></svg><b id="fname">Taabo si aad u doorato faylka</b><div class="meta">PDF, DOC, DOCX, PPT ama PPTX, ugu badnaan 5 MB</div><input name="paper" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx" required></label>
       <div id="err" role="alert"></div>
     </section>
-    <section class="sum" aria-live="polite"><div><b id="total-questions">0</b><span>Su'aalaha</span></div><div><b id="question-marks">0</b><span>Darajada su'aalaha</span></div><div><b id="grand-total">0</b><span>Wadarta guud</span></div></section>
+    <section class="exam-form-summary" aria-live="polite"><div><strong id="total-questions">0</strong><span>Su'aalaha</span></div><div><strong id="question-marks">0</strong><span>Darajada su'aalaha</span></div><div><strong id="grand-total">0</strong><span>Wadarta guud</span></div><div id="form-marking-limit" class="exam-form-summary__limit" hidden><strong id="form-marking-limit-text">-</strong><span>Xadka maamulka</span></div></section>
+    <p id="exam-assignment-hint" class="exam-form-hint" role="status"></p>
     <div class="form-actions"><button class="btn-secondary" type="button" data-close-exam-upload><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>Jooji</button><button class="btn" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h15M12 6l6 6-6 6"/></svg>Gudbi imtixaan</button></div>
   </form>
 </dialog>
@@ -194,12 +209,12 @@
           <div><i class="k" style="--c:#ef4444"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6"/></svg></i><span><small>Fayl</small><b>{{ row.original_filename }}</b></span></div>
           <div><i class="k" style="--c:#f59e0b"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg></i><span><small>Cabbirka</small><b>{{ (row.file_size_bytes / 1024 / 1024)|round(2) }} MB</b></span></div>
         </div>
-        <div class="detail-action"><a class="btn" href="{{ url_for('exam_registry_teacher.download_teacher_paper', submission_id=row.id) }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Soo dejiso warqadda</a>{% if row.status == 'returned' %}<a class="btn-secondary" href="{{ url_for('exam_registry_teacher.resubmit', submission_id=row.id) }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6M4 4v6h6"/></svg>Dib u gudbi</a>{% endif %}</div>
+        <div class="detail-action"><a class="btn" href="{{ url_for('exam_registry_teacher.download_teacher_paper', submission_id=row.id) }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>La Dag Imtixaanka</a><a class="btn-secondary" href="{{ url_for('exam_registry_teacher.read_teacher_paper', submission_id=row.id) }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"/></svg>Akhri</a>{% if row.status == 'returned' %}<a class="btn-secondary" href="{{ url_for('exam_registry_teacher.resubmit', submission_id=row.id) }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6M4 4v6h6"/></svg>Dib u gudbi</a>{% endif %}{% if row.status != 'archived' %}<form method="post" action="{{ url_for('exam_registry_teacher.delete_submission', submission_id=row.id) }}" class="exam-delete-form" data-delete-paper><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="exam-icon-btn exam-icon-btn--danger" type="submit" title="Tirtir warqaddan" aria-label="Tirtir warqaddan"><i class="fa-solid fa-trash-can"></i></button></form>{% endif %}</div>
         {% if row.review_note %}<div class="note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H9l-6 4zM8 9h8M8 13h5"/></svg><div><b>Fariinta dib-u-eegista</b><p>{{ row.review_note }}</p></div></div>{% endif %}
         <div class="box detail-summary"><h4 class="sh" style="--c:#3b82f6"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6"/></svg></i>Xogta imtixaanka</h4><div class="detail-lines"><div><span>Cinwaanka warqadda</span><b>{{ row.title }}</b></div><div><span>Imtixaanka</span><b>{{ row.exam.name }}</b></div><div><span>Muddada</span><b>{{ row.duration_minutes or '-' }} daqiiqo</b></div><div><span>Wadarta guud</span><b>{{ row.max_marks }}</b></div></div></div>
         <div class="box detail-structure"><h4 class="sh" style="--c:#8b5cf6"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg></i>Qaab-dhismeedka ({{ row.exam_sections|length }} qaybood)</h4>{% if row.exam_sections %}<div class="detail-lines">{% for section in row.exam_sections %}<div><span>Qeybta {{ loop.index }}aad · {{ section.get('question_type', '-') }}</span><b>{{ section.get('questions', 0) }} su'aalood × {{ section.get('marks_per_question', 0) }} = {{ '%.2f'|format((section.get('questions', 0)|float) * (section.get('marks_per_question', 0)|float)) }}</b></div>{% endfor %}</div>{% else %}<p class="meta">Qaab-dhismeed faahfaahsan paper-kan laguma kaydin.</p>{% endif %}</div>
         <div class="box detail-extras"><h4 class="sh" style="--c:#f59e0b"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 3 6 6 1-4.5 4 1 6-5.5-3-5.5 3 1-6L3 10l6-1z"/></svg></i>Darajooyinka kale</h4>{% if row.other_marks %}<div class="detail-lines">{% for item in row.other_marks %}<div><span>{{ item.get('name', '-') }}</span><b>{{ '%.2f'|format(item.get('marks', 0)|float) }} dhibcood</b></div>{% endfor %}</div>{% else %}<p class="meta">Darajooyin kale laguma darin paper-kan.</p>{% endif %}</div>
-        <div class="history-box"><h2>Raad-raaca warqadda</h2><div class="track"><div class="on">Gudbin</div><div class="{% if detail_stage >= 2 %}on{% endif %}">Dib-u-eegis</div><div class="{% if detail_stage >= 3 %}on{% endif %}">Ansixin</div><div class="{% if detail_stage >= 4 %}on{% endif %}">Daabacaad</div></div><ul class="tl">{% for event in row.events %}<li style="--c:{% if event.event_type in ['approved','printed'] %}#10b981{% elif event.event_type in ['returned','resubmitted'] %}#f59e0b{% elif event.event_type == 'under_review' %}#3b82f6{% else %}#6366f1{% endif %}"><i class="n"><svg viewBox="0 0 24 24" aria-hidden="true">{% if event.event_type in ['approved','printed'] %}<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/><path d="m8 12 3 3 5-6"/>{% elif event.event_type in ['returned','resubmitted'] %}<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v2"/>{% elif event.event_type == 'under_review' %}<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>{% else %}<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>{% endif %}</svg></i><div class="c"><b>{{ event.event_type|replace('_',' ')|title }}</b><div class="meta">{{ event.note or status_labels.get(event.status_to, event.status_to or '') }}</div><div class="meta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0"/></svg> {{ event.actor_name or '-' }} · {{ event.created_at.strftime('%d/%m/%Y · %I:%M %p') }}</div></div></li>{% else %}<li><div class="c"><b>Raad-raac lama helin.</b></div></li>{% endfor %}</ul></div>
+        <div class="history-box"><h2>Raad-raaca warqadda</h2><div class="track"><div class="on">Gudbin</div><div class="{% if detail_stage >= 2 %}on{% endif %}">Dib-u-eegis</div><div class="{% if detail_stage >= 3 %}on{% endif %}">Ansixin</div><div class="{% if detail_stage >= 4 %}on{% endif %}">Daabacaad</div></div><ul class="tl">{% for event in row.events %}<li style="--c:{% if event.event_type in ['approved','printed'] %}#10b981{% elif event.event_type in ['returned','resubmitted','deleted'] %}#f59e0b{% elif event.event_type == 'under_review' %}#3b82f6{% else %}#6366f1{% endif %}"><i class="n"><svg viewBox="0 0 24 24" aria-hidden="true">{% if event.event_type in ['approved','printed'] %}<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/><path d="m8 12 3 3 5-6"/>{% elif event.event_type in ['returned','resubmitted'] %}<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v2"/>{% elif event.event_type == 'under_review' %}<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>{% elif event.event_type == 'deleted' %}<path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6"/>{% else %}<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>{% endif %}</svg></i><div class="c"><b>{{ 'La tirtiray' if event.event_type == 'deleted' else event.event_type|replace('_',' ')|title }}</b><div class="meta">{{ event.note or status_labels.get(event.status_to, event.status_to or '') }}</div><div class="meta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0"/></svg> {{ event.actor_name or '-' }} · {{ event.created_at|ssn_somalia_datetime }}</div></div></li>{% else %}<li><div class="c"><b>Raad-raac lama helin.</b></div></li>{% endfor %}</ul></div>
       </article>
     {% endfor %}
   </div>
@@ -232,32 +247,61 @@
     const label=line.querySelector('span');
     line.insertAdjacentHTML('afterbegin',detailLineIcon(label?.textContent||line.textContent));
   });
-  const d=document.getElementById('dlg'), f=document.getElementById('f'), level=document.getElementById('exam-level'), cls=document.getElementById('exam-class');
+  const d=document.getElementById('dlg'), f=document.getElementById('f');
+  const year=document.getElementById('exam-year'), exam=document.getElementById('exam-name'), level=document.getElementById('exam-level'), cls=document.getElementById('exam-class'), subject=document.getElementById('exam-subject');
   const parts=document.getElementById('parts'), extra=document.getElementById('extra'), count=document.getElementById('section-count');
   const totalQuestions=document.getElementById('total-questions'), questionMarks=document.getElementById('question-marks'), grandTotal=document.getElementById('grand-total'), maxMarks=document.getElementById('grand-total-input');
+  const markingLimitBox=document.getElementById('form-marking-limit'), markingLimitText=document.getElementById('form-marking-limit-text'), markingLimitLabel=markingLimitBox.querySelector('span'), summary=document.querySelector('.exam-form-summary');
+  const hint=document.getElementById('exam-assignment-hint'), submitButton=f.querySelector('button[type="submit"]');
   const sectionsJson=document.getElementById('sections-json'), otherMarksJson=document.getElementById('other-marks-json'), err=document.getElementById('err'), file=f.querySelector('input[type=file]'), name=document.getElementById('fname');
+  const scopes={{ assignment_scopes|default([])|tojson }};
+  const initial={level:'{{ selected_level_id }}',classId:'{{ selected_class_id }}',subject:'{{ selected_subject_id }}'};
+  const initialSections={{ form_state.get('sections', [])|tojson }};
+  const initialExtras={{ form_state.get('other_marks', [])|tojson }};
+  const hasPostedState={{ 'true' if form_state else 'false' }};
   const classOptions=[...cls.querySelectorAll('option[data-level-id]')];
   const questionTypes=['Doorasho','Run iyo been','Buuxi meelaha banaan','Isku aadin','Jawaab gaaban','Sharaxaad','Xisaabin'];
   const colors=['#3b82f6','#8b5cf6','#ec4899','#f59e0b','#10b981'];
   const format=(value)=>Number(value||0).toFixed(2).replace(/\.00$/,'').replace(/(\.\d)0$/,'$1');
-  const updateClasses=()=>{
-    const value=level.value;
-    cls.replaceChildren(new Option(value?'Dooro fasal':'Dooro heerka',''));
-    classOptions.filter(option=>option.dataset.levelId===value).forEach(option=>cls.append(option.cloneNode(true)));
-    cls.disabled=!value;
+  const unique=(items,key)=>Array.from(new Map(items.map(item=>[item[key],item])).values());
+  const writeOptions=(select,values,placeholder,selectedValue)=>{
+    const current=String(selectedValue||select.value||'');
+    select.innerHTML='';
+    select.append(new Option(placeholder,''));
+    values.forEach(item=>{const option=new Option(item.name,item.id); if(String(item.id)===current) option.selected=true; select.append(option);});
+    if(current&&!values.some(item=>String(item.id)===current)) select.value='';
+    select.disabled=values.length===0;
   };
-  const sectionMarkup=(index)=>{const item=document.createElement('div'); item.className='part'; item.style.setProperty('--c',colors[index%colors.length]); item.innerHTML=`<div class="ph">Qeybta ${index+1}aad<em>0 dhibcood</em></div><label class="full">Nooca su'aasha<select class="question-type" name="section_question_type[]" required><option value="">Dooro</option>${questionTypes.map(type=>`<option>${type}</option>`).join('')}</select></label><label>Tirada su'aalaha<input class="question-count" name="section_questions[]" type="number" inputmode="numeric" min="1" max="1000" step="1" required></label><label>Darajada su'aal kasta<input class="question-mark" name="section_marks_per_question[]" type="number" inputmode="decimal" min="0.01" max="1000" step="0.01" required></label>`; return item;};
-  const updateSections=()=>{const target=Number(count.value||0); while(parts.children.length>target)parts.lastElementChild.remove(); while(parts.children.length<target)parts.append(sectionMarkup(parts.children.length)); updateTotals();};
-  const addExtra=(value='')=>{const item=document.createElement('div'); item.className='ex'; item.innerHTML='<input class="extra-name" type="text" aria-label="Magaca darajada" placeholder="Magaca" required><input class="extra-mark" type="number" inputmode="decimal" min="0" max="1000" step="0.01" aria-label="Dhibcaha" placeholder="0" required><button type="button" aria-label="Ka saar">×</button>'; item.querySelector('.extra-name').value=value; item.querySelector('button').addEventListener('click',()=>{item.remove(); updateTotals()}); extra.append(item);};
-  const updateTotals=()=>{let q=0,m=0,x=0; const sections=[...parts.children].map(item=>{const questions=Number(item.querySelector('.question-count').value||0), marks=Number(item.querySelector('.question-mark').value||0), total=questions*marks; q+=questions; m+=total; item.querySelector('em').textContent=`${format(total)} dhibcood`; return {question_type:item.querySelector('.question-type').value,questions,marks_per_question:marks};}); const extras=[...extra.children].map(item=>{const marks=Number(item.querySelector('.extra-mark').value||0); x+=marks; return {name:item.querySelector('.extra-name').value.trim(),marks};}); const total=m+x; totalQuestions.textContent=format(q); questionMarks.textContent=format(m); grandTotal.textContent=format(total); maxMarks.value=total?total.toFixed(2):''; sectionsJson.value=JSON.stringify(sections); otherMarksJson.value=JSON.stringify(extras);};
-  level.addEventListener('change',updateClasses); count.addEventListener('change',updateSections); f.addEventListener('input',updateTotals); document.getElementById('add-extra').addEventListener('click',()=>addExtra());
-  ['Anshaxa','Waxqabadyo','Dhiirigelin'].forEach(addExtra); updateClasses(); updateTotals();
+  const scoped=()=>scopes.filter(item=>String(item.year_id)===year.value&&String(item.exam_id)===exam.value);
+  const refresh=(keepInitial=false)=>{
+    const base=scoped();
+    const levels=unique(base.map(item=>({id:item.level_id,name:item.level_name})),'id');
+    writeOptions(level,levels,base.length?'Dooro heer':'Admin assignment lama siin',level.value||(keepInitial?initial.level:''));
+    const levelRows=base.filter(item=>!level.value||String(item.level_id)===level.value);
+    const classes=unique(levelRows.map(item=>({id:item.class_id,name:item.class_name})),'id');
+    writeOptions(cls,classes,classes.length?'Dooro fasal':'Dooro heer marka hore',cls.value||(keepInitial?initial.classId:''));
+    const classRows=levelRows.filter(item=>!cls.value||String(item.class_id)===cls.value);
+    const subjects=unique(classRows.map(item=>({id:item.subject_id,name:item.subject_name})),'id');
+    writeOptions(subject,subjects,subjects.length?'Dooro maaddo':'Dooro fasal marka hore',subject.value||(keepInitial?initial.subject:''));
+    if(!scopes.length){hint.textContent='Weli admin-ku macallinkan uma samayn xilsaaris gaar ah oo Heer + Fasal + Maaddo ah.';hint.hidden=false;}
+    else if(!base.length&&year.value&&exam.value){hint.textContent='Imtixaankan sannadkan kuma jiro xilsaaristaada saxda ah.';hint.hidden=false;}
+    else if(!hint.textContent.startsWith('Wadarta Qaab-dhismeedka')) hint.hidden=true;
+  };
+  const currentMarkingLimit=()=>{const values={year_id:year.value,exam_id:exam.value,level_id:level.value,class_id:cls.value,subject_id:subject.value};const scope=scopes.find(item=>Object.keys(values).every(key=>String(item[key])===String(values[key])));const limit=scope?Number(scope.max_marks):NaN;return Number.isFinite(limit)&&limit>0?limit:null;};
+  const sectionMarkup=(index,data={})=>{const item=document.createElement('div');item.className='part';item.style.setProperty('--c',colors[index%colors.length]);item.innerHTML=`<div class="ph">Qeybta ${index+1}aad<em>0 dhibcood</em></div><label class="full">Nooca su'aasha<select class="question-type" name="section_question_type[]" required><option value="">Dooro</option>${questionTypes.map(type=>`<option>${type}</option>`).join('')}</select></label><label>Tirada su'aalaha<input class="question-count" name="section_questions[]" type="number" inputmode="numeric" min="1" max="1000" step="1" required></label><label>Darajada su'aal kasta<input class="question-mark" name="section_marks_per_question[]" type="number" inputmode="decimal" min="0.01" max="1000" step="0.01" required></label>`;item.querySelector('.question-type').value=data.question_type||'';item.querySelector('.question-count').value=data.questions||'';item.querySelector('.question-mark').value=data.marks_per_question??'';return item;};
+  const addExtra=(data={})=>{const item=document.createElement('div');item.className='ex';item.innerHTML='<input class="extra-name" type="text" aria-label="Magaca darajada" placeholder="Magaca" required><input class="extra-mark" type="number" inputmode="decimal" min="0" max="1000" step="0.01" aria-label="Dhibcaha" placeholder="0" required><button type="button" aria-label="Ka saar">×</button>';item.querySelector('.extra-name').value=data.name||'';item.querySelector('.extra-mark').value=data.marks??'';item.querySelector('button').addEventListener('click',()=>{item.remove();updateTotals()});extra.append(item);};
+  const updateTotals=()=>{let q=0,m=0,x=0;const sections=[...parts.children].map(item=>{const questions=Number(item.querySelector('.question-count').value||0),marks=Number(item.querySelector('.question-mark').value||0),total=questions*marks;q+=questions;m+=total;item.querySelector('em').textContent=`${format(total)} dhibcood`;return{question_type:item.querySelector('.question-type').value,questions,marks_per_question:marks};});const extras=[...extra.children].map(item=>{const marks=Number(item.querySelector('.extra-mark').value||0);x+=marks;return{name:item.querySelector('.extra-name').value.trim(),marks};});const total=m+x;totalQuestions.textContent=format(q);questionMarks.textContent=format(m);grandTotal.textContent=format(total);maxMarks.value=total?total.toFixed(2):'';sectionsJson.value=JSON.stringify(sections);otherMarksJson.value=JSON.stringify(extras);const limit=currentMarkingLimit();const over=limit!==null&&total>limit+0.0001;const atLimit=limit!==null&&Math.abs(total-limit)<=0.0001;summary.classList.toggle('is-over-limit',over);summary.classList.toggle('is-at-limit',atLimit);markingLimitBox.hidden=limit===null;if(limit!==null){maxMarks.max=limit.toFixed(2);markingLimitText.textContent=format(limit);markingLimitLabel.textContent=over?`Xadka · Dhaafay ${format(total-limit)}`:atLimit?'Xadka · Waa la buuxiyey':total?`Xadka · Hadhay ${format(limit-total)}`:'Xadka maamulka';markingLimitBox.classList.toggle('is-over-limit',over);markingLimitBox.classList.toggle('is-at-limit',atLimit);parts.querySelectorAll('.question-mark').forEach(input=>input.max=String(limit));extra.querySelectorAll('.extra-mark').forEach(input=>input.max=String(limit));}else{markingLimitBox.classList.remove('is-over-limit','is-at-limit');summary.classList.remove('is-at-limit');maxMarks.removeAttribute('max');}submitButton.disabled=over;if(limit!==null){hint.textContent=over?`Wadarta hadda ${format(total)} · Xadka ${format(limit)} · Dhaafay ${format(total-limit)}`:atLimit?`Wadarta hadda ${format(total)} · Xadka ${format(limit)} · Xadkii waa la buuxiyey`:`Wadarta hadda ${format(total)} · Xadka ${format(limit)} · Hadhay ${format(limit-total)}`;hint.hidden=false;}else if(hint.textContent.startsWith('Wadarta hadda')){hint.textContent='';hint.hidden=true;}};
+  const updateSections=()=>{const target=Number(count.value||0);while(parts.children.length>target)parts.lastElementChild.remove();while(parts.children.length<target)parts.append(sectionMarkup(parts.children.length,initialSections[parts.children.length]||{}));updateTotals();};
+  [year,exam].forEach(element=>element.addEventListener('change',()=>{refresh(false);updateTotals()}));[level,cls,subject].forEach(element=>element.addEventListener('change',()=>{refresh(false);updateTotals()}));count.addEventListener('change',updateSections);f.addEventListener('input',updateTotals);document.getElementById('add-extra').addEventListener('click',()=>addExtra());
+  const extrasToRender=hasPostedState?initialExtras:(initialExtras.length?initialExtras:[{name:'Anshaxa'},{name:'Waxqabadyo'},{name:'Dhiirigelin'}]);extrasToRender.forEach(addExtra);refresh(true);if(initialSections.length){count.value=String(initialSections.length);updateSections();}updateTotals();
+  document.querySelectorAll('[data-open-exam-upload]').forEach(button=>button.addEventListener('click',()=>d.showModal()));document.querySelectorAll('[data-close-exam-upload]').forEach(button=>button.addEventListener('click',()=>d.close()));d.addEventListener('click',event=>{if(event.target===d)d.close()});if(d.dataset.autoOpen==='1')d.showModal();
   document.querySelectorAll('[data-open-exam-upload]').forEach(button=>button.addEventListener('click',()=>d.showModal())); document.querySelectorAll('[data-close-exam-upload]').forEach(button=>button.addEventListener('click',()=>d.close())); d.addEventListener('click',event=>{if(event.target===d)d.close()});
   const detailDialog=document.getElementById('det'), detailBody=document.getElementById('detail-body');
   document.querySelectorAll('[data-open-paper-detail]').forEach(button=>button.addEventListener('click',()=>{detailBody.querySelectorAll('.detail-panel').forEach(panel=>{panel.hidden=panel.dataset.detailId!==button.dataset.openPaperDetail}); detailDialog.showModal(); detailDialog.scrollTop=0;}));
   document.querySelectorAll('[data-close-paper-detail]').forEach(button=>button.addEventListener('click',()=>detailDialog.close())); detailDialog.addEventListener('click',event=>{if(event.target===detailDialog)detailDialog.close()});
+  document.querySelectorAll('[data-delete-paper]').forEach(form=>form.addEventListener('submit',event=>{if(!window.confirm('Ma hubtaa inaad tirtirayso warqaddan? History-ga iyo faylka waa la ilaalinayaa.'))event.preventDefault();}));
   file.addEventListener('change',()=>{const item=file.files[0]; err.textContent=''; if(item&&(item.size>5*1024*1024||!(/\.(pdf|docx?|pptx?)$/i.test(item.name)))){err.textContent='Faylku waa inuu noqdaa PDF, Word ama PowerPoint oo aan ka weynayn 5 MB.'; file.value='';} name.textContent=file.files[0]?.name||'Taabo si aad u doorato faylka';});
-  f.addEventListener('submit',event=>{updateTotals(); if(!Number(maxMarks.value)){event.preventDefault(); err.textContent='Fadlan buuxi qaybaha imtixaanka iyo dhibcahooda.';}});
+  f.addEventListener('submit',event=>{updateTotals();if(!Number(maxMarks.value)||summary.classList.contains('is-over-limit')){event.preventDefault();err.textContent=summary.classList.contains('is-over-limit')?'Wadarta guud waxay dhaaftay xadka maamulka.':'Fadlan buuxi qaybaha imtixaanka iyo dhibcahooda.';}});
 })();
 </script>
 </section>
