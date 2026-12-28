@@ -51,10 +51,10 @@
     <div class="exam-limit-dialog__inner">
       <button class="exam-limit-dialog__close" type="button" data-close-limit-dialog aria-label="Xir">×</button>
       <div class="exam-limit-dialog__icon"><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i></div>
-      <p class="exam-limit-dialog__eyebrow">XADKA MAAMULKA</p>
-      <h2 id="exam-limit-dialog-title">Max score-ka lama dhammaystirin</h2>
-      <p id="exam-limit-dialog-copy">Wadarta qaybaha iyo darajooyinka kale waa inay si buuxda ula mid noqdaan max score-ka maamulka.</p>
-      <div class="exam-limit-dialog__numbers"><div><small>Wadarta la qoray</small><b id="exam-limit-dialog-total">0</b></div><div><small>Max score-ka</small><b id="exam-limit-dialog-limit">0</b></div></div>
+      <p class="exam-limit-dialog__eyebrow">XADKA DARAJOOYINKA</p>
+      <h2 id="exam-limit-dialog-title">Darajada ugu badan lama dhammaystirin</h2>
+      <p id="exam-limit-dialog-copy">Wadarta qaybaha iyo darajooyinka kale waa inay si buuxda ula mid noqdaan darajada ugu sarreysa.</p>
+      <div class="exam-limit-dialog__numbers"><div><small>Wadarta hadda</small><b id="exam-limit-dialog-total">0</b></div><div><small>Darajada ugu sarreysa</small><b id="exam-limit-dialog-limit">0</b></div></div>
       <button class="exam-limit-dialog__ok" type="button" data-close-limit-dialog>Haye, sax dhibcaha</button>
     </div>
   </dialog>
@@ -172,8 +172,8 @@
     limitDialogTotal.textContent = format(total);
     limitDialogLimit.textContent = format(limit);
     limitDialogCopy.textContent = difference > 0.0001
-      ? `Wadarta hadda waa ${format(total)}. Waxaa ka dhiman ${format(difference)} si ay ula mid noqoto max score-ka maamulka.`
-      : `Wadarta hadda waa ${format(total)}. Waxay ka badan tahay max score-ka maamulka ${format(limit)}.`;
+      ? `Wadarta hadda waa ${format(total)}. Waxaa haray ${format(difference)} darajo si ay ula mid noqoto darajada ugu sarreysa.`
+      : `Wadarta hadda waa ${format(total)}. Waxay ka badan tahay darajada ugu sarreysa ${format(limit)}.`;
     if (!limitDialog.open) limitDialog.showModal();
   };
   document.querySelectorAll('[data-close-limit-dialog]').forEach(button => button.addEventListener('click', () => limitDialog?.close()));
