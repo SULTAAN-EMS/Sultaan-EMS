@@ -34,6 +34,7 @@ def apply_teacher_result_report_migrations(database_url):
     from migrations.phase_78_school_exam_scope_restrictions import upgrade as add_school_exam_scope_restrictions
     from migrations.phase_79_remove_core_exam_demo_classes import upgrade as remove_core_exam_demo_classes
     from migrations.phase_80_remove_year_exam_demo_classes import upgrade as remove_year_exam_demo_classes
+    from migrations.phase_81_school_exam_paper_storage import upgrade as add_school_exam_paper_storage
     create_reports()
     extend_reasons()
     # The Render service starts through ``run:app``. Keep the announcement
@@ -63,5 +64,6 @@ def apply_teacher_result_report_migrations(database_url):
     add_school_exam_scope_restrictions()
     remove_core_exam_demo_classes()
     remove_year_exam_demo_classes()
+    add_school_exam_paper_storage()
     release_deleted_ssn_ids()
     return True

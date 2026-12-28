@@ -98,14 +98,14 @@
   <main class="wrap">
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% for category, message in messages %}
-        <div class="exam-registry-toast exam-registry-toast--{{ category }}" role="status"><i class="fa-solid {% if category == 'success' %}fa-circle-check{% else %}fa-circle-exclamation{% endif %}"></i><span>{{ message }}</span></div>
+        {% if not (exam_submitted|default(false) and category == 'success') %}<div class="exam-registry-toast exam-registry-toast--{{ category }}" role="status"><i class="fa-solid {% if category == 'success' %}fa-circle-check{% else %}fa-circle-exclamation{% endif %}"></i><span>{{ message }}</span></div>{% endif %}
       {% endfor %}
     {% endwith %}
     <section class="reviewer-strip" aria-label="Qiimeeyayaasha imtixaannada">
-      <div class="reviewer-strip__head"><span class="reviewer-strip__icon"><i class="fa-solid fa-user-shield" aria-hidden="true"></i></span><div><b>Qiimeeyayaasha imtixaannadaada</b><small>Qofka ama dadka loo xilsaaray inay hubiyaan warqadahaaga</small></div></div>
+      <div class="reviewer-strip__head"><span class="reviewer-strip__icon"><i class="fa-solid fa-user-shield" aria-hidden="true"></i></span><div><b>Qiimeeyayaasha imtixaannadaada</b></div></div>
       <div class="reviewer-strip__list">
         {% for item in reviewer_rows %}
-          <article class="reviewer-chip"><span class="reviewer-chip__avatar">{{ item.account.full_name[:2]|upper }}</span><div class="reviewer-chip__copy"><b>{{ item.account.full_name }}</b><small>@{{ item.account.username }} · {{ 'Dhammaan warqadaha' if item.is_all else item.assignment_count ~ ' xilsaaris' }}</small>{% if not item.is_all and item.labels %}<span>{{ item.labels[0] }}{% if item.labels|length > 1 %} · +{{ item.labels|length - 1 }} kale{% endif %}</span>{% endif %}</div><span class="reviewer-chip__status"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Active</span></article>
+          <article class="reviewer-chip"><span class="reviewer-chip__avatar">{{ item.account.full_name[:2]|upper }}</span><div class="reviewer-chip__copy"><b>{{ item.account.full_name }}</b><small>{{ 'Dhammaan warqadaha' if item.is_all else item.assignment_count ~ ' xilsaaris' }}</small>{% if not item.is_all and item.labels %}<span>{{ item.labels[0] }}{% if item.labels|length > 1 %} · +{{ item.labels|length - 1 }} kale{% endif %}</span>{% endif %}</div><span class="reviewer-chip__status"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Active</span></article>
         {% else %}
           <div class="reviewer-strip__empty"><i class="fa-solid fa-user-clock" aria-hidden="true"></i><span>Weli qiimeeye looma xilsaarin warqadahaaga.</span></div>
         {% endfor %}
@@ -191,6 +191,29 @@
     <div class="form-actions"><button class="btn-secondary" type="button" data-close-exam-upload><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>Jooji</button><button class="btn" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h15M12 6l6 6-6 6"/></svg>Gudbi imtixaan</button></div>
   </form>
 </dialog>
+{% if exam_submitted|default(false) %}
+<div class="exam-submit-success-ov" id="exam-submit-success" role="dialog" aria-modal="true" aria-labelledby="exam-submit-success-title">
+  <div class="exam-submit-success-card">
+    <div class="exam-submit-success-art">
+      <div class="exam-submit-success-paper" id="exam-submit-success-paper" aria-hidden="true"><span class="exam-submit-success-line"></span><span class="exam-submit-success-line"></span><span class="exam-submit-success-line"></span><span class="exam-submit-success-line"></span><span class="exam-submit-success-line"></span><span class="exam-submit-success-line"></span></div>
+      <div class="exam-submit-success-tick" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M6 17l7 7 13-15"/></svg></div>
+      <button class="exam-submit-success-x" type="button" data-close-submit-success aria-label="Xir">×</button>
+    </div>
+    <div class="exam-submit-success-body">
+      <h2 id="exam-submit-success-title">Imtixaanka waa la gudbiyey</h2>
+      <p>Warqadda imtixaanka si guul leh ayaa loogu gudbiyey guddiga dib-u-eegista.</p>
+      <ol class="exam-submit-success-bar">
+        <li class="done"><i><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg></i>Gudbin</li>
+        <li class="now"><i><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></i>Dib-u-eegis</li>
+        <li><i><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM8 12l3 3 5-6"/></svg></i>Ansixin</li>
+        <li><i><svg viewBox="0 0 24 24"><path d="M7 8V3h10v5M7 17H4V8h16v9h-3M7 14h10v7H7z"/></svg></i>Daabacid</li>
+      </ol>
+      <div class="exam-submit-success-next">Guddigu wuxuu hadda bilaabi karaa dib-u-eegista warqadda.</div>
+      <button class="exam-submit-success-ok" type="button" data-close-submit-success><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11v9H3v-9zM7 11l4-8c2 0 3 1 3 3l-1 4h6c1.500 0 2.500 1 2 2.500l-2 6c-.3 1-1 1.500-2 1.500H7"/></svg>Haye, Gartay</button>
+    </div>
+  </div>
+</div>
+{% endif %}
 <dialog id="det" aria-labelledby="detail-title">
   <div class="row"><h2 id="detail-title" style="margin:0">Faahfaahinta warqadda</h2><button class="x" type="button" aria-label="Xir" data-close-paper-detail><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div id="detail-body">
@@ -296,12 +319,41 @@
   const extrasToRender=hasPostedState?initialExtras:(initialExtras.length?initialExtras:[{name:'Anshaxa'},{name:'Waxqabadyo'},{name:'Dhiirigelin'}]);extrasToRender.forEach(addExtra);refresh(true);if(initialSections.length){count.value=String(initialSections.length);updateSections();}updateTotals();
   document.querySelectorAll('[data-open-exam-upload]').forEach(button=>button.addEventListener('click',()=>d.showModal()));document.querySelectorAll('[data-close-exam-upload]').forEach(button=>button.addEventListener('click',()=>d.close()));d.addEventListener('click',event=>{if(event.target===d)d.close()});if(d.dataset.autoOpen==='1')d.showModal();
   document.querySelectorAll('[data-open-exam-upload]').forEach(button=>button.addEventListener('click',()=>d.showModal())); document.querySelectorAll('[data-close-exam-upload]').forEach(button=>button.addEventListener('click',()=>d.close())); d.addEventListener('click',event=>{if(event.target===d)d.close()});
+  const submitSuccess=document.getElementById('exam-submit-success');
+  if(submitSuccess){
+    window.history.replaceState({},document.title,window.location.pathname);
+    document.body.style.overflow='hidden';
+    const successPaper=submitSuccess.querySelector('#exam-submit-success-paper');
+    const successLines=[...submitSuccess.querySelectorAll('.exam-submit-success-line')];
+    const successSubjects=[
+      ['Mathematics','Solve for x:','2x + 6 = 14','2x = 8','x = 4'],
+      ['Physics','Calculate:','v = u + at','v = 0 + 10×2','v = 20 m/s'],
+      ['Chemistry','Balance:','H₂ + O₂ →','2H₂ + O₂ →','2H₂O'],
+      ['Biology','Define:','Photosynthesis','Light + CO₂ + H₂O','Glucose + O₂'],
+      ['Soomaali','Qor jumlad:','Macallinku','wuxuu ardayda','wax baraa.'],
+      ['English','Complete:','The sun','rises in the','east.'],
+      ['اللغة العربية','أكمل الجملة:','العلم نور','و الجهل','ظلام'],
+      ['Tarbiyo','اذكر أركان:','الإسلام خمسة','الشهادة والصلاة','والزكاة...'],
+      ['Juqraafi','Name the capital:','Somalia:','Mogadishu',''],
+      ['Taariikh','Sheeg:','Xornimada Soomaaliya','26 Juun 1960',''],
+      ['Teknooloji','What is a CPU?','Central','Processing','Unit'],
+      ['Cilmi Bulsho','Waa maxay qoys?','Jawaab:','Unugga ugu yar','ee bulshada']
+    ];
+    let successQueue=[],successText,successRow,successCol;
+    const nextSuccessPaper=()=>{if(!successQueue.length)successQueue=[...successSubjects].sort(()=>Math.random()-.5);successText=successQueue.pop();successRow=successCol=0;successPaper.dir=successText[0].startsWith('ال')?'rtl':'ltr';successLines.forEach(line=>{line.textContent='';line.classList.remove('cur')});typeSuccessPaper();};
+    const typeSuccessPaper=()=>{successLines.forEach((line,index)=>line.classList.toggle('cur',index===successRow));successLines[successRow].textContent=successText[successRow].slice(0,++successCol);let wait=75;if(successCol>=successText[successRow].length){successRow++;successCol=0;wait=300;}window.setTimeout(successRow===successText.length?nextSuccessPaper:typeSuccessPaper,successRow===successText.length?1800:wait);};
+    nextSuccessPaper();
+    const closeSubmitSuccess=()=>{submitSuccess.hidden=true;document.body.style.overflow='';};
+    document.querySelectorAll('[data-close-submit-success]').forEach(button=>button.addEventListener('click',closeSubmitSuccess));
+    submitSuccess.addEventListener('click',event=>{if(event.target===submitSuccess)closeSubmitSuccess()});
+  }
   const detailDialog=document.getElementById('det'), detailBody=document.getElementById('detail-body');
   document.querySelectorAll('[data-open-paper-detail]').forEach(button=>button.addEventListener('click',()=>{detailBody.querySelectorAll('.detail-panel').forEach(panel=>{panel.hidden=panel.dataset.detailId!==button.dataset.openPaperDetail}); detailDialog.showModal(); detailDialog.scrollTop=0;}));
   document.querySelectorAll('[data-close-paper-detail]').forEach(button=>button.addEventListener('click',()=>detailDialog.close())); detailDialog.addEventListener('click',event=>{if(event.target===detailDialog)detailDialog.close()});
   document.querySelectorAll('[data-delete-paper]').forEach(form=>form.addEventListener('submit',event=>{if(!window.confirm('Ma hubtaa inaad tirtirayso warqaddan? History-ga iyo faylka waa la ilaalinayaa.'))event.preventDefault();}));
   file.addEventListener('change',()=>{const item=file.files[0]; err.textContent=''; if(item&&(item.size>5*1024*1024||!(/\.(pdf|docx?|pptx?)$/i.test(item.name)))){err.textContent='Faylku waa inuu noqdaa PDF, Word ama PowerPoint oo aan ka weynayn 5 MB.'; file.value='';} name.textContent=file.files[0]?.name||'Taabo si aad u doorato faylka';});
-  f.addEventListener('submit',event=>{updateTotals();if(!Number(maxMarks.value)||summary.classList.contains('is-over-limit')){event.preventDefault();err.textContent=summary.classList.contains('is-over-limit')?'Wadarta guud waxay dhaaftay xadka maamulka.':'Fadlan buuxi qaybaha imtixaanka iyo dhibcahooda.';}});
+  let submitInProgress=false;
+  f.addEventListener('submit',event=>{updateTotals();if(!Number(maxMarks.value)||summary.classList.contains('is-over-limit')){event.preventDefault();err.textContent=summary.classList.contains('is-over-limit')?'Wadarta guud waxay dhaaftay xadka maamulka.':'Fadlan buuxi qaybaha imtixaanka iyo dhibcahooda.';return;}if(submitInProgress){event.preventDefault();return;}submitInProgress=true;submitButton.disabled=true;submitButton.setAttribute('aria-busy','true');submitButton.innerHTML='<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Waa la gudbinayaa...';});
 })();
 </script>
 </section>

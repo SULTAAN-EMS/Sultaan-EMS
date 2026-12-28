@@ -7,18 +7,20 @@ printing queue exposes approved papers only.
 
 from datetime import datetime
 from functools import wraps
+from io import BytesIO
 import json
 from pathlib import Path
 import re
 from uuid import uuid4
 
-from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, send_file, session, url_for
+from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, send_file, session, url_for
 from flask_login import current_user, login_required
 from sqlalchemy import and_, false, or_, true
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import defer, joinedload, selectinload
 from werkzeug.utils import secure_filename
 
 from . import db
+from .books_storage import R2_PREFIX, r2_bucket, r2_client, r2_enabled, r2_key
 from .models import (
     AcademicClass,
     AcademicLevel,
@@ -83,12 +85,37 @@ def _storage_root():
 
 
 def _safe_paper_path(submission):
+    """Return a readable paper source from persistent or legacy storage."""
     if not submission.storage_path:
         abort(404)
+    # A legacy row may already have been backfilled without changing its old
+    # path. Prefer the durable copy whenever it exists.
+    if submission.file_blob:
+        return BytesIO(bytes(submission.file_blob))
+    if submission.storage_path.startswith("db:"):
+        abort(404)
+    if submission.storage_path.startswith(R2_PREFIX):
+        try:
+            response = r2_client().get_object(
+                Bucket=r2_bucket(),
+                Key=r2_key(submission.storage_path),
+            )
+            return BytesIO(response["Body"].read())
+        except Exception:
+            current_app.logger.warning("Unable to read exam paper from R2", exc_info=True)
+            abort(404)
     root = _storage_root().resolve()
     path = (Path(current_app.instance_path) / submission.storage_path).resolve()
     if root not in path.parents or not path.is_file():
         abort(404)
+    # Preserve papers created before the persistent-storage fix when their
+    # legacy local file is still present on this instance.
+    try:
+        submission.file_blob = path.read_bytes()
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.warning("Unable to backfill legacy exam paper", exc_info=True)
     return path
 
 
@@ -114,15 +141,37 @@ def _file_details(upload):
 
 def _save_paper(upload_info):
     name = f"{uuid4().hex}.{upload_info['suffix']}"
-    relative = Path("exam_registry_papers") / name
-    destination = Path(current_app.instance_path) / relative
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    upload_info["upload"].save(destination)
-    return str(relative).replace("\\", "/")
+    upload = upload_info["upload"]
+    upload.stream.seek(0)
+    body = upload.stream.read(MAX_PAPER_BYTES + 1)
+    if len(body) > MAX_PAPER_BYTES:
+        raise ValueError("Faylka kama weynaan karo 5 MB.")
+    if r2_enabled():
+        key = f"exam-registry/papers/{name}"
+        r2_client().put_object(
+            Bucket=r2_bucket(),
+            Key=key,
+            Body=body,
+            ContentType=upload.mimetype or "application/octet-stream",
+        )
+        return f"{R2_PREFIX}{key}", None
+
+    # Render's instance filesystem is ephemeral. Store the small (5 MB max)
+    # paper in PostgreSQL when R2 is not configured so metadata and file cannot
+    # become separated after a restart or deploy.
+    return f"db:{uuid4().hex}", body
 
 
 def _delete_paper(storage_path):
     if not storage_path:
+        return
+    if storage_path.startswith(R2_PREFIX):
+        try:
+            r2_client().delete_object(Bucket=r2_bucket(), Key=r2_key(storage_path))
+        except Exception:
+            current_app.logger.warning("Unable to remove replaced exam paper from R2", exc_info=True)
+        return
+    if storage_path.startswith("db:"):
         return
     try:
         path = (Path(current_app.instance_path) / storage_path).resolve()
@@ -263,14 +312,27 @@ def _selected_scope(teacher):
 
 def _marking_limit_for_scope(year, exam, school_class, subject):
     """Resolve the authoritative maximum for this exact core exam scope."""
+    cache = getattr(g, "_exam_marking_limit_cache", None)
+    if cache is None:
+        cache = g._exam_marking_limit_cache = {}
+    cache_key = (
+        getattr(exam, "id", None),
+        getattr(school_class, "academic_level_id", None),
+        getattr(subject, "id", None),
+    )
+    if cache_key in cache:
+        return cache[cache_key]
     configuration = get_exam_marking_configuration(
         exam,
         academic_level_id=school_class.academic_level_id if school_class else None,
     )
     if configuration and configuration.default_full_marks:
-        return float(configuration.default_full_marks)
-    subject_max = float(getattr(subject, "max_score", 0) or 0)
-    return subject_max if subject_max > 0 else 100.0
+        result = float(configuration.default_full_marks)
+    else:
+        subject_max = float(getattr(subject, "max_score", 0) or 0)
+        result = subject_max if subject_max > 0 else 100.0
+    cache[cache_key] = result
+    return result
 
 
 def _form_structure(max_marks_limit=None):
@@ -352,10 +414,12 @@ def _form_total_marks():
 
 def _submission_query_for_teacher(teacher):
     return SchoolExamSubmission.query.options(
+        defer(SchoolExamSubmission.file_blob),
         joinedload(SchoolExamSubmission.exam),
         joinedload(SchoolExamSubmission.academic_year),
         joinedload(SchoolExamSubmission.school_class).joinedload(AcademicClass.academic_level),
         joinedload(SchoolExamSubmission.subject),
+        selectinload(SchoolExamSubmission.events),
     ).filter_by(teacher_id=teacher.id)
 
 
@@ -462,7 +526,7 @@ def index():
                 raise ValueError("Waqtiga imtixaanku waa inuu u dhexeeyaa 1 iyo 600 daqiiqo.")
             marking_limit = _marking_limit_for_scope(year, exam, school_class, subject)
             sections, other_marks, max_marks = _form_structure(marking_limit)
-            storage_path = _save_paper(upload_info)
+            storage_path, file_blob = _save_paper(upload_info)
             submission = SchoolExamSubmission(
                 teacher_id=teacher.id,
                 academic_year_id=year.id,
@@ -484,6 +548,7 @@ def index():
                 original_filename=upload_info["original"],
                 mime_type=request.files["paper"].mimetype,
                 file_size_bytes=upload_info["size"],
+                file_blob=file_blob,
                 status="submitted",
                 submitted_at=_now(),
             )
@@ -492,7 +557,7 @@ def index():
             _add_event(submission, "submitted", actor_user=current_user, actor_teacher=teacher, status_to="submitted")
             db.session.commit()
             flash("Imtixaanka si guul leh ayaa loogu gudbiyey guddiga dib-u-eegista.", "success")
-            return redirect(url_for("exam_registry_teacher.index"))
+            return redirect(url_for("exam_registry_teacher.index", submitted="1"))
         except (ValueError, TypeError) as error:
             db.session.rollback()
             context = _teacher_index_context(
@@ -503,11 +568,15 @@ def index():
             )
             return render_template("exam_registry/teacher_index.html", **context)
 
-    context = _teacher_index_context(teacher, open_exam_upload=request.args.get("upload") == "1")
+    context = _teacher_index_context(
+        teacher,
+        open_exam_upload=request.args.get("upload") == "1",
+        exam_submitted=request.args.get("submitted") == "1",
+    )
     return render_template("exam_registry/teacher_index.html", **context)
 
 
-def _teacher_index_context(teacher, *, form_state=None, form_error=None, open_exam_upload=False):
+def _teacher_index_context(teacher, *, form_state=None, form_error=None, open_exam_upload=False, exam_submitted=False):
     """Build the teacher dashboard context, including the upload modal state."""
     submissions = _submission_query_for_teacher(teacher).order_by(SchoolExamSubmission.updated_at.desc()).all()
     years, exams, levels, classes, subjects, assignment_scopes = _form_options(teacher)
@@ -527,6 +596,7 @@ def _teacher_index_context(teacher, *, form_state=None, form_error=None, open_ex
         "form_state": form_state or {},
         "form_error": form_error,
         "open_exam_upload": open_exam_upload,
+        "exam_submitted": exam_submitted,
     })
     return context
 
@@ -610,7 +680,7 @@ def resubmit(submission_id):
             sections, other_marks, max_marks = _form_structure(marking_limit)
             old_status = submission.status
             old_path = submission.storage_path
-            submission.storage_path = _save_paper(upload_info)
+            submission.storage_path, submission.file_blob = _save_paper(upload_info)
             submission.original_filename = upload_info["original"]
             submission.mime_type = request.files["paper"].mimetype
             submission.file_size_bytes = upload_info["size"]
@@ -796,6 +866,7 @@ def _portal_logout(portal_type):
 
 def _portal_submission_query():
     return SchoolExamSubmission.query.options(
+        defer(SchoolExamSubmission.file_blob),
         joinedload(SchoolExamSubmission.teacher),
         joinedload(SchoolExamSubmission.academic_year),
         joinedload(SchoolExamSubmission.exam),

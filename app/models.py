@@ -2733,6 +2733,9 @@ class SchoolExamSubmission(TimestampMixin, db.Model):
     original_filename = db.Column(db.String(255), nullable=False)
     mime_type = db.Column(db.String(120), nullable=True)
     file_size_bytes = db.Column(db.BigInteger, nullable=False, default=0)
+    # Persistent fallback for deployments without object storage. Nullable so
+    # existing papers remain compatible and old local paths still work.
+    file_blob = db.Column(db.LargeBinary, nullable=True)
 
     status = db.Column(db.String(20), nullable=False, default="draft", index=True)
     version_number = db.Column(db.Integer, nullable=False, default=1)
