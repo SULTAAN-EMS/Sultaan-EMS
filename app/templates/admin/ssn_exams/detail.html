@@ -225,11 +225,10 @@
   <dialog class="ssn-approve-dialog" id="approveCandidateChangeDialog" aria-labelledby="approveCandidateChangeTitle">
     <div class="ssn-approve-head">
       <button class="ssn-approve-close" type="button" data-close-dialog="approveCandidateChangeDialog" aria-label="Xir xaqiijinta"><i class="fa-solid fa-xmark"></i></button>
-      <div class="ssn-approve-head-content"><span class="ssn-approve-icon"><i class="fa-solid fa-shield-halved"></i></span><div><h2 id="approveCandidateChangeTitle">Ansixi isbeddelka ardayga?</h2><p>Xogta cusub waxaa si rasmi ah loogu faafinayaa dhammaan qaybaha SSN.</p></div></div>
+      <div class="ssn-approve-head-content"><span class="ssn-approve-icon"><i class="fa-solid fa-shield-halved"></i></span><div><h2 id="approveCandidateChangeTitle">Ansixi isbeddelka ardayga?</h2></div></div>
     </div>
     <div class="ssn-approve-body">
       <div class="ssn-approve-candidate"><span class="ssn-approve-candidate-icon"><i class="fa-solid fa-user-pen"></i></span><div><strong id="approveCandidateName">Ardayga</strong><small id="approveCandidateCode">SSN</small></div></div>
-      <div class="ssn-approve-note"><i class="fa-solid fa-circle-check"></i><span>Approve kadib, xogtu waxay ka muuqanaysaa Seat Mixer, cards/stickers cusub, QR verification, result entry iyo student portal.</span></div>
       <div class="ssn-approve-warning"><i class="fa-solid fa-triangle-exclamation"></i><span>Haddii Heerka, Fasalka ama Jinsiga la beddelay, kursigii hore waa la furayaa waxaana loo baahanayaa Seat Mixer cusub.</span></div>
       <form id="approveCandidateChangeForm" method="post">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
