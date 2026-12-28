@@ -11,6 +11,7 @@ from io import BytesIO
 import json
 from pathlib import Path
 import re
+from time import perf_counter
 from uuid import uuid4
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, send_file, session, url_for
@@ -84,6 +85,24 @@ def _storage_root():
     return root
 
 
+def _exam_paper_r2_enabled():
+    """Use object storage for papers when production has it configured.
+
+    Books and exam papers have separate rollout switches. The automatic mode
+    intentionally detects a complete R2 configuration so an old books setting
+    cannot force every exam upload into a large PostgreSQL binary column.
+    """
+    backend = str(current_app.config.get("EXAM_PAPER_STORAGE_BACKEND", "auto")).strip().lower()
+    if backend == "db":
+        return False
+    configured = all(current_app.config.get(key) for key in (
+        "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET_NAME",
+    ))
+    if backend == "r2":
+        return configured
+    return configured or r2_enabled()
+
+
 def _safe_paper_path(submission):
     """Return a readable paper source from persistent or legacy storage."""
     if not submission.storage_path:
@@ -140,13 +159,14 @@ def _file_details(upload):
 
 
 def _save_paper(upload_info):
+    started = perf_counter()
     name = f"{uuid4().hex}.{upload_info['suffix']}"
     upload = upload_info["upload"]
     upload.stream.seek(0)
     body = upload.stream.read(MAX_PAPER_BYTES + 1)
     if len(body) > MAX_PAPER_BYTES:
         raise ValueError("Faylka kama weynaan karo 5 MB.")
-    if r2_enabled():
+    if _exam_paper_r2_enabled():
         key = f"exam-registry/papers/{name}"
         r2_client().put_object(
             Bucket=r2_bucket(),
@@ -154,11 +174,21 @@ def _save_paper(upload_info):
             Body=body,
             ContentType=upload.mimetype or "application/octet-stream",
         )
-        return f"{R2_PREFIX}{key}", None
+        path = f"{R2_PREFIX}{key}"
+        current_app.logger.info(
+            "exam_registry_upload storage=r2 bytes=%d elapsed_ms=%.1f",
+            len(body), (perf_counter() - started) * 1000,
+        )
+        return path, None
 
     # Render's instance filesystem is ephemeral. Store the small (5 MB max)
     # paper in PostgreSQL when R2 is not configured so metadata and file cannot
-    # become separated after a restart or deploy.
+    # become separated after a restart or deploy. Production should configure
+    # R2; this fallback is deliberately retained for local and recovery paths.
+    current_app.logger.warning(
+        "exam_registry_upload storage=postgres_blob bytes=%d elapsed_ms=%.1f; configure EXAM_PAPER_STORAGE_BACKEND=r2 for faster production uploads",
+        len(body), (perf_counter() - started) * 1000,
+    )
     return f"db:{uuid4().hex}", body
 
 
@@ -512,6 +542,7 @@ def _teacher_workspace_guard():
 def index():
     teacher = get_current_teacher()
     if request.method == "POST":
+        request_started = perf_counter()
         form_state = _exam_form_state_from_request()
         try:
             year, exam, school_class, subject = _selected_scope(teacher)
@@ -527,6 +558,7 @@ def index():
             marking_limit = _marking_limit_for_scope(year, exam, school_class, subject)
             sections, other_marks, max_marks = _form_structure(marking_limit)
             storage_path, file_blob = _save_paper(upload_info)
+            storage_ready = perf_counter()
             submission = SchoolExamSubmission(
                 teacher_id=teacher.id,
                 academic_year_id=year.id,
@@ -555,7 +587,16 @@ def index():
             db.session.add(submission)
             db.session.flush()
             _add_event(submission, "submitted", actor_user=current_user, actor_teacher=teacher, status_to="submitted")
+            db_started = perf_counter()
             db.session.commit()
+            current_app.logger.info(
+                "exam_registry_submit status=submitted storage=%s bytes=%d storage_ms=%.1f db_commit_ms=%.1f total_ms=%.1f",
+                "r2" if storage_path.startswith(R2_PREFIX) else "postgres_blob",
+                upload_info["size"],
+                (storage_ready - request_started) * 1000,
+                (perf_counter() - db_started) * 1000,
+                (perf_counter() - request_started) * 1000,
+            )
             flash("Imtixaanka si guul leh ayaa loogu gudbiyey guddiga dib-u-eegista.", "success")
             return redirect(url_for("exam_registry_teacher.index", submitted="1"))
         except (ValueError, TypeError) as error:

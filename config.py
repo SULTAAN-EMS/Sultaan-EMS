@@ -197,6 +197,10 @@ class Config:
     )
     BOOKS_STORAGE_FOLDER = os.getenv("BOOKS_STORAGE_FOLDER")
     BOOKS_STORAGE_BACKEND = os.getenv("BOOKS_STORAGE_BACKEND", "local").strip().lower()
+    # Exam papers are independent from the books storage switch. ``auto``
+    # selects Cloudflare R2 whenever its credentials exist, preventing a
+    # multi-megabyte paper from being written inside the PostgreSQL row.
+    EXAM_PAPER_STORAGE_BACKEND = os.getenv("EXAM_PAPER_STORAGE_BACKEND", "auto").strip().lower()
     BOOKS_MAX_UPLOAD_BYTES = int(os.getenv("BOOKS_MAX_UPLOAD_BYTES", str(1024 * 1024 * 1024)))
     BOOKS_MAX_COVER_BYTES = int(os.getenv("BOOKS_MAX_COVER_BYTES", str(5 * 1024 * 1024)))
     R2_ACCOUNT_ID = os.getenv("R2_ACCOUNT_ID")
