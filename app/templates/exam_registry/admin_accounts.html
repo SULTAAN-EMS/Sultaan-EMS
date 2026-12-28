@@ -1,7 +1,7 @@
 {% extends "admin/base.html" %}
 {% block page_title %}Portal-lada imtixaannada{% endblock %}
 {% block admin_content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-portal.css', v='portal-isolation-v2') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-portal.css', v='portal-isolation-v3-4564661') }}">
 <section class="exam-accounts-shell">
   <header class="exam-accounts-hero"><div><span class="portal-kicker"><i class="fa-solid fa-user-shield"></i> TAYSIIR CORE · EXAM REGISTRY</span><h1>Accounts-ka portal-lada imtixaannada</h1><p>Qiimeeyaha iyo daabacaha waxay helayaan portals gooni ah; login-koodu ma geli karo admin ama Invigilator.</p></div></header>
   {% with messages = get_flashed_messages(with_categories=true) %}{% for category, message in messages %}<div class="exam-registry-toast exam-registry-toast--{{ category }}" role="status"><i class="fa-solid {% if category == 'success' %}fa-circle-check{% else %}fa-circle-exclamation{% endif %}"></i><span>{{ message }}</span></div>{% endfor %}{% endwith %}

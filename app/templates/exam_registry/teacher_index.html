@@ -1,8 +1,8 @@
 {% extends "teacher/base.html" %}
 {% block teacher_filters %}{% endblock %}
 {% block teacher_content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-reference.css', v='kayn-exact-v24') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-overrides.css', v='core-exam-overrides-v1') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-reference.css', v='kayn-exact-v25-4564661') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-overrides.css', v='core-exam-overrides-v4-4564661') }}">
 {% macro subject_icon(subject_name, class_name='') -%}
   {% set name = (subject_name or '')|lower %}
   {% set class_text = (class_name or '')|lower %}

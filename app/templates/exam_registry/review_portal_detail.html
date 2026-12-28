@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Dib-u-eegista warqadda · {{ submission.title }}{% endblock %}
-{% block extra_head %}<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-portal.css', v='qiimeeye-reference-v1') }}">{% endblock %}
+{% block extra_head %}<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-portal.css', v='qiimeeye-reference-v2-4564661') }}">{% endblock %}
 {% block body_class %}exam-standalone-body{% endblock %}
 {% block content %}
 {% set level_name = submission.academic_level.name if submission.academic_level else (submission.school_class.academic_level.name if submission.school_class and submission.school_class.academic_level else '-') %}

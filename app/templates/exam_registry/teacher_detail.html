@@ -1,7 +1,7 @@
 {% extends "teacher/base.html" %}
 {% block teacher_filters %}{% endblock %}
 {% block teacher_content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-reference.css', v='kayn-exact-v24') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-reference.css', v='kayn-exact-v25-4564661') }}">
 {% set stage = 1 if submission.status in ['submitted', 'returned'] else 2 if submission.status == 'under_review' else 3 if submission.status == 'approved' else 4 if submission.status == 'printed' else 1 %}
 <section class="kayn-stage" data-t="4">
   <header><div class="wrap"><div class="brand"><span class="brand-logo">{% if teacher_brand_logo %}<img src="{{ asset_url(teacher_brand_logo) }}" alt="Logo Taysiir">{% else %}<i class="fa-solid fa-school"></i>{% endif %}</span><div><b>{{ ui_settings.school_name or 'Dugsiyada Caalamiga ah ee Taysiir' }}</b><span lang="ar" dir="rtl">مدارس تيسير العالمية</span><small>Taysiir International Schools</small></div></div><div class="row teacher-row"><div class="av">{% if teacher.photo_path %}<img src="{{ asset_url(teacher.photo_path) }}" alt="">{% else %}<i class="fa-solid fa-chalkboard-user"></i>{% endif %}</div><div><b>{{ teacher.full_name }}</b><small>{{ teacher.teacher_code }}, Taysiir International Schools</small></div><form method="post" action="{{ url_for('teacher_portal.logout') }}" class="teacher-logout"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" title="Ka bax" aria-label="Ka bax"><i class="fa-solid fa-right-from-bracket"></i></button></form></div><h1>Faahfaahinta warqadda</h1><p>Raad-raaca iyo xogta warqadda imtixaanka.</p></div></header>

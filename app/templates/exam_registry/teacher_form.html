@@ -2,7 +2,7 @@
 {% block teacher_filters %}{% endblock %}
 {% block teacher_content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry.css', v='core-exam-registry-v1') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-overrides.css', v='core-exam-overrides-v3') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-overrides.css', v='core-exam-overrides-v4-4564661') }}">
 <style>.exam-registry-shell .exam-form-summary{grid-template-columns:repeat(4,minmax(0,1fr));position:static;min-height:94px}.exam-registry-shell .exam-form-summary__limit{grid-column:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;margin:0;padding:0;border:0}.exam-registry-shell .exam-form-summary__limit strong{display:block}.exam-registry-shell .exam-form-inline-error{display:flex;align-items:flex-start;gap:9px;margin:18px 24px 0;padding:12px 14px;border:1px solid #fecdd3;border-radius:13px;background:#fff1f2;color:#b4232e;font-weight:800;line-height:1.45}.exam-registry-shell .exam-form-inline-error i{padding-top:2px}.exam-registry-shell .exam-form-hint{margin:0 24px 16px;color:#b4232e;font-size:.84rem;font-weight:800}.exam-registry-shell .exam-form-summary:not(.is-over-limit) .exam-form-summary__limit{color:#08785e}.exam-registry-shell .exam-form-summary.is-over-limit .exam-form-summary__limit{color:#b4232e}@media(max-width:650px){.exam-registry-shell .exam-form-summary{grid-template-columns:repeat(2,minmax(0,1fr));min-height:120px}}</style>
 <section class="exam-registry-shell exam-registry-shell--narrow">
   {% set form_state = form_state|default({}) %}
