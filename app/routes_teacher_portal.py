@@ -323,7 +323,15 @@ def _assignment_year_scope_map(assignments):
 
     year_ids = {item.academic_year_id for item in assignments}
     class_ids = {item.class_id for item in assignments}
-    legacy_level_ids = {item.school_class.academic_level_id for item in assignments}
+    # Older assignments can outlive a deleted class row when the database was
+    # created without foreign-key cascading.  They must not break the teacher
+    # portal or be allowed to contribute a fake level option.
+    valid_scope_assignments = [item for item in assignments if item.school_class is not None]
+    legacy_level_ids = {
+        item.school_class.academic_level_id
+        for item in valid_scope_assignments
+        if item.school_class.academic_level_id is not None
+    }
     scope_rows = (
         db.session.query(AcademicYearLevel, AcademicYearClass)
         .outerjoin(
@@ -355,6 +363,9 @@ def _assignment_year_scope_map(assignments):
 
     scopes = {}
     for assignment in assignments:
+        if assignment.school_class is None:
+            scopes[assignment.id] = None
+            continue
         candidates = by_scope.get((assignment.academic_year_id, assignment.class_id), [])
         if len(candidates) == 1:
             scopes[assignment.id] = candidates[0]
@@ -383,6 +394,8 @@ def _assignment_year_scope_map(assignments):
 
 
 def _assignment_year_scope(assignment, scope_map=None):
+    if not assignment or assignment.school_class is None:
+        return None, None, None
     scopes = scope_map if scope_map is not None else _assignment_year_scope_map([assignment])
     scope = scopes.get(assignment.id)
     if scope is None:
@@ -414,6 +427,22 @@ def _result_entry_scope(teacher):
         )
         .all()
     )
+    # Keep orphaned legacy assignments in the database for audit/history, but
+    # exclude them from the active teacher UI.  A deleted class/subject/year
+    # cannot produce a trustworthy result-entry scope.
+    invalid_assignments = [
+        item for item in assignments
+        if not item.academic_year or not item.exam or not item.school_class or not item.subject
+    ]
+    if invalid_assignments:
+        invalid_assignment_ids = {item.id for item in invalid_assignments}
+        current_app.logger.warning(
+            "Skipped %s orphaned teacher result assignments for teacher_id=%s: %s",
+            len(invalid_assignments),
+            teacher.id,
+            ",".join(str(item.id) for item in invalid_assignments),
+        )
+        assignments = [item for item in assignments if item.id not in invalid_assignment_ids]
     assignment_scopes = _assignment_year_scope_map(assignments)
 
     raw_filters = {key: request.args.get(key, type=int) for key in RESULT_ENTRY_FILTER_KEYS if key != "status"}
