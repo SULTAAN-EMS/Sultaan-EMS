@@ -1,0 +1,124 @@
+{% extends "admin/base.html" %}
+{% block title %}Change Requests · {{ exam.title }} · SSN{% endblock %}
+{% block admin_content %}
+<style>
+  .ssn-cr-page{max-width:1220px;margin:0 auto;padding:24px 18px 64px;color:#102a43}
+  .ssn-cr-hero{position:relative;overflow:hidden;padding:28px 30px;border-radius:24px;color:#fff;background:linear-gradient(135deg,#071d49 0%,#0b4168 54%,#0f766e 100%);box-shadow:0 18px 44px rgba(7,29,73,.18)}
+  .ssn-cr-hero:before,.ssn-cr-hero:after{position:absolute;border:1px solid rgba(255,255,255,.16);border-radius:50%;content:"";pointer-events:none}
+  .ssn-cr-hero:before{width:280px;height:280px;right:-106px;top:-168px;box-shadow:0 0 0 25px rgba(255,255,255,.035),0 0 0 55px rgba(255,255,255,.025)}
+  .ssn-cr-hero:after{width:150px;height:150px;right:112px;bottom:-118px;border-color:rgba(167,243,208,.2)}
+  .ssn-cr-hero-row{position:relative;z-index:1;display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
+  .ssn-cr-kicker{display:flex;align-items:center;gap:8px;color:#a7f3d0;font-size:.72rem;font-weight:950;letter-spacing:.11em;text-transform:uppercase}
+  .ssn-cr-hero h1{margin:9px 0 7px;color:#fff;font-size:clamp(1.55rem,3vw,2.35rem);line-height:1.08}
+  .ssn-cr-hero p{max-width:660px;margin:0;color:#dbeafe;font-size:.87rem;line-height:1.5}
+  .ssn-cr-exam-meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.ssn-cr-exam-meta span{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid rgba(255,255,255,.18);border-radius:999px;color:#e0f2fe;background:rgba(255,255,255,.1);font-size:.68rem;font-weight:850}
+  .ssn-cr-back{display:inline-flex;align-items:center;gap:8px;flex:0 0 auto;padding:10px 13px;border:1px solid rgba(255,255,255,.24);border-radius:11px;color:#fff;background:rgba(255,255,255,.1);font-size:.75rem;font-weight:900;text-decoration:none;backdrop-filter:blur(8px)}.ssn-cr-back:hover{background:rgba(255,255,255,.18)}
+  .ssn-cr-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:15px 0}.ssn-cr-metric{display:flex;align-items:center;gap:11px;min-height:72px;padding:13px 14px;border:1px solid #d7e5ef;border-radius:16px;background:#fff;box-shadow:0 8px 22px rgba(15,43,70,.05)}.ssn-cr-metric-icon{display:grid;place-items:center;width:40px;height:40px;flex:0 0 40px;border-radius:13px;font-size:1rem}.ssn-cr-metric-icon.blue{color:#2563eb;background:#e8f1ff}.ssn-cr-metric-icon.amber{color:#b45309;background:#fff4d6}.ssn-cr-metric-icon.green{color:#047857;background:#ddf7ed}.ssn-cr-metric-icon.slate{color:#475569;background:#eef2f7}.ssn-cr-metric small{display:block;color:#627d98;font-size:.68rem;font-weight:850}.ssn-cr-metric strong{display:block;margin-top:3px;color:#102a43;font-size:1.22rem;line-height:1}
+  .ssn-cr-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:18px 0 13px;padding:12px;border:1px solid #d7e5ef;border-radius:17px;background:#fff;box-shadow:0 7px 20px rgba(15,43,70,.045)}
+  .ssn-cr-tabs{display:flex;flex-wrap:wrap;gap:7px}.ssn-cr-tab{display:inline-flex;align-items:center;gap:7px;padding:9px 11px;border:1px solid #d7e5ef;border-radius:10px;color:#52718c;background:#f8fbff;font-size:.71rem;font-weight:900;text-decoration:none}.ssn-cr-tab:hover{border-color:#8db6da;background:#eef6ff}.ssn-cr-tab.is-active{border-color:#0f766e;color:#fff;background:#0f766e;box-shadow:0 6px 13px rgba(15,118,110,.16)}.ssn-cr-tab b{min-width:18px;padding:2px 5px;border-radius:999px;color:inherit;background:rgba(255,255,255,.16);text-align:center;font-size:.64rem}
+  .ssn-cr-search{display:flex;gap:7px;min-width:min(330px,100%)}.ssn-cr-search label{display:flex;align-items:center;gap:8px;flex:1;padding:0 10px;border:1px solid #d1e0eb;border-radius:10px;color:#52718c;background:#fbfdff}.ssn-cr-search input{width:100%;min-width:0;border:0;outline:0;padding:10px 0;color:#102a43;background:transparent;font:inherit;font-size:.73rem}.ssn-cr-search input::placeholder{color:#8aa4bd}.ssn-cr-search button{display:grid;place-items:center;width:39px;border:0;border-radius:10px;color:#fff;background:#164e86;cursor:pointer}
+  .ssn-cr-list{display:grid;gap:14px}.ssn-cr-card{overflow:hidden;border:1px solid #d7e5ef;border-radius:20px;background:#fff;box-shadow:0 10px 28px rgba(15,43,70,.06)}.ssn-cr-card.pending{border-color:#c9d9f4}.ssn-cr-card.approved{border-color:#b9e7d6}.ssn-cr-card.rejected{border-color:#fecaca}
+  .ssn-cr-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:17px 18px 15px;background:linear-gradient(135deg,#fbfdff,#f5fbff)}.ssn-cr-card.approved .ssn-cr-card-head{background:linear-gradient(135deg,#f5fffb,#effcf6)}.ssn-cr-card.rejected .ssn-cr-card-head{background:linear-gradient(135deg,#fffafa,#fff5f5)}
+  .ssn-cr-person{display:flex;align-items:center;gap:12px;min-width:0}.ssn-cr-avatar{display:grid;place-items:center;width:54px;height:54px;flex:0 0 54px;overflow:hidden;border:1px solid #d7e5ef;border-radius:16px;color:#2563eb;background:linear-gradient(135deg,#e8f1ff,#e4f8f1);font-size:1.15rem}.ssn-cr-avatar img{width:100%;height:100%;object-fit:cover}.ssn-cr-person-copy{min-width:0}.ssn-cr-status-line{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:5px}.ssn-cr-status{display:inline-flex;align-items:center;gap:6px;padding:5px 8px;border-radius:999px;font-size:.63rem;font-weight:950}.ssn-cr-status.pending{color:#92400e;background:#fff4d6}.ssn-cr-status.approved{color:#047857;background:#ddf7ed}.ssn-cr-status.rejected{color:#b91c1c;background:#fee2e2}.ssn-cr-request-id{color:#7890a4;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.63rem;font-weight:800}.ssn-cr-person h2{max-width:600px;margin:0;overflow-wrap:anywhere;color:#102a43;font-size:1rem;line-height:1.25}.ssn-cr-person p{margin:4px 0 0;color:#627d98;font-size:.7rem;font-weight:750}.ssn-cr-date{min-width:150px;text-align:right}.ssn-cr-date small{display:block;color:#7890a4;font-size:.62rem;font-weight:850}.ssn-cr-date strong{display:block;margin-top:4px;color:#315e88;font-size:.7rem;line-height:1.35}.ssn-cr-date span{display:block;margin-top:3px;color:#8aa4bd;font-size:.62rem}
+  .ssn-cr-summary{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:11px 18px;border-top:1px solid #e5eef5;border-bottom:1px solid #e5eef5;background:#fff}.ssn-cr-summary-pill{display:inline-flex;align-items:center;gap:7px;padding:6px 9px;border:1px solid #d8e8f0;border-radius:999px;color:#315e88;background:#f5faff;font-size:.66rem;font-weight:900}.ssn-cr-summary-pill i{color:#0f766e}.ssn-cr-reason{color:#627d98;font-size:.67rem;font-weight:750}
+  .ssn-cr-compare{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);gap:10px;padding:15px 18px}.ssn-cr-side{min-width:0;padding:13px;border:1px solid #dbe7f0;border-radius:15px;background:#fbfdff}.ssn-cr-side.new{border-color:#b9e7d6;background:#f5fffb}.ssn-cr-side-title{display:flex;align-items:center;gap:7px;margin-bottom:10px;color:#52718c;font-size:.7rem;font-weight:950;text-transform:uppercase;letter-spacing:.05em}.ssn-cr-side.new .ssn-cr-side-title{color:#047857}.ssn-cr-side-title i{display:grid;place-items:center;width:25px;height:25px;border-radius:8px;color:#52718c;background:#e8f1fb}.ssn-cr-side.new .ssn-cr-side-title i{color:#047857;background:#d8f3ed}.ssn-cr-field-list{display:grid;gap:7px}.ssn-cr-field{display:grid;grid-template-columns:minmax(86px,34%) minmax(0,1fr);gap:8px;align-items:start;padding-bottom:7px;border-bottom:1px dashed #e1ebf3}.ssn-cr-field:last-child{padding-bottom:0;border-bottom:0}.ssn-cr-field-label{color:#7890a4;font-size:.65rem;font-weight:850}.ssn-cr-field-value{overflow-wrap:anywhere;color:#102a43;font-size:.71rem;font-weight:900;line-height:1.35}.ssn-cr-field-value.empty{color:#9aaebe;font-weight:750}.ssn-cr-field-value.photo{color:#52718c;font-weight:800}.ssn-cr-arrow{display:grid;place-items:center;align-self:center;width:38px;height:38px;border:1px solid #b9e7d6;border-radius:12px;color:#0f766e;background:#ecfdf5;font-size:.86rem}.ssn-cr-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:13px 18px 17px;border-top:1px solid #e5eef5;background:#fbfdff}.ssn-cr-actions form{margin:0}.ssn-cr-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:10px;padding:10px 13px;color:#fff;background:#0f766e;font:inherit;font-size:.7rem;font-weight:950;cursor:pointer}.ssn-cr-btn:hover{filter:brightness(1.06)}.ssn-cr-btn.reject{background:#b91c1c}.ssn-cr-btn.secondary{border:1px solid #d1e0eb;color:#315e88;background:#fff}.ssn-cr-decision{display:flex;align-items:center;gap:8px;margin-right:auto;color:#627d98;font-size:.67rem;font-weight:800}.ssn-cr-decision i{color:#0f766e}.ssn-cr-card.rejected .ssn-cr-decision i{color:#dc2626}
+  .ssn-cr-empty{padding:48px 20px;border:1px dashed #b9cddd;border-radius:18px;color:#627d98;background:#fbfdff;text-align:center}.ssn-cr-empty i{display:grid;place-items:center;width:48px;height:48px;margin:0 auto 12px;border-radius:15px;color:#0f766e;background:#e7f7f3;font-size:1.15rem}.ssn-cr-empty strong{display:block;color:#315e88;font-size:.95rem}.ssn-cr-empty p{margin:6px auto 0;max-width:420px;font-size:.74rem;line-height:1.5}
+  @media(max-width:900px){.ssn-cr-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.ssn-cr-toolbar{align-items:stretch;flex-direction:column}.ssn-cr-search{min-width:0;width:100%}}
+  @media(max-width:650px){.ssn-cr-page{padding:16px 10px 42px}.ssn-cr-hero{padding:22px 18px;border-radius:19px}.ssn-cr-hero-row{flex-direction:column}.ssn-cr-back{align-self:flex-start}.ssn-cr-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ssn-cr-metric{min-height:62px;padding:10px}.ssn-cr-metric-icon{width:34px;height:34px;flex-basis:34px;border-radius:10px}.ssn-cr-metric small{font-size:.61rem}.ssn-cr-metric strong{font-size:1.05rem}.ssn-cr-card-head{padding:14px;gap:10px}.ssn-cr-date{min-width:0;text-align:left}.ssn-cr-date strong{font-size:.64rem}.ssn-cr-compare{grid-template-columns:1fr;padding:12px 14px}.ssn-cr-arrow{transform:rotate(90deg);justify-self:center}.ssn-cr-summary{padding:10px 14px}.ssn-cr-actions{align-items:stretch;flex-direction:column;padding:12px 14px 14px}.ssn-cr-decision{margin-right:0}.ssn-cr-btn{width:100%;min-height:42px}.ssn-cr-person h2{font-size:.88rem}.ssn-cr-person p{font-size:.64rem}.ssn-cr-avatar{width:46px;height:46px;flex-basis:46px;border-radius:13px}}
+</style>
+
+<main class="ssn-cr-page">
+  <header class="ssn-cr-hero">
+    <div class="ssn-cr-hero-row">
+      <div>
+        <div class="ssn-cr-kicker"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> SSN · XOGTA ARDAYGA</div>
+        <h1>Change Requests-ka ardayda</h1>
+        <p>Halkan si rasmi ah uga hubi isbeddel kasta, isbarbar dhig xogtii hore iyo tan cusub, kadibna ansixi ama diid codsiga.</p>
+        <div class="ssn-cr-exam-meta">
+          <span><i class="fa-solid fa-file-lines" aria-hidden="true"></i>{{ exam.title }}</span>
+          <span><i class="fa-solid fa-calendar-days" aria-hidden="true"></i>{{ exam.academic_year_label or 'Sanad lama dooran' }}</span>
+        </div>
+      </div>
+      <a class="ssn-cr-back" href="{{ url_for('ssn_exam.detail', exam_id=exam.id) }}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Exam-ka ku noqo</a>
+    </div>
+  </header>
+
+  <section class="ssn-cr-metrics" aria-label="Change request summary">
+    <article class="ssn-cr-metric"><span class="ssn-cr-metric-icon amber"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i></span><div><small>Sugaya ansixin</small><strong>{{ status_counts.get('pending', 0) }}</strong></div></article>
+    <article class="ssn-cr-metric"><span class="ssn-cr-metric-icon green"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span><div><small>La ansixiyey</small><strong>{{ status_counts.get('approved', 0) }}</strong></div></article>
+    <article class="ssn-cr-metric"><span class="ssn-cr-metric-icon slate"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i></span><div><small>La diiday</small><strong>{{ status_counts.get('rejected', 0) }}</strong></div></article>
+    <article class="ssn-cr-metric"><span class="ssn-cr-metric-icon blue"><i class="fa-solid fa-layer-group" aria-hidden="true"></i></span><div><small>Wadarta requests</small><strong>{{ total_count }}</strong></div></article>
+  </section>
+
+  <section class="ssn-cr-toolbar" aria-label="Change request filters">
+    <nav class="ssn-cr-tabs" aria-label="Xaaladaha requests-ka">
+      {% for label, value, icon, count in [('Sugaya', 'pending', 'fa-hourglass-half', status_counts.get('pending', 0)), ('La ansixiyey', 'approved', 'fa-circle-check', status_counts.get('approved', 0)), ('La diiday', 'rejected', 'fa-circle-xmark', status_counts.get('rejected', 0)), ('Dhammaan', 'all', 'fa-layer-group', total_count)] %}
+      <a class="ssn-cr-tab{% if selected_status == value %} is-active{% endif %}" href="{{ url_for('ssn_exam.candidate_change_requests', exam_id=exam.id, status=value, q=query_text) }}"><i class="fa-solid {{ icon }}" aria-hidden="true"></i>{{ label }} <b>{{ count }}</b></a>
+      {% endfor %}
+    </nav>
+    <form class="ssn-cr-search" method="get" action="{{ url_for('ssn_exam.candidate_change_requests', exam_id=exam.id) }}">
+      <input type="hidden" name="status" value="{{ selected_status }}">
+      <label><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" name="q" value="{{ query_text }}" placeholder="Raadi arday, code ama dugsi..." aria-label="Raadi change request"></label>
+      <button type="submit" title="Raadi"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+    </form>
+  </section>
+
+  {% if rows %}
+  <section class="ssn-cr-list" aria-label="Liiska change requests-ka">
+    {% for row in rows %}
+      {% set candidate = row.request.candidate %}
+      {% set status_label = {'pending': 'Sugaya ansixin', 'approved': 'La ansixiyey', 'rejected': 'La diiday'}.get(row.request.status, row.request.status|capitalize) %}
+      <article class="ssn-cr-card {{ row.request.status }}">
+        <header class="ssn-cr-card-head">
+          <div class="ssn-cr-person">
+            <div class="ssn-cr-avatar">
+              {% if candidate.photo_path_snapshot %}<img src="{{ asset_url(candidate.photo_path_snapshot) }}" alt="Sawirka {{ candidate.full_name_snapshot }}" loading="lazy">{% else %}<i class="fa-solid fa-user-graduate" aria-hidden="true"></i>{% endif %}
+            </div>
+            <div class="ssn-cr-person-copy">
+              <div class="ssn-cr-status-line"><span class="ssn-cr-status {{ row.request.status }}"><i class="fa-solid {% if row.request.status == 'approved' %}fa-circle-check{% elif row.request.status == 'rejected' %}fa-circle-xmark{% else %}fa-hourglass-half{% endif %}" aria-hidden="true"></i>{{ status_label }}</span><span class="ssn-cr-request-id">Request #{{ row.request.id }}</span></div>
+              <h2>{{ row.proposed.get('full_name') or candidate.full_name_snapshot }}</h2>
+              <p>{{ candidate.exam_school.school.name }} · {{ candidate.school_student_id or candidate.candidate_code }}</p>
+            </div>
+          </div>
+          <div class="ssn-cr-date"><small>La diray</small><strong>{{ row.request.created_at|ssn_somalia_datetime }}</strong>{% if row.request.requested_by_account %}<span>{{ row.request.requested_by_account.username }}</span>{% endif %}</div>
+        </header>
+
+        <div class="ssn-cr-summary"><span class="ssn-cr-summary-pill"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>{{ row.changed_fields|length }} isbeddel</span>{% if row.request.reason %}<span class="ssn-cr-reason"><i class="fa-solid fa-comment-dots" aria-hidden="true"></i> {{ row.request.reason }}</span>{% endif %}</div>
+
+        <div class="ssn-cr-compare">
+          <section class="ssn-cr-side old" aria-label="Xogtii hore">
+            <div class="ssn-cr-side-title"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Xogtii hore</div>
+            <div class="ssn-cr-field-list">
+              {% for field, old_value, new_value in row.changed_fields %}
+              <div class="ssn-cr-field"><span class="ssn-cr-field-label">{{ field }}</span><span class="ssn-cr-field-value{% if not old_value %} empty{% endif %}{% if field == 'Sawirka' %} photo{% endif %}">{% if field == 'Sawirka' %}<i class="fa-regular fa-image" aria-hidden="true"></i> Sawirkii hore{% else %}{{ old_value or 'Lama gelin' }}{% endif %}</span></div>
+              {% endfor %}
+            </div>
+          </section>
+          <div class="ssn-cr-arrow" aria-hidden="true"><i class="fa-solid fa-arrow-right"></i></div>
+          <section class="ssn-cr-side new" aria-label="Xogta cusub">
+            <div class="ssn-cr-side-title"><i class="fa-solid fa-sparkles" aria-hidden="true"></i> Xogta la codsaday</div>
+            <div class="ssn-cr-field-list">
+              {% for field, old_value, new_value in row.changed_fields %}
+              <div class="ssn-cr-field"><span class="ssn-cr-field-label">{{ field }}</span><span class="ssn-cr-field-value{% if not new_value %} empty{% endif %}{% if field == 'Sawirka' %} photo{% endif %}">{% if field == 'Sawirka' %}<i class="fa-regular fa-image" aria-hidden="true"></i> Sawir cusub{% else %}{{ new_value or 'Lama gelin' }}{% endif %}</span></div>
+              {% endfor %}
+            </div>
+          </section>
+        </div>
+
+        {% if row.request.status == 'pending' %}
+        <footer class="ssn-cr-actions">
+          <span class="ssn-cr-decision"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Xogta SSN lama beddelin ilaa go'aan la gaaro.</span>
+          <form method="post" action="{{ url_for('ssn_exam.reject_candidate_change_request', exam_id=exam.id, request_id=row.request.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="return_to" value="change_requests"><button class="ssn-cr-btn reject" type="submit"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Diid request-ka</button></form>
+          <form method="post" action="{{ url_for('ssn_exam.approve_candidate_change_request', exam_id=exam.id, request_id=row.request.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="return_to" value="change_requests"><button class="ssn-cr-btn" type="submit"><i class="fa-solid fa-check-double" aria-hidden="true"></i> Ansixi oo faafi</button></form>
+        </footer>
+        {% else %}
+        <footer class="ssn-cr-actions"><span class="ssn-cr-decision"><i class="fa-solid {% if row.request.status == 'rejected' %}fa-circle-xmark{% else %}fa-circle-check{% endif %}" aria-hidden="true"></i>{% if row.request.decided_by %}Go'aamiyey: {{ row.request.decided_by.full_name }} · {% endif %}{{ row.request.decided_at|ssn_somalia_datetime if row.request.decided_at else 'Waqti lama hayo' }}</span></footer>
+        {% endif %}
+      </article>
+    {% endfor %}
+  </section>
+  {% else %}
+  <section class="ssn-cr-empty"><i class="fa-solid fa-inbox" aria-hidden="true"></i><strong>{% if query_text %}Wax request ah lama helin{% elif selected_status == 'pending' %}Change Request sugaya ma jiro{% else %}Liiskani waa madhan{% endif %}</strong><p>{% if query_text %}Beddel magaca, code-ka ama magaca dugsiga oo mar kale raadi.{% else %}Marka dugsi ka diro codsi xog-beddelid, wuxuu halkan uga soo muuqanayaa si aad u hubiso.{% endif %}</p></section>
+  {% endif %}
+</main>
+{% endblock %}

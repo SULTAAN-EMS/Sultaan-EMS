@@ -210,7 +210,7 @@
   {% endwith %}
   {% if candidate_change_request_rows %}
   <section class="ssn-panel ssn-change-request-panel" aria-label="Candidate change requests">
-    <div class="ssn-panel-header"><div class="ssn-panel-title"><i class="fa-solid fa-pen-to-square"></i><div><h2>Change Requests-ka ardayda</h2><p>Approve-ku wuxuu isla markiiba cusboonaysiinayaa dhammaan SSN modules-ka.</p></div></div><span class="ssn-chip">{{ candidate_change_request_rows|length }} sugaya</span></div>
+    <div class="ssn-panel-header"><div class="ssn-panel-title"><i class="fa-solid fa-pen-to-square"></i><div><h2>Change Requests-ka ardayda</h2><p>Approve-ku wuxuu isla markiiba cusboonaysiinayaa dhammaan SSN modules-ka.</p></div></div><div style="display:flex;align-items:center;gap:8px"><span class="ssn-chip">{{ candidate_change_request_rows|length }} sugaya</span><a class="ssn-btn secondary" style="padding:8px 10px;font-size:.7rem" href="{{ url_for('ssn_exam.candidate_change_requests', exam_id=exam.id) }}"><i class="fa-solid fa-up-right-from-square"></i> Fur workspace-ka</a></div></div>
     <div class="ssn-change-request-list">
       {% for row in candidate_change_request_rows %}
       <article class="ssn-change-request">
@@ -265,6 +265,7 @@
     <div class="ssn-stat"><span class="ssn-stat-icon green"><i class="fa-solid fa-link"></i></span><div><small>Core integration</small><strong>{% if integration %}Linked{% else %}Pending{% endif %}</strong></div></div>
     <div class="ssn-stat"><span class="ssn-stat-icon amber"><i class="fa-solid fa-database"></i></span><div><small>Core mapping</small><strong>{{ mapped_count }}/{{ source_candidate_count }}</strong></div></div>
   </section>
+  <div class="ssn-actions" style="justify-content:flex-end;margin-top:-5px;margin-bottom:14px"><a class="ssn-btn secondary" href="{{ url_for('ssn_exam.candidate_change_requests', exam_id=exam.id) }}"><i class="fa-solid fa-pen-to-square"></i> Change Requests-ka ardayda</a></div>
 
   <div class="ssn-format-cards">
   {% set preview_school_prefix = (schools[0].school.student_id_prefix if schools else 'TIS') or 'TIS' %}

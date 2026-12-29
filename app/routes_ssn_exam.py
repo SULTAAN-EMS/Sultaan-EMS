@@ -700,6 +700,73 @@ def detail(exam_id):
     )
 
 
+@ssn_exam_bp.get("/<int:exam_id>/candidate-change-requests")
+@ssn_admin_required
+def candidate_change_requests(exam_id):
+    """Dedicated approval workspace for SSN candidate profile changes."""
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    selected_status = (request.args.get("status") or "pending").strip().lower()
+    if selected_status not in {"all", "pending", "approved", "rejected"}:
+        selected_status = "pending"
+    query_text = (request.args.get("q") or "").strip()
+
+    status_counts = {
+        status: count
+        for status, count in (
+            db.session.query(
+                SsnCandidateChangeRequest.status,
+                func.count(SsnCandidateChangeRequest.id),
+            )
+            .filter(SsnCandidateChangeRequest.exam_id == exam.id)
+            .group_by(SsnCandidateChangeRequest.status)
+            .all()
+        )
+    }
+    request_query = (
+        SsnCandidateChangeRequest.query
+        .options(
+            joinedload(SsnCandidateChangeRequest.candidate)
+            .joinedload(SsnExamCandidate.exam_school)
+            .joinedload(SsnExamSchool.school),
+            joinedload(SsnCandidateChangeRequest.requested_by_account),
+            joinedload(SsnCandidateChangeRequest.decided_by),
+        )
+        .filter(SsnCandidateChangeRequest.exam_id == exam.id)
+    )
+    if selected_status != "all":
+        request_query = request_query.filter(SsnCandidateChangeRequest.status == selected_status)
+    if query_text:
+        pattern = f"%{query_text}%"
+        request_query = (
+            request_query
+            .join(SsnCandidateChangeRequest.candidate)
+            .join(SsnExamCandidate.exam_school)
+            .join(SsnExamSchool.school)
+            .filter(or_(
+                SsnExamCandidate.full_name_snapshot.ilike(pattern),
+                SsnExamCandidate.school_student_id.ilike(pattern),
+                SsnExamCandidate.candidate_code.ilike(pattern),
+                SsnSchool.name.ilike(pattern),
+            ))
+        )
+    change_requests = (
+        request_query
+        .order_by(SsnCandidateChangeRequest.created_at.desc(), SsnCandidateChangeRequest.id.desc())
+        .limit(200)
+        .all()
+    )
+    rows = [_candidate_change_request_row(item) for item in change_requests]
+    return render_template(
+        "admin/ssn_exams/candidate_change_requests.html",
+        exam=exam,
+        rows=rows,
+        selected_status=selected_status,
+        query_text=query_text,
+        status_counts=status_counts,
+        total_count=sum(status_counts.values()),
+    )
+
+
 @ssn_exam_bp.get("/<int:exam_id>/audit")
 @ssn_admin_required
 def audit_history(exam_id):
@@ -2230,6 +2297,8 @@ def approve_candidate_change_request(exam_id, request_id):
     if changed_critical and reset_seats:
         message += " Heer/fasal/jinsi ayaa isbeddelay, sidaas darteed kursigii hore waa la furay oo Seat Mixer ayaa dib loo samaynayaa."
     flash(message, "success")
+    if request.form.get("return_to") == "change_requests":
+        return redirect(url_for("ssn_exam.candidate_change_requests", exam_id=exam.id))
     return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
 
 
@@ -2261,6 +2330,8 @@ def reject_candidate_change_request(exam_id, request_id):
     )
     db.session.commit()
     flash("Change Request-ka waa la diiday; xogtii hore ayaa la ilaaliyey.", "success")
+    if request.form.get("return_to") == "change_requests":
+        return redirect(url_for("ssn_exam.candidate_change_requests", exam_id=exam.id))
     return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
 
 
@@ -2442,6 +2513,34 @@ def _candidate_change_snapshot(candidate):
         "level_label": candidate.level_label,
         "class_label": candidate.class_label,
         "photo_path_snapshot": candidate.photo_path_snapshot,
+    }
+
+
+def _candidate_change_request_row(change_request):
+    """Normalize a request for both the exam detail and approval workspace."""
+    try:
+        before = json.loads(change_request.before_json or "{}")
+        proposed = json.loads(change_request.proposed_json or "{}")
+    except (TypeError, ValueError):
+        before, proposed = {}, {}
+    changed_fields = [
+        (label, before.get(field), proposed.get(field))
+        for field, label in (
+            ("full_name", "Magaca"),
+            ("mother_name", "Hooyada"),
+            ("phone", "Teleefanka"),
+            ("gender", "Jinsiga"),
+            ("level_label", "Heerka"),
+            ("class_label", "Fasalka"),
+            ("photo_path_snapshot", "Sawirka"),
+        )
+        if before.get(field) != proposed.get(field)
+    ]
+    return {
+        "request": change_request,
+        "before": before,
+        "proposed": proposed,
+        "changed_fields": changed_fields,
     }
 
 
