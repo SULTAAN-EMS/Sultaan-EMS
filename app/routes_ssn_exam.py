@@ -371,12 +371,30 @@ def index():
         .group_by(SsnExamCandidate.exam_id)
         .all()
     )
+    pending_change_request_counts = dict(
+        db.session.query(
+            SsnCandidateChangeRequest.exam_id,
+            func.count(SsnCandidateChangeRequest.id),
+        )
+        .filter(
+            SsnCandidateChangeRequest.exam_id.in_([exam.id for exam in exams] or [-1]),
+            SsnCandidateChangeRequest.status == "pending",
+        )
+        .group_by(SsnCandidateChangeRequest.exam_id)
+        .all()
+    )
     return render_template(
         "admin/ssn_exams/index.html",
         organization=organization,
         exams=exams,
         school_counts=school_counts,
         candidate_counts=candidate_counts,
+        pending_change_request_counts=pending_change_request_counts,
+        pending_change_request_total=sum(pending_change_request_counts.values()),
+        pending_change_request_exam=next(
+            (exam for exam in exams if pending_change_request_counts.get(exam.id, 0)),
+            exams[0] if exams else None,
+        ),
     )
 
 
@@ -599,6 +617,11 @@ def detail(exam_id):
         .order_by(SsnCandidateChangeRequest.created_at.asc())
         .all()
     )
+    pending_change_request_count = (
+        SsnCandidateChangeRequest.query
+        .filter_by(exam_id=exam.id, status="pending")
+        .count()
+    )
     candidate_change_request_rows = []
     for change_request in candidate_change_requests:
         try:
@@ -689,6 +712,7 @@ def detail(exam_id):
         teacher_assignments=teacher_assignments,
         teachers=teachers,
         candidate_change_request_rows=candidate_change_request_rows,
+        pending_change_request_count=pending_change_request_count,
         integration=integration,
         mapped_count=mapped_count,
         source_candidate_count=source_candidate_count,
@@ -2775,15 +2799,26 @@ def dashboard():
         .order_by(SsnExamCandidate.created_at.desc())
         .all()
     )
-    pending_change_ids = {
-        row.candidate_id
-        for row in SsnCandidateChangeRequest.query
+    pending_change_requests = (
+        SsnCandidateChangeRequest.query
         .filter(
             SsnCandidateChangeRequest.candidate_id.in_([candidate.id for candidate in candidates]),
             SsnCandidateChangeRequest.status == "pending",
         )
+        .order_by(SsnCandidateChangeRequest.created_at.desc(), SsnCandidateChangeRequest.id.desc())
         .all()
-    } if candidates else set()
+    ) if candidates else []
+    pending_change_ids = {row.candidate_id for row in pending_change_requests}
+    pending_change_photo_paths = {}
+    for change_request in pending_change_requests:
+        try:
+            before = json.loads(change_request.before_json or "{}")
+            proposed = json.loads(change_request.proposed_json or "{}")
+        except (TypeError, ValueError):
+            before, proposed = {}, {}
+        proposed_photo = proposed.get("photo_path_snapshot")
+        if proposed_photo and proposed_photo != before.get("photo_path_snapshot"):
+            pending_change_photo_paths.setdefault(change_request.candidate_id, proposed_photo)
     form4_candidates = [candidate for candidate in candidates if is_secondary_level(candidate.level_label)]
     grade8_candidates = [candidate for candidate in candidates if is_middle_level(candidate.level_label)]
     other_candidates = [candidate for candidate in candidates if candidate not in form4_candidates and candidate not in grade8_candidates]
@@ -2796,6 +2831,7 @@ def dashboard():
         grade8_candidates=grade8_candidates,
         other_candidates=other_candidates,
         pending_change_ids=pending_change_ids,
+        pending_change_photo_paths=pending_change_photo_paths,
         next_school_student_id=preview_next_school_student_id(membership),
         class_options=_ssn_submission_class_options(),
     )

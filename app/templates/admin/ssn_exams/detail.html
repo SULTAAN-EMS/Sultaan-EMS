@@ -227,8 +227,8 @@
       </div>
       <a class="ssn-back" href="{{ url_for('ssn_exam.index') }}" aria-label="Dib ugu noqo SSN exams" title="Dib ugu noqo SSN exams"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></a>
     </div>
-    <a class="ssn-request-bell{% if candidate_change_requests %} has-pending{% endif %}" href="{{ url_for('ssn_exam.candidate_change_requests', exam_id=exam.id) }}" aria-label="CODSIYADA ISBEDDELKA XOGTA ARDEYDA{% if candidate_change_requests %} · {{ candidate_change_requests|length }} codsi oo sugaya{% endif %}" title="CODSIYADA ISBEDDELKA XOGTA ARDEYDA{% if candidate_change_requests %} · {{ candidate_change_requests|length }} sugaya{% endif %}">
-      <i class="fa-solid fa-bell" aria-hidden="true"></i>{% if candidate_change_requests %}<span>{{ candidate_change_requests|length }}</span>{% endif %}
+    <a class="ssn-request-bell{% if pending_change_request_count %} has-pending{% endif %}" href="{{ url_for('ssn_exam.candidate_change_requests', exam_id=exam.id) }}" aria-label="CODSIYADA ISBEDDELKA XOGTA ARDEYDA{% if pending_change_request_count %} · {{ pending_change_request_count }} codsi oo sugaya{% endif %}" title="CODSIYADA ISBEDDELKA XOGTA ARDEYDA{% if pending_change_request_count %} · {{ pending_change_request_count }} sugaya{% endif %}">
+      <i class="fa-solid fa-bell" aria-hidden="true"></i>{% if pending_change_request_count %}<span aria-label="{{ pending_change_request_count }} codsi oo sugaya">{{ pending_change_request_count }}</span>{% endif %}
     </a>
   </section>
 
