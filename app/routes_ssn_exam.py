@@ -729,11 +729,27 @@ def candidate_change_requests(exam_id):
         )
         .filter(SsnCandidateChangeRequest.exam_id == exam.id)
     )
-    if selected_school_id:
+    if selected_school_id or query_text:
         status_count_query = (
             status_count_query
             .join(SsnCandidateChangeRequest.candidate)
-            .filter(SsnExamCandidate.exam_school_id == selected_school_id)
+        )
+    if selected_school_id:
+        status_count_query = status_count_query.filter(
+            SsnExamCandidate.exam_school_id == selected_school_id
+        )
+    if query_text:
+        pattern = f"%{query_text}%"
+        status_count_query = (
+            status_count_query
+            .join(SsnExamCandidate.exam_school)
+            .join(SsnExamSchool.school)
+            .filter(or_(
+                SsnExamCandidate.full_name_snapshot.ilike(pattern),
+                SsnExamCandidate.school_student_id.ilike(pattern),
+                SsnExamCandidate.candidate_code.ilike(pattern),
+                SsnSchool.name.ilike(pattern),
+            ))
         )
     status_counts = {
         status: count
@@ -776,6 +792,10 @@ def candidate_change_requests(exam_id):
         .all()
     )
     rows = [_candidate_change_request_row(item) for item in change_requests]
+    selected_school_name = next(
+        (school.school.name for school in schools if school.id == selected_school_id),
+        "Dhammaan dugsiyada",
+    )
     return render_template(
         "admin/ssn_exams/candidate_change_requests.html",
         exam=exam,
@@ -784,6 +804,7 @@ def candidate_change_requests(exam_id):
         query_text=query_text,
         schools=schools,
         selected_school_id=selected_school_id,
+        selected_school_name=selected_school_name,
         status_counts=status_counts,
         total_count=sum(status_counts.values()),
     )
@@ -2268,27 +2289,14 @@ def _record_ssn_candidate_change_audit(exam, candidate, action, details):
     ))
 
 
-@ssn_exam_bp.post("/<int:exam_id>/candidate-change-requests/<int:request_id>/approve")
-@ssn_admin_required
-def approve_candidate_change_request(exam_id, request_id):
-    exam = SsnJointExam.query.get_or_404(exam_id)
-    change_request = (
-        SsnCandidateChangeRequest.query
-        .join(SsnExamCandidate, SsnExamCandidate.id == SsnCandidateChangeRequest.candidate_id)
-        .filter(
-            SsnCandidateChangeRequest.id == request_id,
-            SsnCandidateChangeRequest.exam_id == exam.id,
-            SsnCandidateChangeRequest.status == "pending",
-        )
-        .first_or_404()
-    )
+def _approve_candidate_change_request_record(exam, change_request):
+    """Apply one pending request and append its SSN audit event."""
     candidate = change_request.candidate
     try:
         before = json.loads(change_request.before_json or "{}")
         proposed = json.loads(change_request.proposed_json or "{}")
-    except (TypeError, ValueError):
-        flash("Change Request-kan xogtiisu ma saxna.", "danger")
-        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Change Request-kan xogtiisu ma saxna.") from exc
 
     current = _candidate_change_snapshot(candidate)
     critical_fields = {"level_label", "class_label", "gender"}
@@ -2314,6 +2322,28 @@ def approve_candidate_change_request(exam_id, request_id):
             "seat_assignments_reset": reset_seats,
         },
     )
+    return bool(changed_critical), reset_seats
+
+
+@ssn_exam_bp.post("/<int:exam_id>/candidate-change-requests/<int:request_id>/approve")
+@ssn_admin_required
+def approve_candidate_change_request(exam_id, request_id):
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    change_request = (
+        SsnCandidateChangeRequest.query
+        .join(SsnExamCandidate, SsnExamCandidate.id == SsnCandidateChangeRequest.candidate_id)
+        .filter(
+            SsnCandidateChangeRequest.id == request_id,
+            SsnCandidateChangeRequest.exam_id == exam.id,
+            SsnCandidateChangeRequest.status == "pending",
+        )
+        .first_or_404()
+    )
+    try:
+        changed_critical, reset_seats = _approve_candidate_change_request_record(exam, change_request)
+    except ValueError as exc:
+        flash(str(exc), "danger")
+        return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
     db.session.commit()
     message = "Change Request-ka waa la ansixiyey; xogta cusub hadda waxay ka muuqanaysaa dhammaan SSN modules-ka."
     if changed_critical and reset_seats:
@@ -2322,6 +2352,85 @@ def approve_candidate_change_request(exam_id, request_id):
     if request.form.get("return_to") == "change_requests":
         return redirect(url_for("ssn_exam.candidate_change_requests", exam_id=exam.id))
     return redirect(url_for("ssn_exam.detail", exam_id=exam.id))
+
+
+@ssn_exam_bp.post("/<int:exam_id>/candidate-change-requests/approve-all")
+@ssn_admin_required
+def approve_all_candidate_change_requests(exam_id):
+    """Approve pending requests within the school/search scope selected by admin."""
+    exam = SsnJointExam.query.get_or_404(exam_id)
+    selected_school_id = request.form.get("school_id", type=int)
+    query_text = (request.form.get("q") or "").strip()
+    if selected_school_id:
+        school_exists = SsnExamSchool.query.filter_by(
+            id=selected_school_id,
+            exam_id=exam.id,
+        ).first()
+        if not school_exists:
+            flash("Dugsiga la doortay exam-kan kuma xirna.", "warning")
+            return redirect(url_for("ssn_exam.candidate_change_requests", exam_id=exam.id))
+
+    request_query = (
+        SsnCandidateChangeRequest.query
+        .options(joinedload(SsnCandidateChangeRequest.candidate))
+        .filter(
+            SsnCandidateChangeRequest.exam_id == exam.id,
+            SsnCandidateChangeRequest.status == "pending",
+        )
+    )
+    if selected_school_id or query_text:
+        request_query = request_query.join(SsnCandidateChangeRequest.candidate)
+    if selected_school_id:
+        request_query = request_query.filter(SsnExamCandidate.exam_school_id == selected_school_id)
+    if query_text:
+        pattern = f"%{query_text}%"
+        request_query = (
+            request_query
+            .join(SsnExamCandidate.exam_school)
+            .join(SsnExamSchool.school)
+            .filter(or_(
+                SsnExamCandidate.full_name_snapshot.ilike(pattern),
+                SsnExamCandidate.school_student_id.ilike(pattern),
+                SsnExamCandidate.candidate_code.ilike(pattern),
+                SsnSchool.name.ilike(pattern),
+            ))
+        )
+    change_requests = request_query.order_by(SsnCandidateChangeRequest.id.asc()).all()
+    if not change_requests:
+        flash("Ma jiro Change Request sugaya oo ku jira filter-ka aad dooratay.", "warning")
+        return redirect(url_for(
+            "ssn_exam.candidate_change_requests",
+            exam_id=exam.id,
+            status="pending",
+            q=query_text,
+            school_id=selected_school_id or "",
+        ))
+
+    approved_count = 0
+    skipped_count = 0
+    reset_seat_count = 0
+    for change_request in change_requests:
+        try:
+            _changed_critical, reset_seats = _approve_candidate_change_request_record(exam, change_request)
+            approved_count += 1
+            reset_seat_count += reset_seats
+        except ValueError:
+            skipped_count += 1
+    if approved_count:
+        db.session.commit()
+    message = f"{approved_count} Change Request si wadajir ah ayaa loo ansixiyey."
+    if reset_seat_count:
+        message += f" {reset_seat_count} seat assignment ayaa dib loo furay sababtoo ah xog muhiim ah ayaa isbeddashay."
+    if skipped_count:
+        message += f" {skipped_count} request lama ansixin sababtoo ah xogtiisu ma saxna."
+    flash(message, "success" if approved_count else "danger")
+    return redirect(url_for(
+        "ssn_exam.candidate_change_requests",
+        exam_id=exam.id,
+        status="pending",
+        q=query_text,
+        school_id=selected_school_id or "",
+    ))
 
 
 @ssn_exam_bp.post("/<int:exam_id>/candidate-change-requests/<int:request_id>/reject")
