@@ -30,6 +30,7 @@
   .ssn-cr-empty{padding:48px 20px;border:1px dashed #b9cddd;border-radius:18px;color:#627d98;background:#fbfdff;text-align:center}.ssn-cr-empty i{display:grid;place-items:center;width:48px;height:48px;margin:0 auto 12px;border-radius:15px;color:#0f766e;background:#e7f7f3;font-size:1.15rem}.ssn-cr-empty strong{display:block;color:#315e88;font-size:.95rem}.ssn-cr-empty p{margin:6px auto 0;max-width:420px;font-size:.74rem;line-height:1.5}
   @media(max-width:900px){.ssn-cr-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.ssn-cr-toolbar{grid-template-columns:1fr;grid-template-areas:"tabs" "search" "bulk";align-items:stretch}.ssn-cr-bulk-form{justify-content:stretch}.ssn-cr-bulk-btn{justify-content:center;width:100%}.ssn-cr-search{min-width:0;width:100%;flex-wrap:wrap}}
   @media(max-width:650px){.ssn-cr-page{padding:16px 10px 42px}.ssn-cr-hero{padding:22px 18px;border-radius:19px}.ssn-cr-hero-row{flex-direction:column}.ssn-cr-back{align-self:flex-start}.ssn-cr-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ssn-cr-metric{min-height:62px;padding:10px}.ssn-cr-metric-icon{width:34px;height:34px;flex-basis:34px;border-radius:10px}.ssn-cr-metric small{font-size:.61rem}.ssn-cr-metric strong{font-size:1.05rem}.ssn-cr-card-head{padding:14px;gap:10px}.ssn-cr-date{min-width:0;text-align:left}.ssn-cr-date strong{font-size:.64rem}.ssn-cr-compare{grid-template-columns:1fr;padding:12px 14px}.ssn-cr-arrow{transform:rotate(90deg);justify-self:center}.ssn-cr-summary{padding:10px 14px}.ssn-cr-actions{align-items:stretch;flex-direction:column;padding:12px 14px 14px}.ssn-cr-decision{margin-right:0}.ssn-cr-btn{width:100%;min-height:42px}.ssn-cr-person h2{font-size:.88rem}.ssn-cr-person p{font-size:.64rem}.ssn-cr-avatar{width:46px;height:46px;flex-basis:46px;border-radius:13px}.ssn-cr-student-summary{align-items:flex-start;flex-direction:column;gap:12px;padding:14px}.ssn-cr-student-summary-side{justify-content:space-between;width:100%}.ssn-cr-student-counts{justify-content:flex-start}.ssn-cr-school-select{flex:1 1 100%!important}.ssn-cr-search>label:not(.ssn-cr-school-select){min-width:0}}
+  .ssn-cr-field-label{display:flex;align-items:center;gap:6px}.ssn-cr-field-label i{display:grid;place-items:center;width:20px;height:20px;border-radius:7px;color:#0f766e;background:#e7f7f3;font-size:.58rem}.ssn-cr-side.old .ssn-cr-field-label i{color:#52718c;background:#e8f1fb}
 </style>
 
 <main class="ssn-cr-page">
@@ -192,6 +193,22 @@
 </dialog>
 <script>
 (function () {
+  var fieldIcons = {
+    'Magaca': 'fa-user',
+    'Hooyada': 'fa-person-dress',
+    'Teleefanka': 'fa-phone',
+    'Jinsiga': 'fa-venus-mars',
+    'Heerka': 'fa-layer-group',
+    'Fasalka': 'fa-table-cells-large',
+    'Sawirka': 'fa-image'
+  };
+  document.querySelectorAll('.ssn-cr-field-label').forEach(function (label) {
+    var icon = document.createElement('i');
+    icon.className = 'fa-solid ' + (fieldIcons[label.textContent.trim()] || 'fa-circle-info');
+    icon.setAttribute('aria-hidden', 'true');
+    label.prepend(icon);
+  });
+
   var bulkDialog = document.getElementById('ssnCrBulkApproveDialog');
   if (bulkDialog) {
     document.querySelectorAll('[data-open-bulk-approve]').forEach(function (button) {
