@@ -208,48 +208,6 @@
     </div>
     {% endif %}
   {% endwith %}
-  {% if candidate_change_request_rows %}
-  <section class="ssn-panel ssn-change-request-panel" aria-label="Candidate change requests">
-    <div class="ssn-panel-header"><div class="ssn-panel-title"><i class="fa-solid fa-pen-to-square"></i><div><h2>Change Requests-ka ardayda</h2><p>Approve-ku wuxuu isla markiiba cusboonaysiinayaa dhammaan SSN modules-ka.</p></div></div><div style="display:flex;align-items:center;gap:8px"><span class="ssn-chip">{{ candidate_change_request_rows|length }} sugaya</span><a class="ssn-btn secondary" style="padding:8px 10px;font-size:.7rem" href="{{ url_for('ssn_exam.candidate_change_requests', exam_id=exam.id) }}"><i class="fa-solid fa-up-right-from-square"></i> Fur workspace-ka</a></div></div>
-    <div class="ssn-change-request-list">
-      {% for row in candidate_change_request_rows %}
-      <article class="ssn-change-request">
-        <div class="ssn-change-request-head"><div><strong>{{ row.request.candidate.full_name_snapshot }}</strong><small>{{ row.request.candidate.school_student_id or row.request.candidate.candidate_code }} · {{ row.request.candidate.exam_school.school.name }}</small></div><small>School portal</small></div>
-        <div class="ssn-change-request-fields">{% for item in row.changed_fields %}<span>{{ item[0] }}: {% if item[0] == 'Sawirka' %}Sawir cusub{% else %}{{ item[1] or '—' }} → {{ item[2] or '—' }}{% endif %}</span>{% endfor %}</div>
-        <div class="ssn-change-request-actions"><form method="post" action="{{ url_for('ssn_exam.reject_candidate_change_request', exam_id=exam.id, request_id=row.request.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="ssn-btn danger" type="submit"><i class="fa-solid fa-xmark"></i> Reject</button></form><form method="post" action="{{ url_for('ssn_exam.approve_candidate_change_request', exam_id=exam.id, request_id=row.request.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="ssn-btn" type="submit"><i class="fa-solid fa-check"></i> Approve oo faafi</button></form></div>
-      </article>
-      {% endfor %}
-    </div>
-  </section>
-  {% endif %}
-  <dialog class="ssn-approve-dialog" id="approveCandidateChangeDialog" aria-labelledby="approveCandidateChangeTitle">
-    <div class="ssn-approve-head">
-      <button class="ssn-approve-close" type="button" data-close-dialog="approveCandidateChangeDialog" aria-label="Xir xaqiijinta"><i class="fa-solid fa-xmark"></i></button>
-      <div class="ssn-approve-head-content"><span class="ssn-approve-icon"><i class="fa-solid fa-shield-halved"></i></span><div><h2 id="approveCandidateChangeTitle">Ansixi isbeddelka ardayga?</h2></div></div>
-    </div>
-    <div class="ssn-approve-body">
-      <div class="ssn-approve-candidate"><span class="ssn-approve-candidate-icon"><i class="fa-solid fa-user-pen"></i></span><div><strong id="approveCandidateName">Ardayga</strong><small id="approveCandidateCode">SSN</small></div></div>
-      <div class="ssn-approve-warning"><i class="fa-solid fa-triangle-exclamation"></i><span>Haddii Heerka, Fasalka ama Jinsiga la beddelay, kursigii hore waa la furayaa waxaana loo baahanayaa Seat Mixer cusub.</span></div>
-      <form id="approveCandidateChangeForm" method="post">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="ssn-approve-actions"><button class="ssn-btn secondary" type="button" data-close-dialog="approveCandidateChangeDialog"><i class="fa-solid fa-arrow-left"></i> Ka noqo</button><button class="ssn-btn approve" type="submit"><i class="fa-solid fa-check-double"></i> Haa, approve oo faafi</button></div>
-      </form>
-    </div>
-  </dialog>
-  <dialog class="ssn-reject-dialog" id="rejectCandidateChangeDialog" aria-labelledby="rejectCandidateChangeTitle">
-    <div class="ssn-reject-head">
-      <button class="ssn-reject-close" type="button" data-close-dialog="rejectCandidateChangeDialog" aria-label="Xir xaqiijinta"><i class="fa-solid fa-xmark"></i></button>
-      <div class="ssn-reject-head-content"><span class="ssn-reject-icon"><i class="fa-solid fa-ban"></i></span><div><h2 id="rejectCandidateChangeTitle">Diid Change Request-ka?</h2><p>Xogta hadda jirta ayaa sii ahaanaysa xogta rasmiga ah ee SSN.</p></div></div>
-    </div>
-    <div class="ssn-reject-body">
-      <div class="ssn-approve-candidate"><span class="ssn-approve-candidate-icon" style="color:#b91c1c;background:#fee2e2"><i class="fa-solid fa-user-pen"></i></span><div><strong id="rejectCandidateName">Ardayga</strong><small id="rejectCandidateCode">SSN</small></div></div>
-      <div class="ssn-reject-note"><i class="fa-solid fa-circle-info"></i><span>Request-kan waa la diidayaa, xogtii hore lama beddelayo, waxaana dugsigu codsi cusub diri karaa mustaqbalka.</span></div>
-      <form id="rejectCandidateChangeForm" method="post">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="ssn-reject-actions"><button class="ssn-btn secondary" type="button" data-close-dialog="rejectCandidateChangeDialog"><i class="fa-solid fa-arrow-left"></i> Ka noqo</button><button class="ssn-btn reject" type="submit"><i class="fa-solid fa-xmark"></i> Haa, diid request-ka</button></div>
-      </form>
-    </div>
-  </dialog>
   <section class="ssn-hero">
     <div class="ssn-hero-content">
       {% if exam.organization.logo_path %}<img class="ssn-hero-logo" src="{{ asset_url(exam.organization.logo_path) }}" alt="Logo-ga {{ exam.organization.name }}">{% endif %}
@@ -800,41 +758,6 @@
   document.querySelectorAll("[data-close-dialog]").forEach(function (button) {
     button.addEventListener("click", function () {
       closeDialog(button.dataset.closeDialog);
-    });
-  });
-  var approveDialog = document.getElementById("approveCandidateChangeDialog");
-  var approveForm = document.getElementById("approveCandidateChangeForm");
-  var approveName = document.getElementById("approveCandidateName");
-  var approveCode = document.getElementById("approveCandidateCode");
-  document.querySelectorAll("form[action*='candidate-change-requests'][action*='/approve']").forEach(function (form) {
-    form.removeAttribute("onsubmit");
-    form.addEventListener("submit", function (event) {
-      event.preventDefault();
-      if (!approveDialog || !approveForm) return;
-      var request = form.closest(".ssn-change-request");
-      var name = request ? request.querySelector(".ssn-change-request-head strong") : null;
-      var code = request ? request.querySelector(".ssn-change-request-head small") : null;
-      approveForm.action = form.action;
-      if (approveName) approveName.textContent = name ? name.textContent : "Ardayga";
-      if (approveCode) approveCode.textContent = code ? code.textContent.split(" · ")[0] : "SSN";
-      if (typeof approveDialog.showModal === "function") approveDialog.showModal();
-    });
-  });
-  var rejectDialog = document.getElementById("rejectCandidateChangeDialog");
-  var rejectForm = document.getElementById("rejectCandidateChangeForm");
-  var rejectName = document.getElementById("rejectCandidateName");
-  var rejectCode = document.getElementById("rejectCandidateCode");
-  document.querySelectorAll("form[action*='candidate-change-requests'][action*='/reject']").forEach(function (form) {
-    form.addEventListener("submit", function (event) {
-      event.preventDefault();
-      if (!rejectDialog || !rejectForm) return;
-      var request = form.closest(".ssn-change-request");
-      var name = request ? request.querySelector(".ssn-change-request-head strong") : null;
-      var code = request ? request.querySelector(".ssn-change-request-head small") : null;
-      rejectForm.action = form.action;
-      if (rejectName) rejectName.textContent = name ? name.textContent : "Ardayga";
-      if (rejectCode) rejectCode.textContent = code ? code.textContent.split(" · ")[0] : "SSN";
-      if (typeof rejectDialog.showModal === "function") rejectDialog.showModal();
     });
   });
   document.querySelectorAll("[data-toggle-password]").forEach(function (button) {
