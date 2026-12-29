@@ -792,6 +792,29 @@ def candidate_change_requests(exam_id):
         .all()
     )
     rows = [_candidate_change_request_row(item) for item in change_requests]
+    student_groups = []
+    groups_by_candidate = {}
+    for row in rows:
+        candidate = row["request"].candidate
+        group = groups_by_candidate.get(candidate.id)
+        if group is None:
+            group = {
+                "candidate": candidate,
+                "rows": [],
+                "pending_count": 0,
+                "approved_count": 0,
+                "rejected_count": 0,
+            }
+            groups_by_candidate[candidate.id] = group
+            student_groups.append(group)
+        group["rows"].append(row)
+        status_key = row["request"].status
+        if status_key == "pending":
+            group["pending_count"] += 1
+        elif status_key == "approved":
+            group["approved_count"] += 1
+        elif status_key == "rejected":
+            group["rejected_count"] += 1
     selected_school_name = next(
         (school.school.name for school in schools if school.id == selected_school_id),
         "Dhammaan dugsiyada",
@@ -807,6 +830,7 @@ def candidate_change_requests(exam_id):
         selected_school_name=selected_school_name,
         status_counts=status_counts,
         total_count=sum(status_counts.values()),
+        student_groups=student_groups,
     )
 
 
