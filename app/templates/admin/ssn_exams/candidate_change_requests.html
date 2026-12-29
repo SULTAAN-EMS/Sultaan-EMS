@@ -31,6 +31,7 @@
   @media(max-width:900px){.ssn-cr-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.ssn-cr-toolbar{grid-template-columns:1fr;grid-template-areas:"tabs" "search" "bulk";align-items:stretch}.ssn-cr-bulk-form{justify-content:stretch}.ssn-cr-bulk-btn{justify-content:center;width:100%}.ssn-cr-search{min-width:0;width:100%;flex-wrap:wrap}}
   @media(max-width:650px){.ssn-cr-page{padding:16px 10px 42px}.ssn-cr-hero{padding:22px 18px;border-radius:19px}.ssn-cr-hero-row{flex-direction:column}.ssn-cr-back{align-self:flex-start}.ssn-cr-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ssn-cr-metric{min-height:62px;padding:10px}.ssn-cr-metric-icon{width:34px;height:34px;flex-basis:34px;border-radius:10px}.ssn-cr-metric small{font-size:.61rem}.ssn-cr-metric strong{font-size:1.05rem}.ssn-cr-card-head{padding:14px;gap:10px}.ssn-cr-date{min-width:0;text-align:left}.ssn-cr-date strong{font-size:.64rem}.ssn-cr-compare{grid-template-columns:1fr;padding:12px 14px}.ssn-cr-arrow{transform:rotate(90deg);justify-self:center}.ssn-cr-summary{padding:10px 14px}.ssn-cr-actions{align-items:stretch;flex-direction:column;padding:12px 14px 14px}.ssn-cr-decision{margin-right:0}.ssn-cr-btn{width:100%;min-height:42px}.ssn-cr-person h2{font-size:.88rem}.ssn-cr-person p{font-size:.64rem}.ssn-cr-avatar{width:46px;height:46px;flex-basis:46px;border-radius:13px}.ssn-cr-student-summary{align-items:flex-start;flex-direction:column;gap:12px;padding:14px}.ssn-cr-student-summary-side{justify-content:space-between;width:100%}.ssn-cr-student-counts{justify-content:flex-start}.ssn-cr-school-select{flex:1 1 100%!important}.ssn-cr-search>label:not(.ssn-cr-school-select){min-width:0}}
   .ssn-cr-field-label{display:flex;align-items:center;gap:6px}.ssn-cr-field-label i{display:grid;place-items:center;width:20px;height:20px;border-radius:7px;color:#0f766e;background:#e7f7f3;font-size:.58rem}.ssn-cr-side.old .ssn-cr-field-label i{color:#52718c;background:#e8f1fb}
+  .ssn-cr-decision-dialog{width:min(470px,calc(100vw - 28px));padding:0;overflow:hidden;border:1px solid #d7e5ef;border-radius:22px;background:#fff;box-shadow:0 28px 90px rgba(15,43,70,.32)}.ssn-cr-decision-dialog::backdrop{background:rgba(15,23,42,.62);backdrop-filter:blur(6px)}.ssn-cr-decision-head{display:flex;align-items:flex-start;gap:12px;padding:21px 22px 18px;color:#fff;background:linear-gradient(135deg,#123d68,#164e86)}.ssn-cr-decision-icon{display:grid;place-items:center;width:42px;height:42px;flex:0 0 42px;border-radius:13px;color:#dbeafe;background:rgba(255,255,255,.15);font-size:1rem}.ssn-cr-decision-dialog.is-reject .ssn-cr-decision-icon{color:#fee2e2;background:rgba(220,38,38,.28)}.ssn-cr-decision-head h2{margin:1px 0 5px;color:#fff;font-size:1.02rem}.ssn-cr-decision-head p{margin:0;color:#dbeafe;font-size:.72rem;line-height:1.45}.ssn-cr-decision-body{padding:18px 22px 21px}.ssn-cr-decision-student{display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid #d7e5ef;border-radius:13px;color:#102a43;background:#f8fbff;font-size:.76rem;font-weight:950}.ssn-cr-decision-student i{color:#0f766e}.ssn-cr-decision-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}.ssn-cr-decision-actions button{min-height:42px;border-radius:10px;padding:10px 13px;font:inherit;font-size:.7rem;font-weight:950;cursor:pointer}.ssn-cr-decision-cancel{border:1px solid #d1e0eb;color:#315e88;background:#fff}.ssn-cr-decision-confirm{border:0;color:#fff;background:#0f766e;box-shadow:0 8px 18px rgba(15,118,110,.16)}.ssn-cr-decision-dialog.is-reject .ssn-cr-decision-confirm{background:#b91c1c;box-shadow:0 8px 18px rgba(185,28,28,.16)}
 </style>
 
 <main class="ssn-cr-page">
@@ -181,6 +182,19 @@
   </div>
 </dialog>
 {% endif %}
+<dialog class="ssn-cr-decision-dialog" id="ssnCrDecisionDialog" aria-labelledby="ssnCrDecisionTitle">
+  <div class="ssn-cr-decision-head">
+    <span class="ssn-cr-decision-icon"><i class="fa-solid fa-shield-halved" data-decision-icon aria-hidden="true"></i></span>
+    <div><h2 id="ssnCrDecisionTitle">Xaqiiji ficilka</h2><p data-decision-message>Fadlan xaqiiji ficilka aad rabto inaad samayso.</p></div>
+  </div>
+  <div class="ssn-cr-decision-body">
+    <div class="ssn-cr-decision-student"><i class="fa-solid fa-user-graduate" aria-hidden="true"></i><span data-decision-name>Ardayga</span></div>
+    <div class="ssn-cr-decision-actions">
+      <button class="ssn-cr-decision-cancel" type="button" data-close-decision>Ka noqo</button>
+      <button class="ssn-cr-decision-confirm" type="button" data-confirm-decision>Haa, xaqiiji</button>
+    </div>
+  </div>
+</dialog>
 <dialog class="ssn-cr-photo-dialog" id="ssnCrPhotoDialog" aria-label="Daawo sawirka ardayga">
   <div class="ssn-cr-photo-dialog-body">
     <button class="ssn-cr-photo-dialog-close" type="button" data-photo-dialog-close aria-label="Xir sawirka"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
@@ -205,6 +219,52 @@
     icon.setAttribute('aria-hidden', 'true');
     label.prepend(icon);
   });
+
+  var decisionDialog = document.getElementById('ssnCrDecisionDialog');
+  var pendingDecisionForm = null;
+  if (decisionDialog) {
+    var decisionTitle = decisionDialog.querySelector('#ssnCrDecisionTitle');
+    var decisionMessage = decisionDialog.querySelector('[data-decision-message]');
+    var decisionName = decisionDialog.querySelector('[data-decision-name]');
+    var decisionConfirm = decisionDialog.querySelector('[data-confirm-decision]');
+    var decisionIcon = decisionDialog.querySelector('[data-decision-icon]');
+    document.querySelectorAll('.ssn-cr-actions form').forEach(function (form) {
+      if (!/candidate-change-requests\/(?:[^/]+)\/(?:approve|reject)$/.test(form.action)) return;
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        pendingDecisionForm = form;
+        var isReject = /\/reject$/.test(form.action);
+        var card = form.closest('.ssn-cr-card');
+        var student = card ? card.querySelector('.ssn-cr-person h2') : null;
+        decisionDialog.classList.toggle('is-reject', isReject);
+        decisionTitle.textContent = isReject ? 'Diid Codsiga?' : 'Ansixi Codsiga?';
+        decisionMessage.textContent = isReject ? 'Codsigan xog-beddelka ah waa la diidayaa.' : 'Codsigan xog-beddelka ah waa la ansixinayaa.';
+        decisionName.textContent = student ? student.textContent.trim() : 'Ardayga';
+        decisionConfirm.innerHTML = isReject ? '<i class="fa-solid fa-xmark" aria-hidden="true"></i> Haa, diid' : '<i class="fa-solid fa-check-double" aria-hidden="true"></i> Haa, ansixi';
+        decisionIcon.className = 'fa-solid ' + (isReject ? 'fa-xmark' : 'fa-check-double');
+        if (typeof decisionDialog.showModal === 'function') decisionDialog.showModal();
+        else decisionDialog.setAttribute('open', 'open');
+      });
+    });
+    function closeDecision() {
+      pendingDecisionForm = null;
+      if (typeof decisionDialog.close === 'function') decisionDialog.close();
+      else decisionDialog.removeAttribute('open');
+    }
+    decisionDialog.querySelector('[data-close-decision]').addEventListener('click', closeDecision);
+    decisionConfirm.addEventListener('click', function () {
+      if (!pendingDecisionForm) return;
+      decisionConfirm.disabled = true;
+      HTMLFormElement.prototype.submit.call(pendingDecisionForm);
+    });
+    decisionDialog.addEventListener('click', function (event) {
+      if (event.target === decisionDialog) closeDecision();
+    });
+    decisionDialog.addEventListener('cancel', function (event) {
+      event.preventDefault();
+      closeDecision();
+    });
+  }
 
   var bulkDialog = document.getElementById('ssnCrBulkApproveDialog');
   if (bulkDialog) {
