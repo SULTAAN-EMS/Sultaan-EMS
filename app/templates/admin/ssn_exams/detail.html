@@ -1237,4 +1237,12 @@
   viewer.addEventListener("close", function () { image.removeAttribute("src"); });
 }());
 </script>
+<script>
+(function () {
+  document.querySelectorAll(".ssn-candidate-photo-count.missing").forEach(function (chip) {
+    var count = (chip.textContent.trim().match(/^\d+/) || ["0"])[0];
+    chip.innerHTML = '<i class="fa-solid fa-image-slash" aria-hidden="true"></i> Maqan ' + count;
+  });
+}());
+</script>
 {% endblock %}
