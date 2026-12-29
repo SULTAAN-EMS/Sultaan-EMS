@@ -55,7 +55,7 @@
   .ssn-hero{position:relative;overflow:hidden;display:flex;justify-content:space-between;gap:32px;align-items:flex-end;padding:30px 34px;border-radius:24px;background:linear-gradient(118deg,#071d49 0%,#0b4168 58%,#0f766e 100%);color:#fff;box-shadow:0 18px 42px rgba(7,29,73,.18)}
   .ssn-hero:after{content:"";position:absolute;width:260px;height:260px;right:-72px;top:-125px;border:1px solid rgba(255,255,255,.16);border-radius:50%;box-shadow:0 0 0 28px rgba(255,255,255,.035),0 0 0 58px rgba(255,255,255,.025)}
   .ssn-hero-content{position:relative;z-index:1;min-width:0}.ssn-hero-logo{width:58px;height:58px;object-fit:contain;padding:6px;margin-bottom:12px;border:1px solid #ffffff66;border-radius:15px;background:#fff}
-  .ssn-back{display:inline-flex;align-items:center;gap:8px;color:#baf3df;text-decoration:none;font-size:.84rem;font-weight:850;margin-bottom:18px}
+  .ssn-back{position:fixed;right:24px;bottom:24px;z-index:120;display:grid;place-items:center;width:48px;height:48px;border:1px solid rgba(255,255,255,.55);border-radius:14px;color:#fff;background:linear-gradient(135deg,#164e86,#0f766e);text-decoration:none;font-size:1rem;box-shadow:0 12px 28px rgba(15,43,70,.24)}.ssn-back:hover{color:#fff;background:#0f766e}.ssn-back:focus-visible{outline:3px solid #99f6e4;outline-offset:3px}
   .ssn-kicker{display:flex;align-items:center;gap:8px;color:#a7f3d0;font-size:.72rem;font-weight:850;letter-spacing:.1em;text-transform:uppercase}
   .ssn-hero h1{margin:10px 0 8px;color:#fff;font-size:clamp(1.55rem,3vw,2.5rem);line-height:1.1}
   .ssn-hero-sub{margin:0;color:#dbeafe;font-size:.92rem}
@@ -211,7 +211,7 @@
   <section class="ssn-hero">
     <div class="ssn-hero-content">
       {% if exam.organization.logo_path %}<img class="ssn-hero-logo" src="{{ asset_url(exam.organization.logo_path) }}" alt="Logo-ga {{ exam.organization.name }}">{% endif %}
-      <a class="ssn-back" href="{{ url_for('ssn_exam.index') }}"><i class="fa-solid fa-arrow-left"></i> SSN exams</a>
+      <a class="ssn-back" href="{{ url_for('ssn_exam.index') }}" aria-label="Dib ugu noqo SSN exams" title="Dib ugu noqo SSN exams"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></a>
       <h1>{{ exam.title }}</h1>
       <p class="ssn-hero-sub">{{ exam.academic_year_label or 'Sannad lama dooran' }} · Dugsi Sare · Form 4 · Dugsi Dhexe · 8aad</p>
     </div>
