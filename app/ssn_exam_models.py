@@ -201,6 +201,8 @@ class SsnExamCandidate(db.Model):
         db.UniqueConstraint("exam_id", "external_reference", name="uq_ssn_exam_external_reference"),
         db.UniqueConstraint("exam_school_id", "school_student_serial", name="uq_ssn_exam_school_student_serial"),
         db.UniqueConstraint("exam_school_id", "school_student_id", name="uq_ssn_exam_school_student_id"),
+        db.Index("idx_ssn_candidate_school_status_name", "exam_school_id", "status", "full_name_snapshot"),
+        db.Index("idx_ssn_candidate_exam_status", "exam_id", "status"),
     )
 
 
@@ -317,6 +319,10 @@ class SsnCandidateChangeRequest(db.Model):
     candidate = db.relationship("SsnExamCandidate", back_populates="change_requests")
     requested_by_account = db.relationship("SsnSchoolAccount")
     decided_by = db.relationship("User")
+
+    __table_args__ = (
+        db.Index("idx_ssn_change_request_exam_status_created", "exam_id", "status", "created_at", "id"),
+    )
 
 
 class SsnCandidateReferenceCode(db.Model):
@@ -576,7 +582,11 @@ class SsnCandidateResult(db.Model):
     subject = db.relationship("SsnExamSubject", back_populates="results")
     change_requests = db.relationship("SsnResultChangeRequest", back_populates="result", cascade="all, delete-orphan")
 
-    __table_args__ = (db.UniqueConstraint("candidate_id", "subject_id", name="uq_ssn_candidate_subject_result"),)
+    __table_args__ = (
+        db.UniqueConstraint("candidate_id", "subject_id", name="uq_ssn_candidate_subject_result"),
+        db.Index("idx_ssn_result_exam_status_updated", "exam_id", "status", "updated_at", "id"),
+        db.Index("idx_ssn_result_candidate_status", "candidate_id", "status"),
+    )
 
 
 class SsnResultChangeRequest(db.Model):
@@ -612,6 +622,10 @@ class SsnAuditEvent(db.Model):
     ip_address = db.Column(db.String(64), nullable=True)
     user_agent = db.Column(db.String(500), nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+
+    __table_args__ = (
+        db.Index("idx_ssn_audit_exam_created", "exam_id", "created_at", "id"),
+    )
 
 
 class SsnAdmissionCard(db.Model):

@@ -86,6 +86,10 @@
     .logout { border: 1px solid #ffffff59; border-radius: 12px; padding: 10px 13px; color: #fff; background: #ffffff18; font: inherit; font-size: .8rem; font-weight: 850; cursor: pointer; transition: transform .2s ease, background .2s ease; }
     .logout:hover { transform: translateY(-2px); background: #ffffff2b; }
     .flash { display: flex; align-items: flex-start; gap: 9px; margin-top: 14px; padding: 12px 14px; border: 1px solid #a7f3d0; border-radius: 14px; color: #047857; background: #ecfdf5; font-size: .82rem; font-weight: 750; animation: rise .45s ease both; }
+    .is-saving { cursor: wait !important; opacity: .88; pointer-events: none; }
+    .save-loading-dots { display: inline-block; min-width: 2.8em; text-align: left; }
+    .save-loading-dots::after { content: "."; animation: ssn-save-dots 1.1s steps(1, end) infinite; }
+    @keyframes ssn-save-dots { 0% { content: "."; } 20% { content: ".."; } 40% { content: "..."; } 60% { content: "...."; } 80%, 100% { content: "....."; } }
     .ssn-upload-loading { position: fixed; inset: 0; z-index: 300; display: none; place-items: center; padding: 20px; background: #071f49a8; backdrop-filter: blur(6px); }
     .ssn-upload-loading.is-visible { display: grid; }
     .ssn-upload-loading-card { display: grid; justify-items: center; gap: 9px; width: min(340px, 100%); padding: 25px 24px; border: 1px solid #c9e4e2; border-radius: 22px; color: #102a43; background: #fff; box-shadow: 0 24px 70px #06193855; text-align: center; }
@@ -110,7 +114,7 @@
     .form { display: grid; gap: 13px; }.candidate-form { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 17px; border: 1px solid #dceaf1; border-radius: 17px; background: linear-gradient(145deg, #fbfeff, #f3fbfa); }.field { display: grid; gap: 7px; min-width: 0; }.field.full { grid-column: 1 / -1; }.field label { display: flex; align-items: center; gap: 5px; color: #31546f; font-size: .76rem; font-weight: 900; }.field label small { color: #7892a7; font-size: .66rem; font-weight: 750; }.control { display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 45px; padding: 0 12px; border: 1px solid #cadbe8; border-radius: 12px; background: #fff; transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease; }.control:focus-within { border-color: #4b91e8; box-shadow: 0 0 0 3px #4b91e81b; transform: translateY(-1px); }.control i { flex: 0 0 auto; width: 17px; color: #6d8ba4; text-align: center; }.control input, .control select { min-width: 0; width: 100%; padding: 11px 0; border: 0; outline: 0; color: var(--ink); background: transparent; font: inherit; font-size: .84rem; }.control select { cursor: pointer; }.auto-id-control { border-color: #89cdbb; background: linear-gradient(100deg, #effcf7, #f3fbff); }.auto-id-control i { color: var(--teal); }.auto-id-control input { color: #08766f; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 950; letter-spacing: .04em; }.auto-id-note { margin: -2px 0 0; color: #64839b; font-size: .69rem; line-height: 1.35; }.photo-field { grid-column: 1 / -1; }.photo-drop { display: flex; align-items: center; gap: 13px; min-height: 78px; padding: 10px 12px; border: 1px dashed #8fc8d2; border-radius: 14px; background: linear-gradient(110deg, #f0fdfa, #f7fbff); cursor: pointer; transition: border-color .2s ease, background .2s ease, transform .2s ease; }.photo-drop:hover, .photo-drop.is-dragging { border-color: var(--teal); background: #e9fbf6; transform: translateY(-1px); }.photo-preview { display: grid; place-items: center; overflow: hidden; flex: 0 0 auto; width: 56px; height: 56px; border: 1px solid #a8d8dc; border-radius: 15px; color: #0f8b83; background: #dff8f0; font-size: 1.2rem; }.photo-preview img { display: none; width: 100%; height: 100%; object-fit: cover; }.photo-preview.has-image img { display: block; }.photo-preview.has-image i { display: none; }.photo-copy { min-width: 0; }.photo-copy strong { display: block; color: var(--navy); font-size: .78rem; }.photo-copy span { display: block; margin-top: 3px; overflow: hidden; color: var(--muted); font-size: .68rem; text-overflow: ellipsis; white-space: nowrap; }.photo-input { display: none; }.candidate-submit { grid-column: 1 / -1; margin-top: 2px; }
     .primary-btn, .secondary-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; border: 0; border-radius: 11px; padding: 12px 14px; font: inherit; font-size: .82rem; font-weight: 900; cursor: pointer; transition: transform .2s ease, box-shadow .2s ease, background .2s ease; }.primary-btn { color: #fff; background: linear-gradient(135deg, var(--teal), #08766f); box-shadow: 0 10px 18px #0f8b832d; }.secondary-btn { color: #145486; background: #e9f3ff; }.primary-btn:hover, .secondary-btn:hover { transform: translateY(-2px); box-shadow: 0 12px 22px #0b355d1c; }
     .import-box { margin-top: 18px; padding: 15px; border: 1px dashed #9ecce0; border-radius: 16px; background: linear-gradient(145deg, #f6fcff, #effaf8); }.import-box h3 { margin: 0 0 5px; color: var(--navy); font-size: .9rem; }.import-box p { margin: 0 0 12px; color: var(--muted); font-size: .76rem; line-height: 1.5; }.file-input { width: 100%; padding: 8px; border: 1px solid #cadbe8; border-radius: 10px; background: #fff; color: var(--muted); font: inherit; font-size: .76rem; }.photo-input { width: 100%; padding: 8px; border: 1px dashed #9ecce0; border-radius: 10px; background: #f8fcff; color: var(--muted); font: inherit; font-size: .76rem; }.template-link { display: inline-flex; align-items: center; gap: 7px; margin-top: 11px; color: #075985; font-size: .77rem; font-weight: 900; text-decoration: none; }.template-link:hover { text-decoration: underline; }
-    .candidate-panel { min-width: 0; }.candidate-list { display: grid; gap: 10px; max-height: 620px; overflow-x: hidden; overflow-y: auto; padding-right: 2px; }.candidate-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-width: 0; max-width: 100%; padding: 13px; border: 1px solid #dce8f1; border-radius: 16px; background: linear-gradient(110deg, #ffffff, #f8fcff); transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }.candidate-card:hover { transform: translateX(3px); border-color: #8ac5dc; box-shadow: 0 10px 22px #0b355d12; }.candidate-card.is-restore-target { border-color: #e2a826; box-shadow: 0 0 0 3px #f6d78266, 0 12px 26px #0b355d18; }.avatar { position: relative; display: grid; place-items: center; overflow: visible; width: 44px; height: 44px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, var(--blue), var(--violet)); font-size: .92rem; font-weight: 950; }.avatar img { width: 100%; height: 100%; overflow: hidden; border-radius: 14px; object-fit: cover; }.candidate-photo-button { border: 0; padding: 0; font: inherit; cursor: zoom-in; }.candidate-photo-button:focus-visible { outline: 3px solid #e2a826; outline-offset: 3px; }.avatar.has-pending-photo { box-shadow: 0 0 0 2px #f5b942, 0 7px 16px rgba(245,185,66,.2); }.pending-photo-marker { position: absolute; right: -7px; bottom: -7px; z-index: 2; display: grid; place-items: center; width: 21px; height: 21px; border: 2px solid #fff; border-radius: 999px; color: #8a5a12; background: #fff4d6; box-shadow: 0 4px 10px rgba(138,90,18,.2); font-size: .57rem; }.candidate-main { min-width: 0; }.candidate-name { overflow: hidden; margin: 0 0 4px; color: var(--navy); font-size: .88rem; font-weight: 950; text-overflow: ellipsis; white-space: nowrap; }.candidate-code { margin: 0; color: #1769a5; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .7rem; font-weight: 850; overflow-wrap: anywhere; }.candidate-ref { margin: 3px 0 0; overflow: hidden; color: var(--muted); font-size: .7rem; text-overflow: ellipsis; white-space: nowrap; }.candidate-meta { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }.chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 5px 7px; border-radius: 999px; color: #31546f; background: #edf5fb; font-size: .66rem; font-weight: 850; }.chip.level { color: #6b3fd2; background: #f1ecff; }.chip.status { color: #047857; background: #ddf8ed; white-space: normal; overflow-wrap: anywhere; }.candidate-action { display: grid; justify-items: end; gap: 7px; min-width: 0; max-width: 100%; }.candidate-action i { color: #8ba5b8; font-size: .8rem; }.empty { display: grid; place-items: center; min-height: 250px; padding: 25px; border: 1px dashed #bcd2e1; border-radius: 17px; color: var(--muted); text-align: center; background: #fbfdff; }.empty i { margin-bottom: 9px; color: #65a7c5; font-size: 2rem; }.empty p { margin: 0; font-size: .82rem; font-weight: 750; }
+    .candidate-panel { min-width: 0; }.candidate-list { display: grid; gap: 10px; max-height: 620px; overflow-x: hidden; overflow-y: auto; padding-right: 2px; }.candidate-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-width: 0; max-width: 100%; padding: 13px; border: 1px solid #dce8f1; border-radius: 16px; background: linear-gradient(110deg, #ffffff, #f8fcff); transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }.candidate-card:hover { transform: translateX(3px); border-color: #8ac5dc; box-shadow: 0 10px 22px #0b355d12; }.candidate-card.is-restore-target { border-color: #e2a826; box-shadow: 0 0 0 3px #f6d78266, 0 12px 26px #0b355d18; }.avatar { position: relative; display: grid; place-items: center; overflow: visible; width: 44px; height: 44px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, var(--blue), var(--violet)); font-size: .92rem; font-weight: 950; }.avatar img { width: 100%; height: 100%; overflow: hidden; border-radius: 14px; object-fit: cover; }.candidate-photo-button { border: 0; padding: 0; font: inherit; cursor: zoom-in; }.candidate-photo-button:focus-visible { outline: 3px solid #e2a826; outline-offset: 3px; }.avatar.has-pending-photo { box-shadow: 0 0 0 2px #f5b942, 0 7px 16px rgba(245,185,66,.2); }.pending-photo-marker { position: absolute; right: -7px; bottom: -7px; z-index: 2; display: grid; place-items: center; width: 21px; height: 21px; border: 2px solid #fff; border-radius: 999px; color: #8a5a12; background: #fff4d6; box-shadow: 0 4px 10px rgba(138,90,18,.2); font-size: .57rem; }.candidate-main { min-width: 0; }.candidate-name { overflow: hidden; margin: 0 0 4px; color: var(--navy); font-size: .88rem; font-weight: 950; text-overflow: ellipsis; white-space: nowrap; }.candidate-code { margin: 0; color: #1769a5; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .7rem; font-weight: 850; overflow-wrap: anywhere; }.candidate-ref { margin: 3px 0 0; overflow: hidden; color: var(--muted); font-size: .7rem; text-overflow: ellipsis; white-space: nowrap; }.candidate-meta { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }.chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 5px 7px; border-radius: 999px; color: #31546f; background: #edf5fb; font-size: .66rem; font-weight: 850; }.chip.level { color: #6b3fd2; background: #f1ecff; }.candidate-meta .chip.level-form4, .candidate-meta .chip.class-form4 { color: #5b21b6; background: #f0eaff; }.candidate-meta .chip.level-form4 i, .candidate-meta .chip.class-form4 i { color: #7c3aed; }.candidate-meta .chip.level-grade8, .candidate-meta .chip.class-grade8 { color: #087f5b; background: #e2faf2; }.candidate-meta .chip.level-grade8 i, .candidate-meta .chip.class-grade8 i { color: #0f9f83; }.candidate-meta .chip.gender-male { color: #1d4ed8; background: #eaf2ff; }.candidate-meta .chip.gender-male i { color: #2563eb; }.candidate-meta .chip.gender-female { color: #be185d; background: #fff0f6; }.candidate-meta .chip.gender-female i { color: #db2777; }.chip.status { color: #047857; background: #ddf8ed; white-space: normal; overflow-wrap: anywhere; }.candidate-action { display: grid; justify-items: end; gap: 7px; min-width: 0; max-width: 100%; }.candidate-action i { color: #8ba5b8; font-size: .8rem; }.empty { display: grid; place-items: center; min-height: 250px; padding: 25px; border: 1px dashed #bcd2e1; border-radius: 17px; color: var(--muted); text-align: center; background: #fbfdff; }.empty i { margin-bottom: 9px; color: #65a7c5; font-size: 2rem; }.empty p { margin: 0; font-size: .82rem; font-weight: 750; }
     .candidate-groups { display: grid; gap: 12px; }.candidate-group { min-width: 0; padding: 11px; border: 1px solid #d9e7f1; border-radius: 18px; background: linear-gradient(145deg, #fbfdff, #f6fbff); }.candidate-group[data-level="form4"] { border-color: #d8cdfb; background: linear-gradient(145deg, #fcfaff, #f7f9ff); }.candidate-group[data-level="grade8"] { border-color: #bfe8df; background: linear-gradient(145deg, #f9fffd, #f5fbff); }.candidate-group-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding: 2px 3px 10px; }.candidate-group-title { display: flex; align-items: center; gap: 9px; min-width: 0; }.candidate-group-icon { display: grid; place-items: center; flex: 0 0 auto; width: 31px; height: 31px; border-radius: 10px; color: #fff; background: linear-gradient(135deg, #7148e8, #4b8df1); font-size: .76rem; }.candidate-group[data-level="grade8"] .candidate-group-icon { background: linear-gradient(135deg, #0f8b83, #1d9dca); }.candidate-group-title strong { overflow: hidden; color: var(--navy); font-size: .78rem; font-weight: 950; text-overflow: ellipsis; white-space: nowrap; }.candidate-group-title small { display: block; margin-top: 2px; color: var(--muted); font-size: .64rem; font-weight: 750; }.candidate-group-count { flex: 0 0 auto; padding: 5px 8px; border: 1px solid #d8e6f1; border-radius: 999px; color: #31546f; background: #fff; font-size: .64rem; font-weight: 900; }.candidate-group-list { display: grid; gap: 8px; }.candidate-group-list .candidate-card { background: #fff; }.candidate-group-empty { padding: 13px; border: 1px dashed #cbdde8; border-radius: 13px; color: var(--muted); background: #ffffffb8; font-size: .72rem; font-weight: 750; text-align: center; }
     .candidate-browser { display: grid; gap: 10px; margin: 0 0 13px; padding: 12px; border: 1px solid #dceaf1; border-radius: 16px; background: linear-gradient(145deg, #fbfeff, #f5fbff); }
     .candidate-search-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -152,7 +156,7 @@
     @media (max-width: 900px) { .stats { grid-template-columns: repeat(2, 1fr); }.workspace { grid-template-columns: 1fr; } }
     @media (max-width: 600px) { .page { padding: 13px; }.hero { padding: 20px 17px; border-radius: 21px; }.hero-row { align-items: flex-start; }.hero-brand { align-items: flex-start; }.hero-copy { position: static; width: auto; transform: none; flex: 1; }.brand-logos { gap: 6px; }.logo-frame, .school-mark { width: 50px; height: 50px; padding: 6px; border-radius: 14px; }.hero h1 { font-size: 1.42rem; }.hero p { font-size: .78rem; }.hero-actions { margin-top: 2px; }.logout { padding: 9px 10px; font-size: .72rem; }.stats { gap: 9px; }.stat { padding: 12px 10px; gap: 8px; border-radius: 14px; }.stat-icon { width: 34px; height: 34px; border-radius: 10px; }.stat-label { font-size: .64rem; }.stat-value { font-size: 1.08rem; }.panel { padding: 16px; border-radius: 17px; }.panel-head { margin-bottom: 14px; }.candidate-form { grid-template-columns: 1fr; padding: 13px; }.candidate-card { grid-template-columns: auto minmax(0, 1fr); }.candidate-action { grid-column: 2; justify-items: start; }.candidate-name { white-space: normal; }.import-box { padding: 12px; } }
     @media (max-width: 600px) { .candidate-search-row { align-items: stretch; flex-direction: column; }.candidate-search-summary { justify-content: flex-start; width: max-content; max-width: 100%; }.candidate-group-head { padding-bottom: 9px; }.candidate-group-title { gap: 7px; }.candidate-group-title small { white-space: normal; }.candidate-group-tools { gap: 5px; }.candidate-card { gap: 9px; padding: 11px; }.candidate-serial { font-size: .58rem; }.candidate-action { align-items: start; }.candidate-action .chip.status { max-width: 100%; } }
-    @media (max-width: 600px) { .candidate-card { grid-template-columns: 34px minmax(0, 1fr) auto; align-items: end; }.candidate-card > .avatar { width: 34px; height: 34px; border-radius: 10px; align-self: start; }.candidate-main { grid-column: 2; grid-row: 1; min-width: 0; }.candidate-meta { flex-wrap: nowrap; gap: 3px; min-width: 0; overflow: hidden; }.candidate-meta .chip { min-width: 0; padding: 3px 5px; font-size: .55rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.candidate-action { grid-column: 3; grid-row: 1; display: flex; flex-direction: column; flex-wrap: nowrap; align-items: flex-end; justify-items: initial; align-self: stretch; gap: 3px; min-width: 0; padding-top: 1px; }.candidate-action .chip.status { width: max-content; max-width: min(150px, 42vw); padding: 3px 5px; font-size: .55rem; white-space: nowrap; overflow: visible; text-overflow: clip; }.candidate-edit-button { flex: 0 0 auto; margin-top: auto; padding: 5px; } }
+    @media (max-width: 600px) { .candidate-card { position: relative; grid-template-columns: 34px minmax(0, 1fr) 32px; align-items: end; }.candidate-card > .avatar { width: 34px; height: 34px; border-radius: 10px; align-self: start; }.candidate-main { grid-column: 2; grid-row: 1; min-width: 0; }.candidate-meta { flex-wrap: nowrap; gap: 3px; min-width: max-content; overflow: visible; }.candidate-meta .chip { flex: 0 0 auto; min-width: max-content; max-width: none; padding: 3px 5px; font-size: .55rem; white-space: nowrap; overflow: visible; text-overflow: clip; }.candidate-action { grid-column: 3; grid-row: 1; display: flex; flex-direction: column; flex-wrap: nowrap; align-items: flex-end; justify-items: initial; align-self: stretch; gap: 3px; width: 32px; min-width: 32px; padding-top: 1px; }.candidate-action .chip.status { position: absolute; top: 8px; right: 8px; z-index: 2; box-sizing: border-box; width: max-content; max-width: calc(100% - 16px); padding: 3px 5px; font-size: .55rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.candidate-edit-button { flex: 0 0 auto; margin-top: auto; padding: 5px; } }
     .import-box { position: relative; overflow: hidden; margin-top: 18px; padding: 17px; border: 1px solid #b9dfe1; border-radius: 19px; background: linear-gradient(145deg, #f4fffd 0%, #f5f9ff 52%, #fffaf0 100%); box-shadow: 0 14px 30px #0b355d12; }
     .import-box::before { content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 4px; background: linear-gradient(90deg, #0f8b83, #1769d1, #e59b12); background-size: 180% 100%; animation: import-strip 4s linear infinite; }
     .import-box::after { content: ""; position: absolute; top: 17px; right: 20px; width: 74px; height: 2px; background: #ffffffaa; box-shadow: 0 7px #ffffff66, 0 14px #ffffff40; transform: rotate(-26deg); pointer-events: none; }
@@ -234,7 +238,7 @@
     .review-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 12px; }
     .review-item { min-width: 0; padding: 11px 12px; border: 1px solid #e0eaf1; border-radius: 13px; background: #fbfdff; }.review-item-label { display: flex; align-items: center; gap: 6px; color: #7890a4; font-size: .65rem; font-weight: 850; }.review-item-label i { color: #2d79c7; }.review-item-value { display: block; overflow: hidden; margin-top: 5px; color: #102a43; font-size: .78rem; font-weight: 900; text-overflow: ellipsis; white-space: nowrap; }
     .review-confirm-note { display: flex; align-items: flex-start; gap: 8px; margin-top: 13px; padding: 10px 11px; border: 1px solid #f1dfae; border-radius: 12px; color: #85610b; background: #fff9e9; font-size: .7rem; font-weight: 750; line-height: 1.4; }.review-confirm-note i { margin-top: 2px; color: #d99211; }
-    .review-actions { display: grid; grid-template-columns: 1fr 1.35fr; gap: 9px; margin-top: 16px; }.review-action { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 0; border-radius: 12px; padding: 12px 14px; font: inherit; font-size: .8rem; font-weight: 900; cursor: pointer; }.review-action.cancel { color: #31546f; background: #edf5fb; }.review-action.confirm { color: #fff; background: linear-gradient(135deg, #0f8b83, #08766f); box-shadow: 0 10px 18px #0f8b832d; }
+    .review-actions { display: grid; grid-template-columns: 1fr 1.35fr; gap: 9px; margin-top: 16px; }.review-action { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 0; border-radius: 12px; padding: 12px 14px; font: inherit; font-size: .8rem; font-weight: 900; cursor: pointer; }.review-action.cancel { color: #31546f; background: #edf5fb; }.review-action.confirm { color: #fff; background: linear-gradient(135deg, #0f8b83, #08766f); box-shadow: 0 10px 18px #0f8b832d; }.review-action:disabled { color: #8da0af; background: #e8eef3; box-shadow: none; cursor: not-allowed; opacity: .76; }
     @media (max-width: 520px) { .review-grid { grid-template-columns: 1fr; }.review-actions { grid-template-columns: 1fr; }.review-dialog-head, .review-dialog-body { padding-left: 16px; padding-right: 16px; } }
   </style>
 </head>
@@ -290,7 +294,7 @@
         <div class="validation-dialog">
           <div class="validation-dialog-head">
             <span class="validation-dialog-icon" aria-hidden="true"><i class="fa-solid {% if dialog_state.error %}fa-triangle-exclamation{% else %}fa-circle-check{% endif %}"></i></span>
-            <div><h2 id="validationTitle">{% if dialog_state.error %}Hubi xogta{% else %}Ardeyga si sax ah ayaa loo diiwaangeliyey{% endif %}</h2><p id="validationSubtitle">{% if dialog_state.error %}Waxaa jira xog u baahan in la saxo ka hor kaydinta.{% else %}&nbsp;{% endif %}</p></div>
+            <div><h2 id="validationTitle">{% if dialog_state.error %}Hubi xogta{% else %}Ardeyga si sax ah ayaa loo diiwaangeliyey{% endif %}</h2><p id="validationSubtitle">&nbsp;</p></div>
             <button id="validationClose" class="validation-dialog-close" type="button" aria-label="Xir fariinta"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
           </div>
           <div class="validation-dialog-body">
@@ -366,7 +370,7 @@
           <div class="edit-field"><label for="editClass"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i> Fasalka <span class="required-mark" aria-hidden="true">*</span></label><span class="control"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><select id="editClass" name="class_label" required disabled><option value="">Marka hore dooro heerka</option>{% for option in class_options %}<option value="{{ option.label }}" data-scope="{{ option.scope }}">{{ option.label }}</option>{% endfor %}</select></span></div>
           <div class="edit-field full"><label for="editPhoto"><i class="fa-solid fa-camera" aria-hidden="true"></i> Sawirka ardayga <span class="required-mark" aria-hidden="true">*</span></label><label class="photo-drop edit-photo-drop" for="editPhoto" id="editPhotoDrop"><span class="photo-preview" id="editPhotoPreview"><i class="fa-solid fa-image" aria-hidden="true"></i><img id="editPhotoPreviewImage" alt="Preview-ga sawirka ardayga"></span><span class="photo-copy"><strong>Dooro sawir cusub</strong><span id="editPhotoFileName">Sawirka hadda jira ayaa la ilaalinayaa</span></span><input id="editPhoto" class="photo-input" name="photo" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"></label></div>
         </div>
-        <div class="edit-actions"><div class="review-actions"><button id="editCancel" class="review-action cancel" type="button"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Ka noqo</button><button id="editSave" class="review-action confirm" type="submit"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Kaydi isbeddelka</button></div></div>
+        <div class="edit-actions"><div class="review-actions"><button id="editCancel" class="review-action cancel" type="button"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Ka noqo</button><button id="editSave" class="review-action confirm" type="submit" disabled aria-disabled="true"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Kaydi isbeddelka</button></div></div>
       </form>
     </div>
 
@@ -472,6 +476,7 @@
           {% set display_class_label = pending_snapshot.get('class_label') or candidate.class_label %}
           {% set display_photo_path = pending_snapshot.get('photo_path_snapshot') or candidate.photo_path_snapshot %}
           {% set level_display = 'Dugsi Sare' if display_level_label in ['Dugsi Sare', 'Form 4'] else 'Dugsi Dhexe' if display_level_label in ['Dugsi Dhexe', 'Grade 8', '8aad'] else display_level_label %}
+          {% set level_key = 'form4' if display_level_label in ['Dugsi Sare', 'Form 4'] else 'grade8' if display_level_label in ['Dugsi Dhexe', 'Grade 8', '8aad'] else 'other' %}
           <article class="candidate-card{% if candidate.status == 'deleted' %} is-deleted{% endif %}" data-candidate-card data-candidate-card-id="{{ candidate.id }}" data-search="{{ (display_full_name ~ ' ' ~ (display_mother_name or '') ~ ' ' ~ (display_phone or '') ~ ' ' ~ (candidate.school_student_id or '') ~ ' ' ~ (candidate.candidate_code or '') ~ ' ' ~ (candidate.external_reference or '') ~ ' ' ~ (display_class_label or '') ~ ' ' ~ level_display)|lower }}" data-letter="{{ display_full_name[:1].upper() }}">
             {% if display_photo_path %}<button type="button" class="avatar candidate-photo-button{% if pending_snapshot.get('photo_path_snapshot') %} has-pending-photo{% endif %}" data-candidate-photo-zoom data-photo-src="{{ asset_url(display_photo_path) }}" data-photo-caption="Sawirka {{ display_full_name }}{% if pending_snapshot.get('photo_path_snapshot') %} · Sugaya ansixin{% endif %}" aria-label="Soo weyneey sawirka {{ display_full_name }}" title="Soo weyneey sawirka"> <img src="{{ asset_url(display_photo_path) }}" alt="Sawirka {{ display_full_name }}{% if pending_snapshot.get('photo_path_snapshot') %} · preview cusub{% endif %}">{% if pending_snapshot.get('photo_path_snapshot') %}<span class="pending-photo-marker" aria-label="Sugaya ansixin"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i></span>{% endif %}</button>{% else %}<span class="avatar" aria-label="Sawirka {{ display_full_name }}">{{ display_full_name[:1].upper() }}</span>{% endif %}
             <div class="candidate-main">
@@ -481,7 +486,7 @@
               {% if display_phone %}<p class="candidate-phone"><i class="fa-solid fa-phone" aria-hidden="true"></i> {{ display_phone }}</p>{% endif %}
               <p class="candidate-code"><i class="fa-solid fa-id-card" aria-hidden="true"></i> {{ candidate.school_student_id or candidate.candidate_code }}</p>
               {% if candidate.external_reference %}<p class="candidate-ref"><i class="fa-solid fa-link" aria-hidden="true"></i> {{ candidate.external_reference }}</p>{% endif %}
-              <div class="candidate-meta"><span class="chip level"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> {{ level_display }}</span><span class="chip"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i> {{ display_class_label }}</span>{% if display_gender == 'Male' %}<span class="chip"><i class="fa-solid fa-person" aria-hidden="true"></i> Wiil</span>{% elif display_gender == 'Female' %}<span class="chip"><i class="fa-solid fa-person-dress" aria-hidden="true"></i> Gabar</span>{% endif %}</div>
+              <div class="candidate-meta"><span class="chip level level-{{ level_key }}"><i class="fa-solid {% if level_key == 'form4' %}fa-graduation-cap{% elif level_key == 'grade8' %}fa-book-open{% else %}fa-layer-group{% endif %}" aria-hidden="true"></i> {{ level_display }}</span><span class="chip class-{{ level_key }}"><i class="fa-solid fa-chalkboard" aria-hidden="true"></i> {{ display_class_label }}</span>{% if display_gender == 'Male' %}<span class="chip gender-male"><i class="fa-solid fa-person" aria-hidden="true"></i> Wiil</span>{% elif display_gender == 'Female' %}<span class="chip gender-female"><i class="fa-solid fa-person-dress" aria-hidden="true"></i> Gabar</span>{% endif %}</div>
             </div>
             <div class="candidate-action">{% if candidate.status == 'deleted' %}<span class="chip status deleted"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> La tirtiray</span><span class="deleted-student-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> SSN record la tirtiray</span>{% else %}{% if pending_edit_count %}<span class="chip status pending"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> {{ pending_edit_count }}/3 Sugaya Ansixin....</span>{% endif %}{% if pending_edit_count < 3 %}<button class="candidate-edit-button" type="button" data-edit-candidate data-edit-action="{{ url_for('ssn_submission.edit_submission_candidate', candidate_id=candidate.id) }}" data-full-name="{{ display_full_name }}" data-mother-name="{{ display_mother_name or '' }}" data-phone="{{ display_phone or '' }}" data-gender="{{ display_gender or '' }}" data-level="{{ display_level_label }}" data-class="{{ display_class_label }}" data-photo="{{ asset_url(display_photo_path) if display_photo_path else '' }}" title="Wax ka beddel xogta ardayga{% if pending_edit_count %} · Version {{ pending_edit_count + 1 }} / 3{% endif %}"><i class="fa-solid fa-pen" aria-hidden="true"></i><span>Edit</span></button>{% else %}<span class="chip status pending edit-locked"><i class="fa-solid fa-lock" aria-hidden="true"></i> Edit xiran · 3/3</span>{% endif %}{% endif %}</div>
           </article>
@@ -550,6 +555,7 @@
       const reviewClose = document.getElementById("reviewClose");
       const reviewCancel = document.getElementById("reviewCancel");
       const reviewConfirm = document.getElementById("reviewConfirm");
+      const editSave = document.getElementById("editSave");
       const reviewPhoto = document.getElementById("reviewPhoto");
       const reviewFullName = document.getElementById("reviewFullName");
       const reviewStudentId = document.getElementById("reviewStudentId");
@@ -583,6 +589,14 @@
       const candidatePhotoCaption = document.getElementById("candidatePhotoCaption");
       const candidatePhotoClose = document.querySelector("[data-candidate-photo-close]");
       if (!level || !classSelect) return;
+      const setSavingState = function (button) {
+        if (!button || button.dataset.saving === "1") return;
+        button.dataset.saving = "1";
+        button.disabled = true;
+        button.classList.add("is-saving");
+        button.setAttribute("aria-busy", "true");
+        button.innerHTML = '<i class="fa-solid fa-spinner" aria-hidden="true"></i><span>La keydinaya</span><span class="save-loading-dots" aria-hidden="true"></span>';
+      };
       const updateIdPreview = function () {
         if (!fullName || !idPreview) return;
         idPreview.value = fullName.value.trim() ? idPreview.dataset.nextId : "";
@@ -646,7 +660,7 @@
         validationModal.classList.add("is-open", "is-error");
         validationModal.setAttribute("aria-hidden", "false");
         if (validationTitle) validationTitle.textContent = "Hubi xogta";
-        if (validationSubtitle) validationSubtitle.textContent = "Waxaa jira xog u baahan in la saxo ka hor kaydinta.";
+        if (validationSubtitle) validationSubtitle.textContent = "";
         validationMessages.replaceChildren();
         messages.forEach(function (message) {
           const item = document.createElement("div");
@@ -698,6 +712,30 @@
         });
         if (!scope) editClass.value = "";
       };
+      const editSnapshot = function () {
+        return {
+          full_name: (editFullName && editFullName.value || "").trim(),
+          mother_name: (editMotherName && editMotherName.value || "").trim(),
+          phone: (editPhone && editPhone.value || "").trim(),
+          gender: editGender ? editGender.value : "",
+          level_label: editLevel ? editLevel.value : "",
+          class_label: editClass ? editClass.value : ""
+        };
+      };
+      const editHasChanges = function () {
+        let original = {};
+        try { original = JSON.parse(editForm.dataset.originalSnapshot || "{}"); } catch (error) { original = {}; }
+        const current = editSnapshot();
+        const fieldsChanged = Object.keys(current).some(function (field) { return current[field] !== original[field]; });
+        const photoChanged = Boolean(editPhoto && editPhoto.files && editPhoto.files.length);
+        return fieldsChanged || photoChanged;
+      };
+      const syncEditSaveState = function () {
+        if (!editSave || editSave.dataset.saving === "1") return;
+        const enabled = Boolean(editForm.dataset.originalSnapshot) && editHasChanges();
+        editSave.disabled = !enabled;
+        editSave.setAttribute("aria-disabled", enabled ? "false" : "true");
+      };
       const closeEditModal = function () {
         if (!editModal) return;
         editModal.classList.remove("is-open");
@@ -742,6 +780,8 @@
         editLevel.value = rawLevel === "Form 4" ? "Dugsi Sare" : (rawLevel === "Grade 8" || rawLevel === "8aad" ? "Dugsi Dhexe" : rawLevel);
         syncEditClasses();
         editClass.value = button.dataset.class || "";
+        editForm.dataset.originalSnapshot = JSON.stringify(editSnapshot());
+        syncEditSaveState();
         setEditPhotoPreview(button.dataset.photo || "", "Sawirka hadda jira");
         updateEditNameStatus();
         updateEditMotherStatus();
@@ -817,19 +857,23 @@
         motherName.addEventListener("input", normaliseMotherNameInput);
         motherName.addEventListener("blur", normaliseMotherNameInput);
       }
-      if (editLevel) editLevel.addEventListener("change", syncEditClasses);
+      if (editLevel) editLevel.addEventListener("change", function () { syncEditClasses(); syncEditSaveState(); });
       if (editFullName) {
-        editFullName.addEventListener("input", function () { normaliseNameField(editFullName); updateEditNameStatus(); });
-        editFullName.addEventListener("blur", function () { normaliseNameField(editFullName); updateEditNameStatus(); });
+        editFullName.addEventListener("input", function () { normaliseNameField(editFullName); updateEditNameStatus(); syncEditSaveState(); });
+        editFullName.addEventListener("blur", function () { normaliseNameField(editFullName); updateEditNameStatus(); syncEditSaveState(); });
       }
       if (editMotherName) {
-        editMotherName.addEventListener("input", function () { normaliseNameField(editMotherName); updateEditMotherStatus(); });
-        editMotherName.addEventListener("blur", function () { normaliseNameField(editMotherName); updateEditMotherStatus(); });
+        editMotherName.addEventListener("input", function () { normaliseNameField(editMotherName); updateEditMotherStatus(); syncEditSaveState(); });
+        editMotherName.addEventListener("blur", function () { normaliseNameField(editMotherName); updateEditMotherStatus(); syncEditSaveState(); });
       }
       if (editPhoto) editPhoto.addEventListener("change", function () {
         const file = editPhoto.files && editPhoto.files[0];
         setEditPhotoPreview(file ? URL.createObjectURL(file) : editForm.dataset.currentPhoto, file ? file.name : "Sawirka hadda jira");
+        syncEditSaveState();
       });
+      if (editPhone) editPhone.addEventListener("input", syncEditSaveState);
+      if (editGender) editGender.addEventListener("change", syncEditSaveState);
+      if (editClass) editClass.addEventListener("change", syncEditSaveState);
       document.querySelectorAll("[data-edit-candidate]").forEach(function (button) {
         button.addEventListener("click", function () { openEditModal(button); });
       });
@@ -861,6 +905,7 @@
           openValidationDialog(errors);
         } else {
           rememberPortalView(editForm.dataset.candidateId || "");
+          setSavingState(editSave);
         }
       });
       if (candidateForm) {
@@ -907,6 +952,7 @@
       if (reviewCancel) reviewCancel.addEventListener("click", closeReviewDialog);
       if (reviewConfirm) reviewConfirm.addEventListener("click", function () {
         closeReviewDialog();
+        setSavingState(reviewConfirm);
         if (candidateForm && window.ssnSmartDrafts) window.ssnSmartDrafts.clear(candidateForm);
         rememberPortalView();
         candidateForm.submit();

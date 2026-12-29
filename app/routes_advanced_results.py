@@ -513,7 +513,15 @@ def subjects_for_year_level(exam, year_level_id, academic_year_class_id=None, st
 
 
 def _year_placement_cache(students, academic_year_id):
-    """Load enrollment placements in one query; resolve only legacy rows individually."""
+    """Load enrollment placements in batches, including legacy-only students.
+
+    Results Hub still supports students created before ``StudentEnrollment``
+    became authoritative.  Calling ``resolve_student_academic_context`` for
+    every such student turns one dashboard request into an N+1 query chain.
+    Resolve the compatibility rows against one in-memory snapshot of the
+    year hierarchy instead; the validation rules remain the same as the
+    canonical resolver, but the database work is bounded by the scope.
+    """
     students = list(students or [])
     student_ids = [student.id for student in students if student]
     placements = {}
@@ -529,6 +537,7 @@ def _year_placement_cache(students, academic_year_id):
                 StudentEnrollment.academic_year_id == academic_year_id,
                 StudentEnrollment.student_id.in_(student_ids),
             )
+            .options(joinedload(StudentEnrollment.academic_section))
             .all()
         )
         for enrollment in enrollments:
@@ -540,6 +549,21 @@ def _year_placement_cache(students, academic_year_id):
                 or year_level.academic_year_id != academic_year_id
                 or year_class.academic_year_level_id != year_level.id
             ):
+                placements[(enrollment.student_id, academic_year_id)] = {
+                    "source": "unresolved",
+                    "origin": "enrollment",
+                    "context_status": "unresolved",
+                    "academic_year_id": academic_year_id,
+                    "enrollment": enrollment,
+                    "academic_year_level_id": None,
+                    "academic_year_class_id": None,
+                    "academic_level_id": None,
+                    "academic_class_id": None,
+                    "academic_section_id": None,
+                    "class_name": None,
+                    "level_name": None,
+                    "section_name": None,
+                }
                 continue
             placements[(enrollment.student_id, academic_year_id)] = {
                 "source": "enrollment",
@@ -550,14 +574,136 @@ def _year_placement_cache(students, academic_year_id):
                 "academic_year_class_id": year_class.id,
                 "academic_level_id": year_level.legacy_level_id,
                 "academic_class_id": year_class.legacy_class_id,
+                "academic_section_id": enrollment.academic_section_id,
                 "class_name": year_class.name,
                 "level_name": year_level.name,
+                "section_name": (
+                    enrollment.academic_section.name
+                    if enrollment.academic_section
+                    else None
+                ),
             }
 
-    for student in students:
+    legacy_students = [
+        student
+        for student in students
+        if student and (student.id, academic_year_id) not in placements
+    ]
+    if not legacy_students:
+        return placements
+
+    # Resolve the legacy compatibility fields in one pass.  The maps mirror
+    # the resolver's exact constraints: one matching year-level and one
+    # matching year-class are required before a placement is usable.
+    year_levels_snapshot = AcademicYearLevel.query.filter_by(
+        academic_year_id=academic_year_id,
+    ).all()
+    year_level_by_legacy_id = defaultdict(list)
+    year_level_by_name = defaultdict(list)
+    for year_level in year_levels_snapshot:
+        if year_level.legacy_level_id is not None:
+            year_level_by_legacy_id[year_level.legacy_level_id].append(year_level)
+        if year_level.name:
+            year_level_by_name[year_level.name].append(year_level)
+
+    year_level_ids = [year_level.id for year_level in year_levels_snapshot]
+    year_classes_snapshot = (
+        AcademicYearClass.query.filter(
+            AcademicYearClass.academic_year_level_id.in_(year_level_ids)
+        ).all()
+        if year_level_ids
+        else []
+    )
+    year_class_by_key = defaultdict(list)
+    for year_class in year_classes_snapshot:
+        if year_class.legacy_class_id is not None:
+            year_class_by_key[
+                (year_class.academic_year_level_id, year_class.legacy_class_id)
+            ].append(year_class)
+
+    legacy_class_ids = {
+        student.academic_class_id
+        for student in legacy_students
+        if student.academic_class_id
+    }
+    legacy_classes = (
+        AcademicClass.query.filter(AcademicClass.id.in_(legacy_class_ids)).all()
+        if legacy_class_ids
+        else []
+    )
+    legacy_class_by_id = {legacy_class.id: legacy_class for legacy_class in legacy_classes}
+    section_ids = {
+        student.academic_section_id
+        for student in legacy_students
+        if student.academic_section_id
+    }
+    sections = (
+        AcademicSection.query.filter(AcademicSection.id.in_(section_ids)).all()
+        if section_ids
+        else []
+    )
+    section_by_id = {section.id: section for section in sections}
+
+    for student in legacy_students:
         key = (student.id, academic_year_id)
-        if key not in placements:
-            placements[key] = resolve_student_academic_context(student, academic_year_id)
+        if student.academic_year_id != academic_year_id:
+            placements[key] = None
+            continue
+
+        legacy_class = legacy_class_by_id.get(student.academic_class_id)
+        legacy_level_id = student.academic_level_id
+        legacy_class_id = student.academic_class_id
+        if not legacy_level_id and legacy_class:
+            legacy_level_id = legacy_class.academic_level_id
+        if not legacy_class_id and legacy_class:
+            legacy_class_id = legacy_class.id
+
+        year_level_candidates = (
+            year_level_by_legacy_id.get(legacy_level_id, [])
+            if legacy_level_id
+            else year_level_by_name.get(student.level, [])
+        )
+        if len(year_level_candidates) != 1:
+            placements[key] = None
+            continue
+        year_level = year_level_candidates[0]
+
+        year_class_candidates = (
+            year_class_by_key.get((year_level.id, legacy_class_id), [])
+            if legacy_class_id
+            else []
+        )
+        if legacy_class_id and len(year_class_candidates) != 1:
+            placements[key] = None
+            continue
+        year_class = year_class_candidates[0] if year_class_candidates else None
+
+        section = section_by_id.get(student.academic_section_id)
+        if student.academic_section_id and (
+            not year_class
+            or not section
+            or year_class.legacy_class_id != section.academic_class_id
+        ):
+            placements[key] = None
+            continue
+
+        placements[key] = {
+            "source": "legacy",
+            "context_status": "legacy_compatible",
+            "academic_year_id": academic_year_id,
+            "enrollment": None,
+            "academic_year_level_id": year_level.id,
+            "academic_year_class_id": year_class.id if year_class else None,
+            "academic_level_id": legacy_level_id,
+            "academic_class_id": legacy_class_id,
+            "academic_section_id": student.academic_section_id,
+            "legacy_academic_level_id": legacy_level_id,
+            "legacy_academic_class_id": legacy_class_id,
+            "legacy_academic_section_id": student.academic_section_id,
+            "class_name": year_class.name if year_class else None,
+            "level_name": year_level.name,
+            "section_name": section.name if section else None,
+        }
     return placements
 
 
@@ -642,6 +788,16 @@ def _student_exam_subject_ids(student, exam, *, scoped_subject_ids=None, placeme
 
 def _year_scope_ids_from_legacy(academic_year_id, level_id=None, class_id=None):
     """Map legacy Results Hub selector IDs to the selected year's scopes."""
+    cache = None
+    cache_key = (academic_year_id, level_id, class_id)
+    if has_request_context():
+        cache = getattr(g, "_results_year_scope_cache", None)
+        if cache is None:
+            cache = {}
+            g._results_year_scope_cache = cache
+        if cache_key in cache:
+            return cache[cache_key]
+
     year_level = None
     if level_id:
         year_level = AcademicYearLevel.query.filter_by(
@@ -662,7 +818,10 @@ def _year_scope_ids_from_legacy(academic_year_id, level_id=None, class_id=None):
             class_query = class_query.filter(AcademicYearClass.academic_year_level_id == year_level.id)
         year_class = class_query.first()
         year_level = year_level or (year_class.academic_year_level if year_class else None)
-    return year_level, year_class
+    resolved = (year_level, year_class)
+    if cache is not None:
+        cache[cache_key] = resolved
+    return resolved
 
 
 def _validate_result_entry_scope(academic_year, exam, level_id, class_id, section_id):

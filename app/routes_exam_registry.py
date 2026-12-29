@@ -16,7 +16,7 @@ from uuid import uuid4
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, send_file, session, url_for
 from flask_login import current_user, login_required
-from sqlalchemy import and_, false, or_, true
+from sqlalchemy import and_, false, func, or_, true
 from sqlalchemy.orm import defer, joinedload, selectinload
 from werkzeug.utils import secure_filename
 
@@ -1454,10 +1454,17 @@ def review_portal_index(account):
             )
         )
     rows = query.order_by(SchoolExamSubmission.updated_at.desc(), SchoolExamSubmission.id.desc()).all()
-    stats = {
-        key: _reviewer_submission_query(account).enable_eagerloads(False).filter_by(status=key).count()
-        for key in ("submitted", "under_review", "returned", "approved", "printed", "archived")
-    }
+    stat_keys = ("submitted", "under_review", "returned", "approved", "printed", "archived")
+    stats = {key: 0 for key in stat_keys}
+    grouped_stats = (
+        _reviewer_submission_query(account)
+        .enable_eagerloads(False)
+        .with_entities(SchoolExamSubmission.status, func.count(SchoolExamSubmission.id))
+        .filter(SchoolExamSubmission.status.in_(stat_keys))
+        .group_by(SchoolExamSubmission.status)
+        .all()
+    )
+    stats.update({status: int(count) for status, count in grouped_stats})
     return render_template(
         "exam_registry/review_portal_index.html",
         account=account,

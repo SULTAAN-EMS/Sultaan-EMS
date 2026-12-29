@@ -682,17 +682,33 @@ def detail(exam_id):
         )
         .count()
     )
-    school_candidate_groups = [
-        {
+    # Group the already-loaded roster in one pass. Repeated list membership
+    # scans here made the detail page O(schools * candidates), which became
+    # noticeable as the SSN roster grew.
+    candidates_by_school = {}
+    for candidate in candidates:
+        candidates_by_school.setdefault(candidate.exam_school_id, []).append(candidate)
+    school_candidate_groups = []
+    for membership in schools:
+        school_candidates = candidates_by_school.get(membership.id, [])
+        form4_candidates = []
+        grade8_candidates = []
+        other_candidates = []
+        for candidate in school_candidates:
+            if is_secondary_level(candidate.level_label):
+                form4_candidates.append(candidate)
+            elif is_middle_level(candidate.level_label):
+                grade8_candidates.append(candidate)
+            else:
+                other_candidates.append(candidate)
+        school_candidate_groups.append({
             "membership": membership,
-            "candidates": [candidate for candidate in candidates if candidate.exam_school_id == membership.id],
-            "form4_candidates": [candidate for candidate in candidates if candidate.exam_school_id == membership.id and is_secondary_level(candidate.level_label)],
-            "grade8_candidates": [candidate for candidate in candidates if candidate.exam_school_id == membership.id and is_middle_level(candidate.level_label)],
-            "other_candidates": [candidate for candidate in candidates if candidate.exam_school_id == membership.id and not is_secondary_level(candidate.level_label) and not is_middle_level(candidate.level_label)],
+            "candidates": school_candidates,
+            "form4_candidates": form4_candidates,
+            "grade8_candidates": grade8_candidates,
+            "other_candidates": other_candidates,
             "stats": school_stats.get(membership.id, empty_school_stats.copy()),
-        }
-        for membership in schools
-    ]
+        })
     return render_template(
         "admin/ssn_exams/detail.html",
         exam=exam,
@@ -2889,9 +2905,18 @@ def dashboard():
             pending_change_snapshots.get(candidate.id),
         )
     )
-    form4_candidates = [candidate for candidate in candidates if is_secondary_level(candidate.level_label)]
-    grade8_candidates = [candidate for candidate in candidates if is_middle_level(candidate.level_label)]
-    other_candidates = [candidate for candidate in candidates if candidate not in form4_candidates and candidate not in grade8_candidates]
+    # Partition the roster once. Membership checks against the two lists made
+    # the previous implementation quadratic for large school imports.
+    form4_candidates = []
+    grade8_candidates = []
+    other_candidates = []
+    for candidate in candidates:
+        if is_secondary_level(candidate.level_label):
+            form4_candidates.append(candidate)
+        elif is_middle_level(candidate.level_label):
+            grade8_candidates.append(candidate)
+        else:
+            other_candidates.append(candidate)
     def has_display_photo(candidate):
         pending_snapshot = pending_change_snapshots.get(candidate.id) or {}
         return bool(pending_snapshot.get("photo_path_snapshot") or candidate.photo_path_snapshot)
@@ -3150,7 +3175,6 @@ def edit_submission_candidate(candidate_id):
         "photo_path_snapshot": photo_path,
     }
     if before == proposed:
-        flash("Wax isbeddel ah lama helin.", "info")
         return redirect(url_for("ssn_submission.dashboard"))
     db.session.add(SsnCandidateChangeRequest(
         exam_id=membership.exam_id,

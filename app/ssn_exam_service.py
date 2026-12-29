@@ -552,10 +552,25 @@ def _find_reusable_school_student_id(exam_school, *, lock=False):
     )
     if lock:
         query = query.with_for_update()
+    # Avoid two existence queries for every history row. This path is used by
+    # the portal preview and registration flow, so the old loop became an
+    # N+1 query pattern when a school had many released IDs.
+    used_rows = db.session.query(
+        SsnExamCandidate.school_student_id,
+        SsnExamCandidate.global_student_serial,
+    ).all()
+    used_school_ids = {
+        value.strip()
+        for value, _serial in used_rows
+        if isinstance(value, str) and value.strip()
+    }
+    used_global_serials = {
+        int(serial)
+        for _value, serial in used_rows
+        if serial is not None
+    }
     for history in query.all():
-        if SsnExamCandidate.query.filter_by(school_student_id=history.student_id).first():
-            continue
-        if SsnExamCandidate.query.filter_by(global_student_serial=history.serial).first():
+        if history.student_id in used_school_ids or history.serial in used_global_serials:
             continue
         return history
     return None
@@ -707,6 +722,7 @@ def repair_deleted_school_student_ids(*, organization_id=None, school_id=None):
     ).filter(
         SsnExamCandidate.status == "deleted",
         SsnExamCandidate.school_student_id.isnot(None),
+        ~func.upper(func.trim(SsnExamCandidate.school_student_id)).like("EX-%"),
     )
     if organization_id is not None:
         query = query.filter(SsnJointExam.organization_id == organization_id)

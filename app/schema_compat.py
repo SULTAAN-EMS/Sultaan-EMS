@@ -309,6 +309,79 @@ def ensure_schema_compatibility():
     # Catch-all: reconcile every remaining model column against the live schema.
     # This covers any column not hand-listed above (e.g. exams.short_code) so a
     # legacy production DB self-heals instead of raising "Unknown column ...".
+    # Read-heavy enrollment and SSN screens use these composite indexes. They
+    # are additive and idempotent, so legacy data remains untouched while the
+    # database avoids scanning full tables for common scoped lists.
+    add_index_if_missing(
+        "student_enrollments",
+        "idx_student_enrollment_scope_status",
+        ["academic_year_id", "academic_year_level_id", "academic_year_class_id", "status"],
+    )
+    add_index_if_missing(
+        "results",
+        "idx_results_exam_published_student",
+        ["exam_id", "is_published", "student_id"],
+    )
+    add_index_if_missing(
+        "ssn_exam_candidates",
+        "idx_ssn_candidate_school_status_name",
+        ["exam_school_id", "status", "full_name_snapshot"],
+    )
+    add_index_if_missing(
+        "ssn_exam_candidates",
+        "idx_ssn_candidate_exam_status",
+        ["exam_id", "status"],
+    )
+    add_index_if_missing(
+        "ssn_candidate_change_requests",
+        "idx_ssn_change_request_exam_status_created",
+        ["exam_id", "status", "created_at", "id"],
+    )
+    add_index_if_missing(
+        "ssn_candidate_results",
+        "idx_ssn_result_exam_status_updated",
+        ["exam_id", "status", "updated_at", "id"],
+    )
+    add_index_if_missing(
+        "ssn_candidate_results",
+        "idx_ssn_result_candidate_status",
+        ["candidate_id", "status"],
+    )
+    add_index_if_missing(
+        "ssn_audit_events",
+        "idx_ssn_audit_exam_created",
+        ["exam_id", "created_at", "id"],
+    )
+    add_index_if_missing(
+        "teacher_result_assignments",
+        "idx_teacher_result_assignment_active_lookup",
+        ["teacher_id", "is_active", "deleted_at"],
+    )
+    add_index_if_missing(
+        "behavior_events",
+        "idx_behavior_event_session_scope",
+        ["behavior_configuration_id", "behavior_session_id", "status", "student_enrollment_id"],
+    )
+    add_index_if_missing(
+        "behavior_attendance_records",
+        "idx_behavior_attendance_monthly_scope",
+        ["behavior_configuration_id", "behavior_session_id", "status", "deleted_at", "attendance_date"],
+    )
+    add_index_if_missing(
+        "attendance_records",
+        "idx_attendance_result_scope",
+        ["academic_year_id", "exam_id", "student_id", "subject_id"],
+    )
+    add_index_if_missing(
+        "school_exam_submissions",
+        "idx_school_exam_submission_teacher_updated",
+        ["teacher_id", "updated_at", "id"],
+    )
+    add_index_if_missing(
+        "school_exam_submission_events",
+        "idx_school_exam_submission_event_timeline",
+        ["submission_id", "created_at", "id"],
+    )
     sync_all_model_columns()
     seed_legacy_student_genders()
     remove_obsolete_subject_short_name_settings()

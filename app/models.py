@@ -937,6 +937,13 @@ class BehaviorEvent(TimestampMixin, db.Model):
             "student_enrollment_id",
             "behavior_session_id",
         ),
+        db.Index(
+            "idx_behavior_event_session_scope",
+            "behavior_configuration_id",
+            "behavior_session_id",
+            "status",
+            "student_enrollment_id",
+        ),
     )
 
 
@@ -1276,6 +1283,14 @@ class BehaviorAttendanceRecord(TimestampMixin, db.Model):
         db.CheckConstraint(
             "status IN ('active', 'voided')",
             name="ck_behavior_attendance_record_status",
+        ),
+        db.Index(
+            "idx_behavior_attendance_monthly_scope",
+            "behavior_configuration_id",
+            "behavior_session_id",
+            "status",
+            "deleted_at",
+            "attendance_date",
         ),
     )
 
@@ -1971,6 +1986,13 @@ class StudentEnrollment(TimestampMixin, db.Model):
             "academic_year_level_id",
             "academic_year_class_id",
         ),
+        db.Index(
+            "idx_student_enrollment_scope_status",
+            "academic_year_id",
+            "academic_year_level_id",
+            "academic_year_class_id",
+            "status",
+        ),
     )
 
 
@@ -2241,6 +2263,7 @@ class Result(TimestampMixin, db.Model):
 
     __table_args__ = (
         UniqueConstraint("student_id", "exam_id", "subject_id", name="uq_student_exam_subject"),
+        db.Index("idx_results_exam_published_student", "exam_id", "is_published", "student_id"),
     )
 
 
@@ -2420,6 +2443,13 @@ class AttendanceRecord(TimestampMixin, db.Model):
             "subject_id",
             "exam_session_id",
             name="uq_student_hall_subject_session_attendance",
+        ),
+        db.Index(
+            "idx_attendance_result_scope",
+            "academic_year_id",
+            "exam_id",
+            "student_id",
+            "subject_id",
         ),
     )
 
@@ -2798,6 +2828,7 @@ class SchoolExamSubmission(TimestampMixin, db.Model):
         CheckConstraint("duration_minutes IS NULL OR duration_minutes > 0", name="ck_school_exam_submission_duration"),
         Index("idx_school_exam_submission_queue", "status", "submitted_at", "id"),
         Index("idx_school_exam_submission_scope", "academic_year_id", "exam_id", "academic_class_id", "subject_id"),
+        Index("idx_school_exam_submission_teacher_updated", "teacher_id", "updated_at", "id"),
     )
 
 
@@ -2828,6 +2859,15 @@ class SchoolExamSubmissionEvent(db.Model):
     actor_teacher = db.relationship("Teacher")
     actor_exam_portal_account = db.relationship("SchoolExamPortalAccount")
 
+    __table_args__ = (
+        db.Index(
+            "idx_school_exam_submission_event_timeline",
+            "submission_id",
+            "created_at",
+            "id",
+        ),
+    )
+
 
 class TeacherResultAssignment(TimestampMixin, db.Model):
     """Administrator-defined scope and submission policy for teacher marks."""
@@ -2856,6 +2896,7 @@ class TeacherResultAssignment(TimestampMixin, db.Model):
     __table_args__ = (
         UniqueConstraint("teacher_id", "academic_year_id", "exam_id", "class_id", "subject_id", name="uq_teacher_result_assignment_scope"),
         db.CheckConstraint("max_submissions >= 1", name="ck_teacher_result_assignment_max_submissions"),
+        db.Index("idx_teacher_result_assignment_active_lookup", "teacher_id", "is_active", "deleted_at"),
     )
 
 
