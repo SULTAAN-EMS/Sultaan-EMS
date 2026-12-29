@@ -141,7 +141,6 @@
 
         {% if row.request.status == 'pending' %}
         <footer class="ssn-cr-actions">
-          <span class="ssn-cr-decision"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Xogta SSN lama beddelin ilaa go'aan la gaaro.</span>
           <form method="post" action="{{ url_for('ssn_exam.reject_candidate_change_request', exam_id=exam.id, request_id=row.request.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="return_to" value="change_requests"><button class="ssn-cr-btn reject" type="submit"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Diid Codsiga</button></form>
           <form method="post" action="{{ url_for('ssn_exam.approve_candidate_change_request', exam_id=exam.id, request_id=row.request.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="return_to" value="change_requests"><button class="ssn-cr-btn" type="submit"><i class="fa-solid fa-check-double" aria-hidden="true"></i> Ansixi Codsiga</button></form>
         </footer>
