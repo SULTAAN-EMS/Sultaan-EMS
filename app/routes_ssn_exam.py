@@ -709,18 +709,35 @@ def candidate_change_requests(exam_id):
     if selected_status not in {"all", "pending", "approved", "rejected"}:
         selected_status = "pending"
     query_text = (request.args.get("q") or "").strip()
+    schools = (
+        SsnExamSchool.query
+        .options(joinedload(SsnExamSchool.school))
+        .filter(SsnExamSchool.exam_id == exam.id)
+        .join(SsnExamSchool.school)
+        .order_by(SsnSchool.name.asc())
+        .all()
+    )
+    school_ids = {school.id for school in schools}
+    selected_school_id = request.args.get("school_id", type=int)
+    if selected_school_id not in school_ids:
+        selected_school_id = None
 
+    status_count_query = (
+        db.session.query(
+            SsnCandidateChangeRequest.status,
+            func.count(SsnCandidateChangeRequest.id),
+        )
+        .filter(SsnCandidateChangeRequest.exam_id == exam.id)
+    )
+    if selected_school_id:
+        status_count_query = (
+            status_count_query
+            .join(SsnCandidateChangeRequest.candidate)
+            .filter(SsnExamCandidate.exam_school_id == selected_school_id)
+        )
     status_counts = {
         status: count
-        for status, count in (
-            db.session.query(
-                SsnCandidateChangeRequest.status,
-                func.count(SsnCandidateChangeRequest.id),
-            )
-            .filter(SsnCandidateChangeRequest.exam_id == exam.id)
-            .group_by(SsnCandidateChangeRequest.status)
-            .all()
-        )
+        for status, count in status_count_query.group_by(SsnCandidateChangeRequest.status).all()
     }
     request_query = (
         SsnCandidateChangeRequest.query
@@ -735,11 +752,14 @@ def candidate_change_requests(exam_id):
     )
     if selected_status != "all":
         request_query = request_query.filter(SsnCandidateChangeRequest.status == selected_status)
+    if selected_school_id or query_text:
+        request_query = request_query.join(SsnCandidateChangeRequest.candidate)
+    if selected_school_id:
+        request_query = request_query.filter(SsnExamCandidate.exam_school_id == selected_school_id)
     if query_text:
         pattern = f"%{query_text}%"
         request_query = (
             request_query
-            .join(SsnCandidateChangeRequest.candidate)
             .join(SsnExamCandidate.exam_school)
             .join(SsnExamSchool.school)
             .filter(or_(
@@ -762,6 +782,8 @@ def candidate_change_requests(exam_id):
         rows=rows,
         selected_status=selected_status,
         query_text=query_text,
+        schools=schools,
+        selected_school_id=selected_school_id,
         status_counts=status_counts,
         total_count=sum(status_counts.values()),
     )
