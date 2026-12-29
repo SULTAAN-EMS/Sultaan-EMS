@@ -224,7 +224,7 @@
     <div class="ssn-stat"><span class="ssn-stat-icon green"><i class="fa-solid fa-link"></i></span><div><small>Core integration</small><strong>{% if integration %}Linked{% else %}Pending{% endif %}</strong></div></div>
     <div class="ssn-stat"><span class="ssn-stat-icon amber"><i class="fa-solid fa-database"></i></span><div><small>Core mapping</small><strong>{{ mapped_count }}/{{ source_candidate_count }}</strong></div></div>
   </section>
-  <div class="ssn-actions" style="justify-content:flex-end;margin-top:-5px;margin-bottom:14px"><a class="ssn-btn secondary" href="{{ url_for('ssn_exam.candidate_change_requests', exam_id=exam.id) }}"><i class="fa-solid fa-pen-to-square"></i> Change Requests-ka ardayda</a></div>
+  <div class="ssn-actions" style="justify-content:flex-end;margin-top:-5px;margin-bottom:14px"><a class="ssn-btn secondary" href="{{ url_for('ssn_exam.candidate_change_requests', exam_id=exam.id) }}"><i class="fa-solid fa-pen-to-square"></i> CODSIYADA ISBEDDELKA XOGTA ARDEYDA</a></div>
 
   <div class="ssn-format-cards">
   {% set preview_school_prefix = (schools[0].school.student_id_prefix if schools else 'TIS') or 'TIS' %}
