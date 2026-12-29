@@ -53,16 +53,13 @@
 </style>
 <style>
   .ssn-page{width:100%;max-width:none;box-sizing:border-box;margin:0;padding:26px clamp(16px,2vw,30px) 64px;color:#102a43}
-  .ssn-hero{position:relative;overflow:hidden;display:flex;justify-content:space-between;gap:32px;align-items:flex-end;padding:30px 34px;border-radius:24px;background:linear-gradient(118deg,#071d49 0%,#0b4168 58%,#0f766e 100%);color:#fff;box-shadow:0 18px 42px rgba(7,29,73,.18)}
-  .ssn-hero:after{content:"";position:absolute;width:260px;height:260px;right:-72px;top:-125px;border:1px solid rgba(255,255,255,.16);border-radius:50%;box-shadow:0 0 0 28px rgba(255,255,255,.035),0 0 0 58px rgba(255,255,255,.025)}
-  .ssn-hero-content{position:relative;z-index:1;min-width:0}.ssn-hero-logo{width:58px;height:58px;object-fit:contain;padding:6px;margin-bottom:12px;border:1px solid #ffffff66;border-radius:15px;background:#fff}
+  .ssn-hero{position:relative;overflow:hidden;display:flex;justify-content:space-between;gap:32px;align-items:center;min-height:218px;padding:30px 34px;border:1px solid rgba(255,255,255,.18);border-radius:26px;background:linear-gradient(118deg,#061b43 0%,#0a4168 56%,#0f766e 100%);color:#fff;box-shadow:0 20px 48px rgba(7,29,73,.2)}
+  .ssn-hero:before{content:"";position:absolute;width:360px;height:360px;right:-106px;top:-160px;border:1px solid rgba(255,255,255,.13);border-radius:50%;box-shadow:0 0 0 28px rgba(255,255,255,.035),0 0 0 64px rgba(255,255,255,.025)}
+  .ssn-hero:after{content:"";position:absolute;width:210px;height:210px;left:44%;bottom:-175px;border:1px solid rgba(255,255,255,.12);border-radius:50%;box-shadow:0 0 0 22px rgba(255,255,255,.025)}
+  .ssn-hero-content{position:relative;z-index:1;min-width:0;flex:1}.ssn-hero-kicker{display:flex;align-items:center;gap:8px;color:#a7f3d0;font-size:.7rem;font-weight:900;letter-spacing:.1em;text-transform:uppercase}.ssn-hero-kicker i{display:grid;place-items:center;width:26px;height:26px;border:1px solid rgba(167,243,208,.35);border-radius:9px;color:#6ee7b7;background:rgba(255,255,255,.08);font-size:.7rem}.ssn-hero-heading{display:flex;align-items:center;gap:17px;margin-top:17px}.ssn-hero-logo-frame{display:grid;place-items:center;width:78px;height:78px;flex:0 0 78px;border:1px solid rgba(255,255,255,.48);border-radius:22px;background:linear-gradient(145deg,rgba(255,255,255,.96),rgba(226,247,244,.9));box-shadow:0 12px 26px rgba(3,17,48,.22),inset 0 0 0 5px rgba(255,255,255,.2)}.ssn-hero-logo{width:62px;height:62px;object-fit:contain;border-radius:16px;background:#fff}.ssn-hero h1{margin:0;color:#fff;font-size:clamp(1.65rem,3vw,2.65rem);line-height:1.08;letter-spacing:-.02em}.ssn-hero-sub{margin:7px 0 0;color:#dbeafe;font-size:.9rem}.ssn-hero-meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:19px}.ssn-hero-meta span{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid rgba(255,255,255,.2);border-radius:999px;color:#e0f2fe;background:rgba(255,255,255,.09);font-size:.68rem;font-weight:850;backdrop-filter:blur(8px)}.ssn-hero-meta i{color:#99f6e4}
   .ssn-back{position:fixed;right:24px;bottom:24px;z-index:120;display:grid;place-items:center;width:48px;height:48px;border:1px solid rgba(255,255,255,.55);border-radius:14px;color:#fff;background:linear-gradient(135deg,#164e86,#0f766e);text-decoration:none;font-size:1rem;box-shadow:0 12px 28px rgba(15,43,70,.24)}.ssn-back:hover{color:#fff;background:#0f766e}.ssn-back:focus-visible{outline:3px solid #99f6e4;outline-offset:3px}
   .ssn-kicker{display:flex;align-items:center;gap:8px;color:#a7f3d0;font-size:.72rem;font-weight:850;letter-spacing:.1em;text-transform:uppercase}
-  .ssn-hero h1{margin:10px 0 8px;color:#fff;font-size:clamp(1.55rem,3vw,2.5rem);line-height:1.1}
-  .ssn-hero-sub{margin:0;color:#dbeafe;font-size:.92rem}
-  .ssn-hero-status{position:relative;z-index:1;display:grid;gap:8px;min-width:210px;padding:18px 20px;border:1px solid rgba(255,255,255,.24);border-radius:18px;background:rgba(255,255,255,.1);backdrop-filter:blur(8px)}
-  .ssn-hero-status small{color:#bae6fd;font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
-  .ssn-hero-status strong{font-size:1.25rem;color:#fff}
+  .ssn-hero-status{position:relative;z-index:1;display:grid;gap:8px;min-width:208px;padding:17px 18px;border:1px solid rgba(255,255,255,.24);border-radius:19px;background:rgba(255,255,255,.1);box-shadow:inset 0 1px rgba(255,255,255,.14);backdrop-filter:blur(10px)}.ssn-hero-status-icon{display:grid;place-items:center;width:37px;height:37px;border:1px solid rgba(167,243,208,.34);border-radius:12px;color:#a7f3d0;background:rgba(167,243,208,.12);font-size:.9rem}.ssn-hero-status small{color:#bae6fd;font-size:.66rem;font-weight:900;letter-spacing:.08em;text-transform:uppercase}.ssn-hero-status strong{font-size:1.08rem;color:#fff}.ssn-hero-status span{display:flex;align-items:center;gap:6px;color:#d1fae5;font-size:.68rem;font-weight:800}.ssn-hero-status span i{color:#6ee7b7}
   .ssn-stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin:16px 0}
   .ssn-stat{display:flex;align-items:center;gap:13px;min-height:76px;padding:15px 16px;border:1px solid #d7e5ef;border-radius:16px;background:#fff;box-shadow:0 8px 22px rgba(15,43,70,.05)}
   .ssn-stat-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;font-size:1.1rem}
@@ -107,7 +104,7 @@
   .ssn-candidate-card{position:relative;padding-bottom:50px}.ssn-candidate-card .ssn-candidate-admin-action{position:absolute;right:12px;bottom:12px;z-index:2;margin:0;width:32px;height:32px;box-shadow:0 6px 14px rgba(190,18,60,.12)}
   .ssn-candidate-card-status{justify-content:flex-start;flex-wrap:wrap;gap:5px;margin-top:7px}.ssn-candidate-card-source{margin-left:auto}
   .ssn-candidate-card-body{display:grid;grid-template-columns:repeat(3,max-content) minmax(0,1fr);align-items:center;min-width:0;overflow:hidden}.ssn-candidate-card-name,.ssn-candidate-card-mother,.ssn-candidate-card-phone,.ssn-candidate-card-id{grid-column:1 / -1}.ssn-candidate-card-meta,.ssn-candidate-card-status{display:contents}.ssn-candidate-card-meta>.ssn-chip,.ssn-candidate-card-status>.ssn-chip,.ssn-candidate-card-source{margin-top:7px}.ssn-candidate-card-source{grid-column:4;justify-self:end;text-align:right}
-  @media(max-width:1050px){.ssn-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ssn-workspace{grid-template-columns:1fr}}
+  @media(max-width:1050px){.ssn-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ssn-workspace{grid-template-columns:1fr}.ssn-hero{display:block}.ssn-hero-status{width:min(100%,280px);min-width:0;margin-top:20px}}
   @media(max-width:650px){.ssn-page{padding:16px 12px 42px}.ssn-hero{display:block;padding:22px}.ssn-hero-status{margin-top:20px;min-width:0}.ssn-stat-grid{grid-template-columns:1fr 1fr;gap:9px}.ssn-stat{min-height:68px;padding:12px}.ssn-stat-icon{width:36px;height:36px}.ssn-panel{padding:15px}.ssn-form-grid{grid-template-columns:1fr}.ssn-form-grid .wide{grid-column:auto}.ssn-danger-form label{min-width:100%;width:100%}.ssn-danger-form .ssn-btn{width:100%}.ssn-item-edit span{display:none}}
   @media(max-width:650px){.ssn-candidate-school-head{align-items:flex-start;padding:13px}.ssn-candidate-school-total{font-size:.62rem;padding:6px 8px}.ssn-candidate-school-stats{padding-left:13px;padding-right:13px}.ssn-candidate-grid{grid-template-columns:1fr;padding:10px 13px 13px}}
   .ssn-action-grid{display:grid;grid-template-columns:minmax(240px,.8fr) minmax(280px,1fr) minmax(320px,1.25fr) minmax(250px,1fr) 86px;gap:14px;margin:16px 0}
@@ -130,6 +127,7 @@
   @media(max-width:800px){.ssn-action-grid{grid-template-columns:1fr}.ssn-dialog{width:min(100vw - 20px,680px)}}
   @media(max-width:650px){.ssn-memberships .ssn-list{grid-template-columns:1fr}.ssn-subject-list{grid-template-columns:1fr}}
   @media(max-width:650px){.ssn-id-format-panel .ssn-panel-header,.ssn-reference-format-panel .ssn-panel-header{display:grid;gap:10px}.ssn-id-format-preview,.ssn-reference-format-preview{width:100%;box-sizing:border-box}.ssn-id-format-panel,.ssn-reference-format-panel{padding:12px}}
+  @media(max-width:650px){.ssn-hero{padding:22px 18px}.ssn-hero-heading{gap:11px;margin-top:14px}.ssn-hero-logo-frame{width:62px;height:62px;flex-basis:62px;border-radius:18px}.ssn-hero-logo{width:50px;height:50px;border-radius:13px}.ssn-hero h1{font-size:1.55rem}.ssn-hero-meta{gap:6px;margin-top:14px}.ssn-hero-meta span{padding:6px 8px;font-size:.61rem}}
   .ssn-approve-dialog{width:min(520px,calc(100vw - 28px));overflow:hidden;border:1px solid #cfe4e5;border-radius:26px;background:#fff;box-shadow:0 30px 90px rgba(7,29,73,.3);animation:ssn-dialog-pop .18s ease-out}.ssn-approve-dialog::backdrop{background:rgba(7,29,73,.58);backdrop-filter:blur(5px)}
   @keyframes ssn-dialog-pop{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
   .ssn-approve-head{position:relative;padding:25px 26px 21px;color:#fff;background:linear-gradient(135deg,#064e5b,#0f766e 58%,#138a7d);overflow:hidden}.ssn-approve-head:after{content:"";position:absolute;width:170px;height:170px;right:-55px;top:-93px;border:1px solid rgba(255,255,255,.2);border-radius:50%;box-shadow:0 0 0 20px rgba(255,255,255,.05),0 0 0 45px rgba(255,255,255,.04)}.ssn-approve-head-content{position:relative;z-index:1;display:flex;align-items:flex-start;gap:13px}.ssn-approve-icon{display:grid;place-items:center;width:48px;height:48px;flex:0 0 48px;border:1px solid rgba(255,255,255,.35);border-radius:16px;color:#d1fae5;background:rgba(255,255,255,.13);font-size:1.25rem;box-shadow:inset 0 1px rgba(255,255,255,.18)}.ssn-approve-head h2{margin:1px 0 5px;color:#fff;font-size:1.12rem;line-height:1.2}.ssn-approve-head p{margin:0;color:#d5fff2;font-size:.76rem;line-height:1.45}.ssn-approve-close{position:absolute;z-index:2;top:17px;right:17px;display:grid;place-items:center;width:33px;height:33px;border:1px solid rgba(255,255,255,.28);border-radius:10px;color:#fff;background:rgba(255,255,255,.1);cursor:pointer}.ssn-approve-close:hover{background:rgba(255,255,255,.2)}.ssn-approve-body{padding:20px 25px 24px}.ssn-approve-candidate{display:flex;align-items:center;gap:11px;padding:12px 13px;border:1px solid #d7ebe6;border-radius:15px;background:linear-gradient(135deg,#f1fffb,#f8fcff)}.ssn-approve-candidate-icon{display:grid;place-items:center;width:37px;height:37px;flex:0 0 37px;border-radius:12px;color:#0f766e;background:#d9f7ee;font-size:.92rem}.ssn-approve-candidate strong{display:block;color:#102a43;font-size:.8rem;font-weight:950}.ssn-approve-candidate small{display:block;margin-top:3px;color:#627d98;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.66rem;font-weight:800}.ssn-approve-note{display:flex;align-items:flex-start;gap:9px;margin-top:12px;padding:12px 13px;border:1px solid #b9e7d6;border-radius:13px;color:#166534;background:#f0fdf4;font-size:.74rem;line-height:1.45}.ssn-approve-note i{margin-top:2px;color:#16a34a}.ssn-approve-warning{display:flex;align-items:flex-start;gap:9px;margin-top:9px;padding:11px 13px;border:1px solid #f3d69a;border-radius:13px;color:#8a5a12;background:#fffbeb;font-size:.72rem;line-height:1.45}.ssn-approve-warning i{margin-top:2px;color:#d97706}.ssn-approve-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:19px}.ssn-approve-actions .ssn-btn{min-width:122px;padding:11px 14px}.ssn-approve-actions .ssn-btn.secondary{border:1px solid #d4e2ec;background:#f4f8fc}.ssn-approve-actions .ssn-btn.approve{background:linear-gradient(135deg,#0f766e,#0d9488);box-shadow:0 8px 18px rgba(15,118,110,.18)}
@@ -213,10 +211,26 @@
   {% endwith %}
   <section class="ssn-hero">
     <div class="ssn-hero-content">
-      {% if exam.organization.logo_path %}<img class="ssn-hero-logo" src="{{ asset_url(exam.organization.logo_path) }}" alt="Logo-ga {{ exam.organization.name }}">{% endif %}
+      <div class="ssn-hero-kicker"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i><span>SSN · EXAM WORKSPACE</span></div>
+      <div class="ssn-hero-heading">
+        {% if exam.organization.logo_path %}<div class="ssn-hero-logo-frame"><img class="ssn-hero-logo" src="{{ asset_url(exam.organization.logo_path) }}" alt="Logo-ga {{ exam.organization.name }}"></div>{% endif %}
+        <div>
+          <h1>{{ exam.title }}</h1>
+          <p class="ssn-hero-sub">{{ exam.academic_year_label or 'Sannad lama dooran' }}</p>
+        </div>
+      </div>
+      <div class="ssn-hero-meta" aria-label="Faahfaahinta exam-ka">
+        <span><i class="fa-solid fa-graduation-cap" aria-hidden="true"></i>Dugsi Sare · Form 4</span>
+        <span><i class="fa-solid fa-book-open" aria-hidden="true"></i>Dugsi Dhexe · 8aad</span>
+        <span><i class="fa-solid fa-layer-group" aria-hidden="true"></i>SSN exam</span>
+      </div>
       <a class="ssn-back" href="{{ url_for('ssn_exam.index') }}" aria-label="Dib ugu noqo SSN exams" title="Dib ugu noqo SSN exams"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></a>
-      <h1>{{ exam.title }}</h1>
-      <p class="ssn-hero-sub">{{ exam.academic_year_label or 'Sannad lama dooran' }} · Dugsi Sare · Form 4 · Dugsi Dhexe · 8aad</p>
+    </div>
+    <div class="ssn-hero-status">
+      <span class="ssn-hero-status-icon"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></span>
+      <small>SSN workspace</small>
+      <strong>Imtixaanka Dhexe</strong>
+      <span><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Maamulka exam-ka</span>
     </div>
   </section>
 
