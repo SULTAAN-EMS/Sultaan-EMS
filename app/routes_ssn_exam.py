@@ -2736,6 +2736,19 @@ def _candidate_change_snapshot(candidate):
     }
 
 
+def _ssn_candidate_name_sort_key(candidate, snapshot=None):
+    """Sort the school portal roster by the name users actually see."""
+    snapshot = snapshot or {}
+    display_name = snapshot.get("full_name") or candidate.full_name_snapshot or ""
+    normalized_name = "".join(
+        character
+        for character in unicodedata.normalize("NFKD", str(display_name))
+        if not unicodedata.combining(character)
+    ).casefold()
+    normalized_name = re.sub(r"\s+", " ", normalized_name).strip()
+    return normalized_name, candidate.id or 0
+
+
 def _candidate_change_request_row(change_request):
     """Normalize a request for both the exam detail and approval workspace."""
     try:
@@ -2837,7 +2850,10 @@ def dashboard():
             SsnExamCandidate.exam_school_id == membership.id,
             SsnExamCandidate.status != "deleted",
         )
-        .order_by(SsnExamCandidate.created_at.desc())
+        .order_by(
+            func.lower(func.trim(SsnExamCandidate.full_name_snapshot)).asc(),
+            SsnExamCandidate.id.asc(),
+        )
         .all()
     )
     pending_change_requests = (
@@ -2865,6 +2881,14 @@ def dashboard():
         proposed_photo = proposed.get("photo_path_snapshot")
         if proposed_photo and proposed_photo != before.get("photo_path_snapshot"):
             pending_change_photo_paths.setdefault(change_request.candidate_id, proposed_photo)
+    # A pending edit changes the name shown on the card. Re-sort after loading
+    # pending snapshots so the visible school roster remains A-to-Z as well.
+    candidates.sort(
+        key=lambda candidate: _ssn_candidate_name_sort_key(
+            candidate,
+            pending_change_snapshots.get(candidate.id),
+        )
+    )
     form4_candidates = [candidate for candidate in candidates if is_secondary_level(candidate.level_label)]
     grade8_candidates = [candidate for candidate in candidates if is_middle_level(candidate.level_label)]
     other_candidates = [candidate for candidate in candidates if candidate not in form4_candidates and candidate not in grade8_candidates]
