@@ -2338,7 +2338,7 @@ def _record_ssn_candidate_change_audit(exam, candidate, action, details):
 
 
 def _approve_candidate_change_request_record(exam, change_request):
-    """Apply one pending request and append its SSN audit event."""
+    """Apply the latest pending version and close the candidate's request chain."""
     candidate = change_request.candidate
     try:
         before = json.loads(change_request.before_json or "{}")
@@ -2356,15 +2356,23 @@ def _approve_candidate_change_request_record(exam, change_request):
             exam_id=exam.id,
             candidate_id=candidate.id,
         ).delete(synchronize_session=False)
-    change_request.status = "approved"
-    change_request.decided_by_id = current_user.id
-    change_request.decided_at = datetime.utcnow()
+    pending_versions = (
+        SsnCandidateChangeRequest.query
+        .filter_by(exam_id=exam.id, candidate_id=candidate.id, status="pending")
+        .all()
+    )
+    decided_at = datetime.utcnow()
+    for version in pending_versions:
+        version.status = "approved"
+        version.decided_by_id = current_user.id
+        version.decided_at = decided_at
     _record_ssn_candidate_change_audit(
         exam,
         candidate,
         "candidate_change_approved",
         {
             "change_request_id": change_request.id,
+            "version_ids": [version.id for version in pending_versions],
             "before": current or before,
             "after": proposed,
             "seat_assignments_reset": reset_seats,
@@ -2387,6 +2395,15 @@ def approve_candidate_change_request(exam_id, request_id):
         )
         .first_or_404()
     )
+    latest_pending = (
+        SsnCandidateChangeRequest.query
+        .filter_by(exam_id=exam.id, candidate_id=change_request.candidate_id, status="pending")
+        .order_by(SsnCandidateChangeRequest.created_at.desc(), SsnCandidateChangeRequest.id.desc())
+        .first()
+    )
+    if not latest_pending or latest_pending.id != change_request.id:
+        flash("Codsiga la ansixinayo waa latest-ka ardaygan; versions-kii hore history ayay yihiin.", "info")
+        return redirect(url_for("ssn_exam.candidate_change_requests", exam_id=exam.id))
     try:
         changed_critical, reset_seats = _approve_candidate_change_request_record(exam, change_request)
     except ValueError as exc:
@@ -2443,7 +2460,14 @@ def approve_all_candidate_change_requests(exam_id):
                 SsnSchool.name.ilike(pattern),
             ))
         )
-    change_requests = request_query.order_by(SsnCandidateChangeRequest.id.asc()).all()
+    pending_versions = request_query.order_by(
+        SsnCandidateChangeRequest.created_at.desc(),
+        SsnCandidateChangeRequest.id.desc(),
+    ).all()
+    latest_by_candidate = {}
+    for change_request in pending_versions:
+        latest_by_candidate.setdefault(change_request.candidate_id, change_request)
+    change_requests = list(latest_by_candidate.values())
     if not change_requests:
         flash("Ma jiro Change Request sugaya oo ku jira filter-ka aad dooratay.", "warning")
         return redirect(url_for(
@@ -2495,15 +2519,32 @@ def reject_candidate_change_request(exam_id, request_id):
         )
         .first_or_404()
     )
-    change_request.status = "rejected"
-    change_request.decided_by_id = current_user.id
-    change_request.decided_at = datetime.utcnow()
+    latest_pending = (
+        SsnCandidateChangeRequest.query
+        .filter_by(exam_id=exam.id, candidate_id=change_request.candidate_id, status="pending")
+        .order_by(SsnCandidateChangeRequest.created_at.desc(), SsnCandidateChangeRequest.id.desc())
+        .first()
+    )
+    if not latest_pending or latest_pending.id != change_request.id:
+        flash("Codsiga la diidayo waa latest-ka ardaygan; versions-kii hore history ayay yihiin.", "info")
+        return redirect(url_for("ssn_exam.candidate_change_requests", exam_id=exam.id))
+    pending_versions = (
+        SsnCandidateChangeRequest.query
+        .filter_by(exam_id=exam.id, candidate_id=change_request.candidate_id, status="pending")
+        .all()
+    )
+    decided_at = datetime.utcnow()
+    for version in pending_versions:
+        version.status = "rejected"
+        version.decided_by_id = current_user.id
+        version.decided_at = decided_at
     _record_ssn_candidate_change_audit(
         exam,
         change_request.candidate,
         "candidate_change_rejected",
         {
             "change_request_id": change_request.id,
+            "version_ids": [version.id for version in pending_versions],
             "reason": (request.form.get("reason") or "Admin-ku ma ansixin").strip(),
         },
     )
@@ -2802,6 +2843,7 @@ def dashboard():
     pending_change_requests = (
         SsnCandidateChangeRequest.query
         .filter(
+            SsnCandidateChangeRequest.exam_id == membership.exam_id,
             SsnCandidateChangeRequest.candidate_id.in_([candidate.id for candidate in candidates]),
             SsnCandidateChangeRequest.status == "pending",
         )
@@ -2809,6 +2851,8 @@ def dashboard():
         .all()
     ) if candidates else []
     pending_change_ids = {row.candidate_id for row in pending_change_requests}
+    pending_change_counts = {}
+    pending_change_snapshots = {}
     pending_change_photo_paths = {}
     for change_request in pending_change_requests:
         try:
@@ -2816,12 +2860,20 @@ def dashboard():
             proposed = json.loads(change_request.proposed_json or "{}")
         except (TypeError, ValueError):
             before, proposed = {}, {}
+        pending_change_counts[change_request.candidate_id] = pending_change_counts.get(change_request.candidate_id, 0) + 1
+        pending_change_snapshots.setdefault(change_request.candidate_id, proposed)
         proposed_photo = proposed.get("photo_path_snapshot")
         if proposed_photo and proposed_photo != before.get("photo_path_snapshot"):
             pending_change_photo_paths.setdefault(change_request.candidate_id, proposed_photo)
     form4_candidates = [candidate for candidate in candidates if is_secondary_level(candidate.level_label)]
     grade8_candidates = [candidate for candidate in candidates if is_middle_level(candidate.level_label)]
     other_candidates = [candidate for candidate in candidates if candidate not in form4_candidates and candidate not in grade8_candidates]
+    def has_display_photo(candidate):
+        pending_snapshot = pending_change_snapshots.get(candidate.id) or {}
+        return bool(pending_snapshot.get("photo_path_snapshot") or candidate.photo_path_snapshot)
+
+    form4_photo_count = sum(1 for candidate in form4_candidates if has_display_photo(candidate))
+    grade8_photo_count = sum(1 for candidate in grade8_candidates if has_display_photo(candidate))
     return render_template(
         "ssn_submission/dashboard.html",
         account=account,
@@ -2831,7 +2883,13 @@ def dashboard():
         grade8_candidates=grade8_candidates,
         other_candidates=other_candidates,
         pending_change_ids=pending_change_ids,
+        pending_change_counts=pending_change_counts,
+        pending_change_snapshots=pending_change_snapshots,
         pending_change_photo_paths=pending_change_photo_paths,
+        form4_photo_count=form4_photo_count,
+        form4_missing_photo_count=len(form4_candidates) - form4_photo_count,
+        grade8_photo_count=grade8_photo_count,
+        grade8_missing_photo_count=len(grade8_candidates) - grade8_photo_count,
         next_school_student_id=preview_next_school_student_id(membership),
         class_options=_ssn_submission_class_options(),
     )
@@ -3022,8 +3080,29 @@ def edit_submission_candidate(candidate_id):
         flash("Teleefanka ardayga waa qasab.", "warning")
         return redirect(url_for("ssn_submission.dashboard"))
 
+    pending_change_requests = (
+        SsnCandidateChangeRequest.query
+        .filter_by(
+            exam_id=membership.exam_id,
+            candidate_id=candidate.id,
+            status="pending",
+        )
+        .order_by(SsnCandidateChangeRequest.created_at.desc(), SsnCandidateChangeRequest.id.desc())
+        .all()
+    )
+    if len(pending_change_requests) >= 3:
+        flash("Ardaygan wuxuu leeyahay 3 isbeddel oo sugaya; ilaa Admin-ku go'aan gaaro edit kale lama samayn karo.", "warning")
+        return redirect(url_for("ssn_submission.dashboard"))
+    latest_pending_snapshot = None
+    if pending_change_requests:
+        try:
+            latest_pending_snapshot = json.loads(pending_change_requests[0].proposed_json or "{}")
+        except (TypeError, ValueError):
+            latest_pending_snapshot = None
+    before = latest_pending_snapshot or _candidate_change_snapshot(candidate)
+
     uploaded_photo = request.files.get("photo")
-    photo_path = candidate.photo_path_snapshot
+    photo_path = before.get("photo_path_snapshot") or candidate.photo_path_snapshot
     if uploaded_photo and uploaded_photo.filename:
         if not allowed_file(uploaded_photo.filename, ALLOWED_PHOTOS):
             flash("Sawirka ardaygu waa inuu noqdaa JPG, PNG ama WEBP.", "warning")
@@ -3037,7 +3116,6 @@ def edit_submission_candidate(candidate_id):
         flash("Sawirka ardayga waa qasab.", "warning")
         return redirect(url_for("ssn_submission.dashboard"))
 
-    before = _candidate_change_snapshot(candidate)
     proposed = {
         "full_name": candidate_fields["full_name"],
         "mother_name": candidate_fields["mother_name"],
@@ -3050,13 +3128,6 @@ def edit_submission_candidate(candidate_id):
     if before == proposed:
         flash("Wax isbeddel ah lama helin.", "info")
         return redirect(url_for("ssn_submission.dashboard"))
-    if SsnCandidateChangeRequest.query.filter_by(
-        candidate_id=candidate.id,
-        status="pending",
-    ).first():
-        flash("Ardaygan wuxuu leeyahay Change Request weli Admin-ku uusan go'aamin.", "warning")
-        return redirect(url_for("ssn_submission.dashboard"))
-
     db.session.add(SsnCandidateChangeRequest(
         exam_id=membership.exam_id,
         candidate_id=candidate.id,

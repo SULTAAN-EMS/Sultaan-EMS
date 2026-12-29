@@ -79,15 +79,18 @@
   <section class="ssn-cr-list" aria-label="Liiska change requests-ka">
     {% for group in student_groups %}
     {% set group_candidate = group.candidate %}
+    {% set latest_row = group.rows[0] %}
+    {% set latest_name = latest_row.proposed.get('full_name') or group_candidate.full_name_snapshot %}
+    {% set latest_photo = latest_row.proposed.get('photo_path_snapshot') or group_candidate.photo_path_snapshot %}
     <details class="ssn-cr-student-card">
       <summary class="ssn-cr-student-summary">
         <div class="ssn-cr-person">
           <div class="ssn-cr-avatar">
-            {% if group_candidate.photo_path_snapshot %}<img src="{{ asset_url(group_candidate.photo_path_snapshot) }}" alt="Sawirka {{ group_candidate.full_name_snapshot }}" loading="lazy">{% else %}<i class="fa-solid fa-user-graduate" aria-hidden="true"></i>{% endif %}
+            {% if latest_photo %}<img src="{{ asset_url(latest_photo) }}" alt="Sawirka {{ latest_name }}" loading="lazy">{% else %}<i class="fa-solid fa-user-graduate" aria-hidden="true"></i>{% endif %}
           </div>
           <div class="ssn-cr-person-copy">
-            <div class="ssn-cr-status-line"><span class="ssn-cr-status pending"><i class="fa-solid fa-layer-group" aria-hidden="true"></i>{{ group.rows|length }} codsi</span><span class="ssn-cr-request-id">Xogta ardayga</span></div>
-            <h2>{{ group_candidate.full_name_snapshot }}</h2>
+            <div class="ssn-cr-status-line"><span class="ssn-cr-status {{ latest_row.request.status }}"><i class="fa-solid fa-layer-group" aria-hidden="true"></i>{{ latest_row.changed_fields|length }} isbeddel</span><span class="ssn-cr-request-id">Latest · Request #{{ latest_row.request.id }}</span></div>
+            <h2>{{ latest_name }}</h2>
             <p>{{ group_candidate.exam_school.school.name }} · {{ group_candidate.school_student_id or group_candidate.candidate_code }}</p>
           </div>
         </div>
@@ -108,7 +111,7 @@
         <header class="ssn-cr-card-head">
           <div class="ssn-cr-person">
             <div class="ssn-cr-avatar">
-              {% if candidate.photo_path_snapshot %}<img src="{{ asset_url(candidate.photo_path_snapshot) }}" alt="Sawirka {{ candidate.full_name_snapshot }}" loading="lazy">{% else %}<i class="fa-solid fa-user-graduate" aria-hidden="true"></i>{% endif %}
+              {% set row_photo = row.proposed.get('photo_path_snapshot') or candidate.photo_path_snapshot %}{% if row_photo %}<img src="{{ asset_url(row_photo) }}" alt="Sawirka {{ row.proposed.get('full_name') or candidate.full_name_snapshot }}" loading="lazy">{% else %}<i class="fa-solid fa-user-graduate" aria-hidden="true"></i>{% endif %}
             </div>
             <div class="ssn-cr-person-copy">
               <div class="ssn-cr-status-line"><span class="ssn-cr-status {{ row.request.status }}"><i class="fa-solid {% if row.request.status == 'approved' %}fa-circle-check{% elif row.request.status == 'rejected' %}fa-circle-xmark{% else %}fa-hourglass-half{% endif %}" aria-hidden="true"></i>{{ status_label }}</span><span class="ssn-cr-request-id">Request #{{ row.request.id }}</span></div>
@@ -141,11 +144,13 @@
           </section>
         </div>
 
-        {% if row.request.status == 'pending' %}
+        {% if row.request.status == 'pending' and row.request.id == latest_row.request.id %}
         <footer class="ssn-cr-actions">
           <form method="post" action="{{ url_for('ssn_exam.reject_candidate_change_request', exam_id=exam.id, request_id=row.request.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="return_to" value="change_requests"><button class="ssn-cr-btn reject" type="submit"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Diid Codsiga</button></form>
           <form method="post" action="{{ url_for('ssn_exam.approve_candidate_change_request', exam_id=exam.id, request_id=row.request.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="return_to" value="change_requests"><button class="ssn-cr-btn" type="submit"><i class="fa-solid fa-check-double" aria-hidden="true"></i> Ansixi Codsiga</button></form>
         </footer>
+        {% elif row.request.status == 'pending' %}
+        <footer class="ssn-cr-actions"><span class="ssn-cr-decision"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Version hore · Go'aanka waxaa lagu sameynayaa latest-ka</span></footer>
         {% else %}
         <footer class="ssn-cr-actions"><span class="ssn-cr-decision"><i class="fa-solid {% if row.request.status == 'rejected' %}fa-circle-xmark{% else %}fa-circle-check{% endif %}" aria-hidden="true"></i>{% if row.request.decided_by %}Go'aamiyey: {{ row.request.decided_by.full_name }} · {% endif %}{{ row.request.decided_at|ssn_somalia_datetime if row.request.decided_at else 'Waqti lama hayo' }}</span></footer>
         {% endif %}

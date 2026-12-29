@@ -110,7 +110,7 @@
     .form { display: grid; gap: 13px; }.candidate-form { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 17px; border: 1px solid #dceaf1; border-radius: 17px; background: linear-gradient(145deg, #fbfeff, #f3fbfa); }.field { display: grid; gap: 7px; min-width: 0; }.field.full { grid-column: 1 / -1; }.field label { display: flex; align-items: center; gap: 5px; color: #31546f; font-size: .76rem; font-weight: 900; }.field label small { color: #7892a7; font-size: .66rem; font-weight: 750; }.control { display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 45px; padding: 0 12px; border: 1px solid #cadbe8; border-radius: 12px; background: #fff; transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease; }.control:focus-within { border-color: #4b91e8; box-shadow: 0 0 0 3px #4b91e81b; transform: translateY(-1px); }.control i { flex: 0 0 auto; width: 17px; color: #6d8ba4; text-align: center; }.control input, .control select { min-width: 0; width: 100%; padding: 11px 0; border: 0; outline: 0; color: var(--ink); background: transparent; font: inherit; font-size: .84rem; }.control select { cursor: pointer; }.auto-id-control { border-color: #89cdbb; background: linear-gradient(100deg, #effcf7, #f3fbff); }.auto-id-control i { color: var(--teal); }.auto-id-control input { color: #08766f; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 950; letter-spacing: .04em; }.auto-id-note { margin: -2px 0 0; color: #64839b; font-size: .69rem; line-height: 1.35; }.photo-field { grid-column: 1 / -1; }.photo-drop { display: flex; align-items: center; gap: 13px; min-height: 78px; padding: 10px 12px; border: 1px dashed #8fc8d2; border-radius: 14px; background: linear-gradient(110deg, #f0fdfa, #f7fbff); cursor: pointer; transition: border-color .2s ease, background .2s ease, transform .2s ease; }.photo-drop:hover, .photo-drop.is-dragging { border-color: var(--teal); background: #e9fbf6; transform: translateY(-1px); }.photo-preview { display: grid; place-items: center; overflow: hidden; flex: 0 0 auto; width: 56px; height: 56px; border: 1px solid #a8d8dc; border-radius: 15px; color: #0f8b83; background: #dff8f0; font-size: 1.2rem; }.photo-preview img { display: none; width: 100%; height: 100%; object-fit: cover; }.photo-preview.has-image img { display: block; }.photo-preview.has-image i { display: none; }.photo-copy { min-width: 0; }.photo-copy strong { display: block; color: var(--navy); font-size: .78rem; }.photo-copy span { display: block; margin-top: 3px; overflow: hidden; color: var(--muted); font-size: .68rem; text-overflow: ellipsis; white-space: nowrap; }.photo-input { display: none; }.candidate-submit { grid-column: 1 / -1; margin-top: 2px; }
     .primary-btn, .secondary-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; border: 0; border-radius: 11px; padding: 12px 14px; font: inherit; font-size: .82rem; font-weight: 900; cursor: pointer; transition: transform .2s ease, box-shadow .2s ease, background .2s ease; }.primary-btn { color: #fff; background: linear-gradient(135deg, var(--teal), #08766f); box-shadow: 0 10px 18px #0f8b832d; }.secondary-btn { color: #145486; background: #e9f3ff; }.primary-btn:hover, .secondary-btn:hover { transform: translateY(-2px); box-shadow: 0 12px 22px #0b355d1c; }
     .import-box { margin-top: 18px; padding: 15px; border: 1px dashed #9ecce0; border-radius: 16px; background: linear-gradient(145deg, #f6fcff, #effaf8); }.import-box h3 { margin: 0 0 5px; color: var(--navy); font-size: .9rem; }.import-box p { margin: 0 0 12px; color: var(--muted); font-size: .76rem; line-height: 1.5; }.file-input { width: 100%; padding: 8px; border: 1px solid #cadbe8; border-radius: 10px; background: #fff; color: var(--muted); font: inherit; font-size: .76rem; }.photo-input { width: 100%; padding: 8px; border: 1px dashed #9ecce0; border-radius: 10px; background: #f8fcff; color: var(--muted); font: inherit; font-size: .76rem; }.template-link { display: inline-flex; align-items: center; gap: 7px; margin-top: 11px; color: #075985; font-size: .77rem; font-weight: 900; text-decoration: none; }.template-link:hover { text-decoration: underline; }
-    .candidate-panel { min-width: 0; }.candidate-list { display: grid; gap: 10px; max-height: 620px; overflow-x: hidden; overflow-y: auto; padding-right: 2px; }.candidate-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-width: 0; max-width: 100%; padding: 13px; border: 1px solid #dce8f1; border-radius: 16px; background: linear-gradient(110deg, #ffffff, #f8fcff); transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }.candidate-card:hover { transform: translateX(3px); border-color: #8ac5dc; box-shadow: 0 10px 22px #0b355d12; }.avatar { position: relative; display: grid; place-items: center; overflow: visible; width: 44px; height: 44px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, var(--blue), var(--violet)); font-size: .92rem; font-weight: 950; }.avatar img { width: 100%; height: 100%; overflow: hidden; border-radius: 14px; object-fit: cover; }.avatar.has-pending-photo { box-shadow: 0 0 0 2px #f5b942, 0 7px 16px rgba(245,185,66,.2); }.pending-photo-marker { position: absolute; right: -7px; bottom: -7px; z-index: 2; display: grid; place-items: center; width: 21px; height: 21px; border: 2px solid #fff; border-radius: 999px; color: #8a5a12; background: #fff4d6; box-shadow: 0 4px 10px rgba(138,90,18,.2); font-size: .57rem; }.candidate-main { min-width: 0; }.candidate-name { overflow: hidden; margin: 0 0 4px; color: var(--navy); font-size: .88rem; font-weight: 950; text-overflow: ellipsis; white-space: nowrap; }.candidate-code { margin: 0; color: #1769a5; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .7rem; font-weight: 850; overflow-wrap: anywhere; }.candidate-ref { margin: 3px 0 0; overflow: hidden; color: var(--muted); font-size: .7rem; text-overflow: ellipsis; white-space: nowrap; }.candidate-meta { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }.chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 5px 7px; border-radius: 999px; color: #31546f; background: #edf5fb; font-size: .66rem; font-weight: 850; }.chip.level { color: #6b3fd2; background: #f1ecff; }.chip.status { color: #047857; background: #ddf8ed; white-space: normal; overflow-wrap: anywhere; }.candidate-action { display: grid; justify-items: end; gap: 7px; min-width: 0; max-width: 100%; }.candidate-action i { color: #8ba5b8; font-size: .8rem; }.empty { display: grid; place-items: center; min-height: 250px; padding: 25px; border: 1px dashed #bcd2e1; border-radius: 17px; color: var(--muted); text-align: center; background: #fbfdff; }.empty i { margin-bottom: 9px; color: #65a7c5; font-size: 2rem; }.empty p { margin: 0; font-size: .82rem; font-weight: 750; }
+    .candidate-panel { min-width: 0; }.candidate-list { display: grid; gap: 10px; max-height: 620px; overflow-x: hidden; overflow-y: auto; padding-right: 2px; }.candidate-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-width: 0; max-width: 100%; padding: 13px; border: 1px solid #dce8f1; border-radius: 16px; background: linear-gradient(110deg, #ffffff, #f8fcff); transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }.candidate-card:hover { transform: translateX(3px); border-color: #8ac5dc; box-shadow: 0 10px 22px #0b355d12; }.candidate-card.is-restore-target { border-color: #e2a826; box-shadow: 0 0 0 3px #f6d78266, 0 12px 26px #0b355d18; }.avatar { position: relative; display: grid; place-items: center; overflow: visible; width: 44px; height: 44px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, var(--blue), var(--violet)); font-size: .92rem; font-weight: 950; }.avatar img { width: 100%; height: 100%; overflow: hidden; border-radius: 14px; object-fit: cover; }.candidate-photo-button { border: 0; padding: 0; font: inherit; cursor: zoom-in; }.candidate-photo-button:focus-visible { outline: 3px solid #e2a826; outline-offset: 3px; }.avatar.has-pending-photo { box-shadow: 0 0 0 2px #f5b942, 0 7px 16px rgba(245,185,66,.2); }.pending-photo-marker { position: absolute; right: -7px; bottom: -7px; z-index: 2; display: grid; place-items: center; width: 21px; height: 21px; border: 2px solid #fff; border-radius: 999px; color: #8a5a12; background: #fff4d6; box-shadow: 0 4px 10px rgba(138,90,18,.2); font-size: .57rem; }.candidate-main { min-width: 0; }.candidate-name { overflow: hidden; margin: 0 0 4px; color: var(--navy); font-size: .88rem; font-weight: 950; text-overflow: ellipsis; white-space: nowrap; }.candidate-code { margin: 0; color: #1769a5; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .7rem; font-weight: 850; overflow-wrap: anywhere; }.candidate-ref { margin: 3px 0 0; overflow: hidden; color: var(--muted); font-size: .7rem; text-overflow: ellipsis; white-space: nowrap; }.candidate-meta { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }.chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 5px 7px; border-radius: 999px; color: #31546f; background: #edf5fb; font-size: .66rem; font-weight: 850; }.chip.level { color: #6b3fd2; background: #f1ecff; }.chip.status { color: #047857; background: #ddf8ed; white-space: normal; overflow-wrap: anywhere; }.candidate-action { display: grid; justify-items: end; gap: 7px; min-width: 0; max-width: 100%; }.candidate-action i { color: #8ba5b8; font-size: .8rem; }.empty { display: grid; place-items: center; min-height: 250px; padding: 25px; border: 1px dashed #bcd2e1; border-radius: 17px; color: var(--muted); text-align: center; background: #fbfdff; }.empty i { margin-bottom: 9px; color: #65a7c5; font-size: 2rem; }.empty p { margin: 0; font-size: .82rem; font-weight: 750; }
     .candidate-groups { display: grid; gap: 12px; }.candidate-group { min-width: 0; padding: 11px; border: 1px solid #d9e7f1; border-radius: 18px; background: linear-gradient(145deg, #fbfdff, #f6fbff); }.candidate-group[data-level="form4"] { border-color: #d8cdfb; background: linear-gradient(145deg, #fcfaff, #f7f9ff); }.candidate-group[data-level="grade8"] { border-color: #bfe8df; background: linear-gradient(145deg, #f9fffd, #f5fbff); }.candidate-group-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding: 2px 3px 10px; }.candidate-group-title { display: flex; align-items: center; gap: 9px; min-width: 0; }.candidate-group-icon { display: grid; place-items: center; flex: 0 0 auto; width: 31px; height: 31px; border-radius: 10px; color: #fff; background: linear-gradient(135deg, #7148e8, #4b8df1); font-size: .76rem; }.candidate-group[data-level="grade8"] .candidate-group-icon { background: linear-gradient(135deg, #0f8b83, #1d9dca); }.candidate-group-title strong { overflow: hidden; color: var(--navy); font-size: .78rem; font-weight: 950; text-overflow: ellipsis; white-space: nowrap; }.candidate-group-title small { display: block; margin-top: 2px; color: var(--muted); font-size: .64rem; font-weight: 750; }.candidate-group-count { flex: 0 0 auto; padding: 5px 8px; border: 1px solid #d8e6f1; border-radius: 999px; color: #31546f; background: #fff; font-size: .64rem; font-weight: 900; }.candidate-group-list { display: grid; gap: 8px; }.candidate-group-list .candidate-card { background: #fff; }.candidate-group-empty { padding: 13px; border: 1px dashed #cbdde8; border-radius: 13px; color: var(--muted); background: #ffffffb8; font-size: .72rem; font-weight: 750; text-align: center; }
     .candidate-browser { display: grid; gap: 10px; margin: 0 0 13px; padding: 12px; border: 1px solid #dceaf1; border-radius: 16px; background: linear-gradient(145deg, #fbfeff, #f5fbff); }
     .candidate-search-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -128,6 +128,9 @@
     .candidate-letter:hover { border-color: #1769d1; color: #1769d1; background: #edf5ff; transform: translateY(-1px); }
     .candidate-letter.is-active { border-color: #1769d1; color: #fff; background: #1769d1; box-shadow: 0 5px 11px #1769d12b; }
     .candidate-letter:first-of-type { padding: 0 9px; }
+    .candidate-photo-count { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; padding: 5px 7px; border: 1px solid #b9e7d6; border-radius: 999px; color: #047857; background: #f0fdf4; font-size: .61rem; font-weight: 900; white-space: nowrap; }.candidate-photo-count.missing { border-color: #f3d69a; color: #b45309; background: #fffbeb; }.candidate-photo-count i { font-size: .62rem; }.missing-photo-icon { position: relative; display: inline-grid; place-items: center; width: .82rem; height: .82rem; flex: 0 0 .82rem; }.missing-photo-icon > .fa-image { font-size: .7rem; }.missing-photo-icon > .fa-xmark { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 9px; height: 9px; border: 1px solid #fffbeb; border-radius: 999px; color: #fff; background: #b45309; font-size: .43rem; }
+    .candidate-group-tools { flex-wrap: wrap; justify-content: flex-end; }
+    @media (max-width: 600px) { .candidate-photo-count { gap: 3px; padding: 4px 5px; font-size: .55rem; }.candidate-group-tools { gap: 4px; } }
     .candidate-group-head { width: 100%; border: 0; color: inherit; background: transparent; font: inherit; text-align: left; cursor: pointer; }
     .candidate-group-head:focus-visible { outline: 3px solid #4b91e855; outline-offset: 3px; border-radius: 12px; }
     .candidate-group-copy { min-width: 0; }
@@ -212,6 +215,7 @@
     .import-success-action { width: 100%; margin-top: 16px; border: 0; border-radius: 12px; padding: 12px 14px; color: #fff; background: linear-gradient(135deg, #0f8b83, #08766f); font: inherit; font-size: .82rem; font-weight: 900; cursor: pointer; box-shadow: 0 10px 18px #0f8b832d; }.import-success-action:hover { filter: brightness(1.05); }
     @keyframes import-success-fade { from { opacity: 0; } to { opacity: 1; } } @keyframes import-success-pop { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
     @media (max-width: 540px) { .import-success-metrics, .import-success-breakdown { grid-template-columns: 1fr; }.import-success-head { padding: 20px 18px 18px; }.import-success-body { padding: 17px 18px 19px; } }
+    .candidate-photo-dialog { width: min(720px, calc(100vw - 28px)); max-height: calc(100vh - 28px); padding: 0; overflow: hidden; border: 1px solid #d8e6f1; border-radius: 24px; background: #fff; box-shadow: 0 28px 100px #06193866; }.candidate-photo-dialog::backdrop { background: #071f49b8; backdrop-filter: blur(9px); }.candidate-photo-dialog-body { position: relative; display: grid; place-items: center; min-height: 300px; padding: 58px 20px 18px; background: linear-gradient(145deg, #f8fbff, #eefbf8); }.candidate-photo-dialog img { display: block; max-width: 100%; max-height: calc(100vh - 170px); border: 4px solid #fff; border-radius: 20px; object-fit: contain; box-shadow: 0 20px 55px #0619382e; }.candidate-photo-dialog-close { position: absolute; top: 15px; right: 15px; z-index: 2; display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid #d1e0eb; border-radius: 11px; color: #315e88; background: #fff; cursor: pointer; box-shadow: 0 7px 18px #0f2b4619; }.candidate-photo-dialog-close:hover { color: #fff; background: #1769a5; }.candidate-photo-dialog-caption { display: block; max-width: 100%; margin: 12px auto 0; padding: 8px 12px; overflow: hidden; border: 1px solid #dbe7f0; border-radius: 10px; color: #52718c; background: #fff; font-size: .72rem; font-weight: 850; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
     .review-modal { position: fixed; inset: 0; z-index: 99; display: grid; place-items: center; padding: 20px; visibility: hidden; opacity: 0; background: #071f49a8; backdrop-filter: blur(8px); transition: opacity .22s ease, visibility .22s ease; }
     .review-modal.is-open { visibility: visible; opacity: 1; }
     .review-dialog { width: min(560px, 100%); overflow: hidden; border: 1px solid #d8e6f1; border-radius: 24px; background: #fff; box-shadow: 0 28px 80px #06193855; transform: translateY(12px) scale(.98); transition: transform .24s ease; }
@@ -365,6 +369,14 @@
       </form>
     </div>
 
+    <dialog id="candidatePhotoDialog" class="candidate-photo-dialog" aria-label="Soo weyneey sawirka ardayga">
+      <div class="candidate-photo-dialog-body">
+        <button class="candidate-photo-dialog-close" type="button" data-candidate-photo-close aria-label="Xir sawirka"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        <img id="candidatePhotoPreview" src="" alt="Sawirka ardayga">
+        <span id="candidatePhotoCaption" class="candidate-photo-dialog-caption"></span>
+      </div>
+    </dialog>
+
     <section class="stats" aria-label="Tirakoobka imtixaan-galayaasha">
       <article class="stat"><span class="stat-icon"><i class="fa-solid fa-users" aria-hidden="true"></i></span><div><p class="stat-label">Dhammaan imtixaan-galayaasha</p><p class="stat-value">{{ candidates|length }}</p></div></article>
       <article class="stat"><span class="stat-icon"><i class="fa-solid fa-graduation-cap" aria-hidden="true"></i></span><div><p class="stat-label">Form 4 · Wadarta</p><p class="stat-value">{{ stats.form4 }}</p><div class="stat-split"><span><i class="fa-solid fa-person" aria-hidden="true"></i> Wiilal {{ stats.form4_male }}</span><span><i class="fa-solid fa-person-dress" aria-hidden="true"></i> Gabdho {{ stats.form4_female }}</span></div></div></article>
@@ -449,33 +461,41 @@
           </div>
         </div>
         {% macro candidate_card(candidate, serial_number) %}
-          {% set level_display = 'Dugsi Sare' if candidate.level_label in ['Dugsi Sare', 'Form 4'] else 'Dugsi Dhexe' if candidate.level_label in ['Dugsi Dhexe', 'Grade 8', '8aad'] else candidate.level_label %}
-          {% set pending_photo_path = pending_change_photo_paths.get(candidate.id) %}
-          <article class="candidate-card{% if candidate.status == 'deleted' %} is-deleted{% endif %}" data-candidate-card data-search="{{ (candidate.full_name_snapshot ~ ' ' ~ (candidate.mother_name_snapshot or '') ~ ' ' ~ (candidate.phone_snapshot or '') ~ ' ' ~ (candidate.school_student_id or '') ~ ' ' ~ (candidate.candidate_code or '') ~ ' ' ~ (candidate.external_reference or '') ~ ' ' ~ (candidate.class_label or '') ~ ' ' ~ level_display)|lower }}" data-letter="{{ candidate.full_name_snapshot[:1].upper() }}">
-            <span class="avatar{% if pending_photo_path %} has-pending-photo{% endif %}" aria-label="{% if pending_photo_path %}Sawir cusub oo sugaya ansixin{% else %}Sawirka {{ candidate.full_name_snapshot }}{% endif %}" title="{% if pending_photo_path %}Sawir cusub · Sugaya ansixin{% endif %}">{% if pending_photo_path or candidate.photo_path_snapshot %}<img src="{{ asset_url(pending_photo_path or candidate.photo_path_snapshot) }}" alt="Sawirka {{ candidate.full_name_snapshot }}{% if pending_photo_path %} · preview cusub{% endif %}">{% else %}{{ candidate.full_name_snapshot[:1].upper() }}{% endif %}{% if pending_photo_path %}<span class="pending-photo-marker" aria-label="Sugaya ansixin"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i></span>{% endif %}</span>
+          {% set pending_snapshot = pending_change_snapshots.get(candidate.id) or {} %}
+          {% set pending_edit_count = pending_change_counts.get(candidate.id, 0) %}
+          {% set display_full_name = pending_snapshot.get('full_name') or candidate.full_name_snapshot %}
+          {% set display_mother_name = pending_snapshot.get('mother_name') or candidate.mother_name_snapshot %}
+          {% set display_phone = pending_snapshot.get('phone') or candidate.phone_snapshot %}
+          {% set display_gender = pending_snapshot.get('gender') or candidate.gender_snapshot %}
+          {% set display_level_label = pending_snapshot.get('level_label') or candidate.level_label %}
+          {% set display_class_label = pending_snapshot.get('class_label') or candidate.class_label %}
+          {% set display_photo_path = pending_snapshot.get('photo_path_snapshot') or candidate.photo_path_snapshot %}
+          {% set level_display = 'Dugsi Sare' if display_level_label in ['Dugsi Sare', 'Form 4'] else 'Dugsi Dhexe' if display_level_label in ['Dugsi Dhexe', 'Grade 8', '8aad'] else display_level_label %}
+          <article class="candidate-card{% if candidate.status == 'deleted' %} is-deleted{% endif %}" data-candidate-card data-candidate-card-id="{{ candidate.id }}" data-search="{{ (display_full_name ~ ' ' ~ (display_mother_name or '') ~ ' ' ~ (display_phone or '') ~ ' ' ~ (candidate.school_student_id or '') ~ ' ' ~ (candidate.candidate_code or '') ~ ' ' ~ (candidate.external_reference or '') ~ ' ' ~ (display_class_label or '') ~ ' ' ~ level_display)|lower }}" data-letter="{{ display_full_name[:1].upper() }}">
+            {% if display_photo_path %}<button type="button" class="avatar candidate-photo-button{% if pending_snapshot.get('photo_path_snapshot') %} has-pending-photo{% endif %}" data-candidate-photo-zoom data-photo-src="{{ asset_url(display_photo_path) }}" data-photo-caption="Sawirka {{ display_full_name }}{% if pending_snapshot.get('photo_path_snapshot') %} · Sugaya ansixin{% endif %}" aria-label="Soo weyneey sawirka {{ display_full_name }}" title="Soo weyneey sawirka"> <img src="{{ asset_url(display_photo_path) }}" alt="Sawirka {{ display_full_name }}{% if pending_snapshot.get('photo_path_snapshot') %} · preview cusub{% endif %}">{% if pending_snapshot.get('photo_path_snapshot') %}<span class="pending-photo-marker" aria-label="Sugaya ansixin"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i></span>{% endif %}</button>{% else %}<span class="avatar" aria-label="Sawirka {{ display_full_name }}">{{ display_full_name[:1].upper() }}</span>{% endif %}
             <div class="candidate-main">
               <span class="candidate-serial" title="Tira-taxanaha liiska SSN"><i class="fa-solid fa-hashtag" aria-hidden="true"></i> S. No. {{ serial_number }}</span>
-              <p class="candidate-name">{{ candidate.full_name_snapshot }}</p>
-              {% if candidate.mother_name_snapshot %}<p class="candidate-mother"><i class="fa-solid fa-person-dress" aria-hidden="true"></i> Hooyo: {{ candidate.mother_name_snapshot }}</p>{% endif %}
-              {% if candidate.phone_snapshot %}<p class="candidate-phone"><i class="fa-solid fa-phone" aria-hidden="true"></i> {{ candidate.phone_snapshot }}</p>{% endif %}
+              <p class="candidate-name">{{ display_full_name }}</p>
+              {% if display_mother_name %}<p class="candidate-mother"><i class="fa-solid fa-person-dress" aria-hidden="true"></i> Hooyo: {{ display_mother_name }}</p>{% endif %}
+              {% if display_phone %}<p class="candidate-phone"><i class="fa-solid fa-phone" aria-hidden="true"></i> {{ display_phone }}</p>{% endif %}
               <p class="candidate-code"><i class="fa-solid fa-id-card" aria-hidden="true"></i> {{ candidate.school_student_id or candidate.candidate_code }}</p>
               {% if candidate.external_reference %}<p class="candidate-ref"><i class="fa-solid fa-link" aria-hidden="true"></i> {{ candidate.external_reference }}</p>{% endif %}
-              <div class="candidate-meta"><span class="chip level"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> {{ level_display }}</span><span class="chip"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i> {{ candidate.class_label }}</span>{% if candidate.gender_snapshot == 'Male' %}<span class="chip"><i class="fa-solid fa-person" aria-hidden="true"></i> Wiil</span>{% elif candidate.gender_snapshot == 'Female' %}<span class="chip"><i class="fa-solid fa-person-dress" aria-hidden="true"></i> Gabar</span>{% endif %}</div>
+              <div class="candidate-meta"><span class="chip level"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> {{ level_display }}</span><span class="chip"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i> {{ display_class_label }}</span>{% if display_gender == 'Male' %}<span class="chip"><i class="fa-solid fa-person" aria-hidden="true"></i> Wiil</span>{% elif display_gender == 'Female' %}<span class="chip"><i class="fa-solid fa-person-dress" aria-hidden="true"></i> Gabar</span>{% endif %}</div>
             </div>
-            <div class="candidate-action"><span class="chip status{% if candidate.status == 'deleted' %} deleted{% endif %}"><i class="fa-solid {% if candidate.status == 'deleted' %}fa-trash-can{% else %}fa-circle-check{% endif %}" aria-hidden="true"></i> {% if candidate.status == 'deleted' %}La tirtiray{% else %}{{ candidate.status|capitalize }}{% endif %}</span>{% if candidate.status == 'deleted' %}<span class="deleted-student-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> SSN record la tirtiray</span>{% elif candidate.id in pending_change_ids %}<span class="chip status pending"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> Change Request</span>{% else %}<button class="candidate-edit-button" type="button" data-edit-candidate data-edit-action="{{ url_for('ssn_submission.edit_submission_candidate', candidate_id=candidate.id) }}" data-full-name="{{ candidate.full_name_snapshot }}" data-mother-name="{{ candidate.mother_name_snapshot or '' }}" data-phone="{{ candidate.phone_snapshot or '' }}" data-gender="{{ candidate.gender_snapshot or '' }}" data-level="{{ candidate.level_label }}" data-class="{{ candidate.class_label }}" data-photo="{{ asset_url(candidate.photo_path_snapshot) if candidate.photo_path_snapshot else '' }}" title="Wax ka beddel xogta ardayga"><i class="fa-solid fa-pen" aria-hidden="true"></i><span>Edit</span></button>{% endif %}</div>
+            <div class="candidate-action"><span class="chip status{% if candidate.status == 'deleted' %} deleted{% endif %}"><i class="fa-solid {% if candidate.status == 'deleted' %}fa-trash-can{% else %}fa-circle-check{% endif %}" aria-hidden="true"></i> {% if candidate.status == 'deleted' %}La tirtiray{% else %}{{ candidate.status|capitalize }}{% endif %}</span>{% if candidate.status == 'deleted' %}<span class="deleted-student-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> SSN record la tirtiray</span>{% else %}{% if pending_edit_count %}<span class="chip status pending"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> {{ pending_edit_count }}/3 Change Request</span>{% endif %}{% if pending_edit_count < 3 %}<button class="candidate-edit-button" type="button" data-edit-candidate data-edit-action="{{ url_for('ssn_submission.edit_submission_candidate', candidate_id=candidate.id) }}" data-full-name="{{ display_full_name }}" data-mother-name="{{ display_mother_name or '' }}" data-phone="{{ display_phone or '' }}" data-gender="{{ display_gender or '' }}" data-level="{{ display_level_label }}" data-class="{{ display_class_label }}" data-photo="{{ asset_url(display_photo_path) if display_photo_path else '' }}" title="Wax ka beddel xogta ardayga{% if pending_edit_count %} · Version {{ pending_edit_count + 1 }} / 3{% endif %}"><i class="fa-solid fa-pen" aria-hidden="true"></i><span>Edit</span></button>{% else %}<span class="chip status pending edit-locked"><i class="fa-solid fa-lock" aria-hidden="true"></i> Edit xiran · 3/3</span>{% endif %}{% endif %}</div>
           </article>
         {% endmacro %}
         <div class="candidate-list">
           {% if candidates %}
             <section class="candidate-group is-open" data-level="form4" data-candidate-group>
               <button class="candidate-group-head" type="button" data-candidate-toggle aria-expanded="true" aria-controls="candidateGroupForm4" title="Fur ama xir liiska Dugsi Sare">
-                <span class="candidate-group-title"><span class="candidate-group-icon"><i class="fa-solid fa-graduation-cap" aria-hidden="true"></i></span><span class="candidate-group-copy"><strong>Dugsi Sare</strong><small>Form 4 · imtixaan-galayaasha</small></span></span><span class="candidate-group-tools"><span class="candidate-group-count" data-candidate-group-count>{{ form4_candidates|length }} arday</span><span class="candidate-group-chevron" aria-hidden="true"><i class="fa-solid fa-chevron-down"></i></span></span>
+                <span class="candidate-group-title"><span class="candidate-group-icon"><i class="fa-solid fa-graduation-cap" aria-hidden="true"></i></span><span class="candidate-group-copy"><strong>Dugsi Sare</strong><small>Form 4 · imtixaan-galayaasha</small></span></span><span class="candidate-group-tools"><span class="candidate-photo-count" title="Sawirro leh"><i class="fa-solid fa-image" aria-hidden="true"></i>{{ form4_photo_count }} leh</span><span class="candidate-photo-count missing" title="Sawirro maqan"><span class="missing-photo-icon" aria-hidden="true"><i class="fa-solid fa-image"></i><i class="fa-solid fa-xmark"></i></span>{{ form4_missing_photo_count }} maqan</span><span class="candidate-group-count" data-candidate-group-count>{{ form4_candidates|length }} arday</span><span class="candidate-group-chevron" aria-hidden="true"><i class="fa-solid fa-chevron-down"></i></span></span>
               </button>
               <div class="candidate-group-list" id="candidateGroupForm4">{% for candidate in form4_candidates %}{{ candidate_card(candidate, loop.index) }}{% else %}<div class="candidate-group-empty">Weli Form 4 imtixaan-gale laguma darin.</div>{% endfor %}</div>
             </section>
             <section class="candidate-group is-collapsed" data-level="grade8" data-candidate-group>
               <button class="candidate-group-head" type="button" data-candidate-toggle aria-expanded="false" aria-controls="candidateGroupGrade8" title="Fur ama xir liiska Dugsi Dhexe">
-                <span class="candidate-group-title"><span class="candidate-group-icon"><i class="fa-solid fa-book-open" aria-hidden="true"></i></span><span class="candidate-group-copy"><strong>Dugsi Dhexe</strong><small>8aad · imtixaan-galayaasha</small></span></span><span class="candidate-group-tools"><span class="candidate-group-count" data-candidate-group-count>{{ grade8_candidates|length }} arday</span><span class="candidate-group-chevron" aria-hidden="true"><i class="fa-solid fa-chevron-down"></i></span></span>
+                <span class="candidate-group-title"><span class="candidate-group-icon"><i class="fa-solid fa-book-open" aria-hidden="true"></i></span><span class="candidate-group-copy"><strong>Dugsi Dhexe</strong><small>8aad · imtixaan-galayaasha</small></span></span><span class="candidate-group-tools"><span class="candidate-photo-count" title="Sawirro leh"><i class="fa-solid fa-image" aria-hidden="true"></i>{{ grade8_photo_count }} leh</span><span class="candidate-photo-count missing" title="Sawirro maqan"><span class="missing-photo-icon" aria-hidden="true"><i class="fa-solid fa-image"></i><i class="fa-solid fa-xmark"></i></span>{{ grade8_missing_photo_count }} maqan</span><span class="candidate-group-count" data-candidate-group-count>{{ grade8_candidates|length }} arday</span><span class="candidate-group-chevron" aria-hidden="true"><i class="fa-solid fa-chevron-down"></i></span></span>
               </button>
               <div class="candidate-group-list" id="candidateGroupGrade8">{% for candidate in grade8_candidates %}{{ candidate_card(candidate, form4_candidates|length + loop.index) }}{% else %}<div class="candidate-group-empty">Weli 8aad imtixaan-gale laguma darin.</div>{% endfor %}</div>
             </section>
@@ -557,6 +577,10 @@
       const editPhotoPreview = document.getElementById("editPhotoPreview");
       const editPhotoPreviewImage = document.getElementById("editPhotoPreviewImage");
       const editPhotoFileName = document.getElementById("editPhotoFileName");
+      const candidatePhotoDialog = document.getElementById("candidatePhotoDialog");
+      const candidatePhotoPreview = document.getElementById("candidatePhotoPreview");
+      const candidatePhotoCaption = document.getElementById("candidatePhotoCaption");
+      const candidatePhotoClose = document.querySelector("[data-candidate-photo-close]");
       if (!level || !classSelect) return;
       const updateIdPreview = function () {
         if (!fullName || !idPreview) return;
@@ -678,6 +702,19 @@
         editModal.classList.remove("is-open");
         editModal.setAttribute("aria-hidden", "true");
       };
+      const closeCandidatePhotoDialog = function () {
+        if (!candidatePhotoDialog) return;
+        if (candidatePhotoDialog.open && candidatePhotoDialog.close) candidatePhotoDialog.close();
+        else candidatePhotoDialog.removeAttribute("open");
+      };
+      const openCandidatePhotoDialog = function (button) {
+        if (!candidatePhotoDialog || !candidatePhotoPreview) return;
+        candidatePhotoPreview.src = button.dataset.photoSrc || "";
+        candidatePhotoPreview.alt = button.getAttribute("aria-label") || "Sawirka ardayga";
+        if (candidatePhotoCaption) candidatePhotoCaption.textContent = button.dataset.photoCaption || "Sawirka ardayga";
+        if (candidatePhotoDialog.showModal) candidatePhotoDialog.showModal();
+        else candidatePhotoDialog.setAttribute("open", "");
+      };
       const setEditPhotoPreview = function (source, label) {
         if (!editPhotoPreview || !editPhotoPreviewImage || !editPhotoFileName) return;
         if (source) {
@@ -693,6 +730,8 @@
       const openEditModal = function (button) {
         if (!editModal || !editForm) return;
         editForm.action = button.dataset.editAction;
+        const candidateCard = button.closest("[data-candidate-card]");
+        editForm.dataset.candidateId = candidateCard ? candidateCard.dataset.candidateCardId || "" : "";
         editForm.dataset.currentPhoto = button.dataset.photo || "";
         editFullName.value = button.dataset.fullName || "";
         editMotherName.value = button.dataset.motherName || "";
@@ -793,6 +832,15 @@
       document.querySelectorAll("[data-edit-candidate]").forEach(function (button) {
         button.addEventListener("click", function () { openEditModal(button); });
       });
+      document.querySelectorAll("[data-candidate-photo-zoom]").forEach(function (button) {
+        button.addEventListener("click", function () { openCandidatePhotoDialog(button); });
+      });
+      if (candidatePhotoClose) candidatePhotoClose.addEventListener("click", closeCandidatePhotoDialog);
+      if (candidatePhotoDialog) {
+        candidatePhotoDialog.addEventListener("click", function (event) {
+          if (event.target === candidatePhotoDialog || event.target === candidatePhotoDialog.querySelector(".candidate-photo-dialog-body")) closeCandidatePhotoDialog();
+        });
+      }
       if (editForm) editForm.addEventListener("submit", function (event) {
         normaliseNameField(editFullName);
         normaliseNameField(editMotherName);
@@ -810,6 +858,8 @@
           event.preventDefault();
           closeEditModal();
           openValidationDialog(errors);
+        } else {
+          rememberPortalView(editForm.dataset.candidateId || "");
         }
       });
       if (candidateForm) {
@@ -857,6 +907,7 @@
       if (reviewConfirm) reviewConfirm.addEventListener("click", function () {
         closeReviewDialog();
         if (candidateForm && window.ssnSmartDrafts) window.ssnSmartDrafts.clear(candidateForm);
+        rememberPortalView();
         candidateForm.submit();
       });
       const candidateDraftClear = document.querySelector("[data-ssn-draft-clear]");
@@ -911,6 +962,20 @@
       const candidateGroups = Array.from(document.querySelectorAll("[data-candidate-group]"));
       const candidateLetters = Array.from(document.querySelectorAll("[data-candidate-letter]"));
       let candidateActiveLetter = "";
+      const portalViewStorageKey = "ssn-school-portal-view-{{ membership.id }}";
+      const rememberPortalView = function (candidateId) {
+        try {
+          sessionStorage.setItem(portalViewStorageKey, JSON.stringify({
+            scrollY: window.scrollY,
+            candidateId: candidateId || "",
+            search: candidateSearch ? candidateSearch.value : "",
+            activeLetter: candidateActiveLetter,
+            openGroups: candidateGroups.filter(function (group) { return group.classList.contains("is-open"); }).map(function (group) { return group.dataset.level || ""; })
+          }));
+        } catch (error) {
+          // Session storage may be blocked; the form must still submit normally.
+        }
+      };
       const normaliseCandidateText = function (value) {
         return String(value || "").toLocaleLowerCase("so-SO").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ");
       };
@@ -1006,6 +1071,48 @@
           : '<i class="fa-solid fa-users" aria-hidden="true"></i> ' + visibleTotal + " arday";
         if (candidateSearchEmpty) candidateSearchEmpty.hidden = !hasFilter || visibleTotal > 0;
       };
+      const restorePortalView = function () {
+        let state = null;
+        try {
+          const raw = sessionStorage.getItem(portalViewStorageKey);
+          if (raw) state = JSON.parse(raw);
+          sessionStorage.removeItem(portalViewStorageKey);
+        } catch (error) {
+          state = null;
+        }
+        if (!state) return;
+        if (candidateSearch && typeof state.search === "string") candidateSearch.value = state.search;
+        candidateActiveLetter = typeof state.activeLetter === "string" ? state.activeLetter : "";
+        candidateLetters.forEach(function (button) {
+          const active = button.dataset.candidateLetter === candidateActiveLetter;
+          button.classList.toggle("is-active", active);
+          button.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+        candidateGroups.forEach(function (group) {
+          const shouldOpen = Array.isArray(state.openGroups) && state.openGroups.includes(group.dataset.level || "");
+          setCandidateGroupOpen(group, shouldOpen);
+        });
+        applyCandidateFilters();
+        const moveBack = function () {
+          const target = state.candidateId
+            ? Array.from(document.querySelectorAll("[data-candidate-card]"))
+                .find(function (card) { return card.dataset.candidateCardId === String(state.candidateId); })
+            : null;
+          if (target) {
+            const group = target.closest("[data-candidate-group]");
+            if (group) setCandidateGroupOpen(group, true);
+            target.scrollIntoView({ block: "center", inline: "nearest", behavior: "auto" });
+            target.classList.add("is-restore-target");
+            window.setTimeout(function () { target.classList.remove("is-restore-target"); }, 1600);
+          } else if (Number.isFinite(Number(state.scrollY))) {
+            window.scrollTo(0, Math.max(0, Number(state.scrollY)));
+          }
+        };
+        window.requestAnimationFrame(function () {
+          window.requestAnimationFrame(moveBack);
+          window.setTimeout(moveBack, 320);
+        });
+      };
       candidateGroups.forEach(function (group) {
         const toggle = group.querySelector("[data-candidate-toggle]");
         setCandidateGroupOpen(group, group.classList.contains("is-open"));
@@ -1032,12 +1139,14 @@
         applyCandidateFilters();
       });
       applyCandidateFilters();
+      restorePortalView();
       syncClasses();
       updateIdPreview();
       updateNameStatus();
       updateMotherStatus();
       document.querySelectorAll("[data-ssn-upload-form]").forEach(function (form) {
         form.addEventListener("submit", function () {
+          rememberPortalView();
           var button = form.querySelector("[data-ssn-upload-submit]");
           var loading = document.getElementById("ssnUploadLoading");
           if (button) {
