@@ -49,6 +49,7 @@
   .ssn-resource-delete-cancel { color: #315e88; background: #eef5fb; }
   .ssn-resource-delete-submit { color: #fff; background: #be123c; }
   .ssn-resource-delete-submit:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.2); }
+  .ssn-teacher-assignment-form-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.ssn-teacher-assignment-form-grid select{min-width:0}@media(max-width:1100px){.ssn-teacher-assignment-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:650px){.ssn-teacher-assignment-form-grid{grid-template-columns:1fr}}
 </style>
 <style>
   .ssn-page{width:100%;max-width:none;box-sizing:border-box;margin:0;padding:26px clamp(16px,2vw,30px) 64px;color:#102a43}
@@ -320,7 +321,7 @@
     {% if teachers %}
       <form class="ssn-form" method="post" action="{{ url_for('ssn_exam.create_teacher_assignment', exam_id=exam.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="ssn-form-grid">
+        <div class="ssn-form-grid ssn-teacher-assignment-form-grid">
           <label>Macallinka<select name="teacher_id" required><option value="">Dooro macallin</option>{% for teacher in teachers %}<option value="{{ teacher.id }}">{{ teacher.full_name }} · {{ teacher.teacher_code }}</option>{% endfor %}</select></label>
           <label>Heerka<select name="academic_year_level_id" id="ssnAssignmentLevel"><option value="">Dhammaan heerarka</option>{% for level in core_setup_levels %}<option value="{{ level.id }}">{{ level.name }}{% if level.school_stage %} · {{ level.school_stage|title }}{% endif %}</option>{% endfor %}</select></label>
           <label><span class="ssn-field-label"><i class="fa-solid fa-chalkboard" aria-hidden="true"></i> Fasalka</span><select name="academic_year_class_id" id="ssnAssignmentClass"><option value="">Dhammaan fasallada</option>{% for school_class in core_setup_classes %}<option value="{{ school_class.id }}" data-level-id="{{ school_class.academic_year_level_id }}">{{ school_class.name }} · {{ school_class.academic_year_level.name }}</option>{% endfor %}</select></label>
