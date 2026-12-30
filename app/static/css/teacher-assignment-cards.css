@@ -1,0 +1,367 @@
+.exam-scope-admin .teacher-assignment-panel {
+  overflow: hidden;
+}
+
+.exam-scope-admin .teacher-assignment-subtitle {
+  margin: 6px 0 0;
+  color: #6a8575;
+  font-size: .82rem;
+}
+
+.exam-scope-admin .teacher-assignment-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  gap: 18px;
+  padding: 0 18px 18px;
+}
+
+.exam-scope-admin .teacher-assignment-card {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #d9e8df;
+  border-radius: 22px;
+  background: linear-gradient(145deg, #ffffff 0%, #f8fcfa 100%);
+  box-shadow: 0 16px 32px -26px rgba(15, 61, 34, .55), 0 0 0 1px rgba(255, 255, 255, .8) inset;
+  transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+}
+
+.exam-scope-admin .teacher-assignment-card:hover {
+  border-color: #a9d5ba;
+  box-shadow: 0 20px 38px -24px rgba(15, 61, 34, .45), 0 0 0 1px rgba(255, 255, 255, .8) inset;
+  transform: translateY(-2px);
+}
+
+.exam-scope-admin .teacher-assignment-card-head {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  padding: 18px;
+  color: #12351f;
+  background: linear-gradient(135deg, #effaf1 0%, #e3f4e5 100%);
+  border-bottom: 1px solid #d4ead9;
+}
+
+.exam-scope-admin .teacher-assignment-avatar {
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 58px;
+  overflow: hidden;
+  border: 3px solid #ffffff;
+  border-radius: 18px;
+  color: #166534;
+  background: linear-gradient(135deg, #c8f0d2, #9bd7ab);
+  box-shadow: 0 8px 18px -10px #166534;
+}
+
+.exam-scope-admin .teacher-assignment-avatar img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.exam-scope-admin .teacher-assignment-avatar i {
+  font-size: 23px;
+}
+
+.exam-scope-admin .teacher-assignment-identity {
+  min-width: 0;
+  flex: 1;
+}
+
+.exam-scope-admin .teacher-assignment-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #15803d;
+  font-size: .65rem;
+  font-weight: 900;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.exam-scope-admin .teacher-assignment-identity-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 4px;
+}
+
+.exam-scope-admin .teacher-assignment-identity-line h3 {
+  min-width: 0;
+  margin: 0;
+  color: #12351f;
+  font-size: 1.02rem;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.exam-scope-admin .teacher-assignment-identity-line p {
+  flex: 0 0 auto;
+  margin: 0;
+  color: #5d7a66;
+  font-size: .78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.exam-scope-admin .teacher-assignment-updated {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 5px;
+  margin: 0;
+  color: #6a8575;
+  font-size: .66rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.exam-scope-admin .teacher-assignment-total {
+  display: grid;
+  place-items: center;
+  flex: 0 0 64px;
+  min-height: 56px;
+  padding: 7px 6px;
+  border: 1px solid #b8e2c4;
+  border-radius: 16px;
+  background: #ffffffb8;
+  color: #166534;
+  text-align: center;
+}
+
+.exam-scope-admin .teacher-assignment-total strong {
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.exam-scope-admin .teacher-assignment-total span {
+  font-size: .66rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.exam-scope-admin .teacher-assignment-card-toggle {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 38px;
+  border: 1px solid #b8e2c4;
+  border-radius: 12px;
+  color: #166534;
+  background: #ffffffb8;
+  cursor: pointer;
+  transition: transform .18s ease, background .18s ease, color .18s ease;
+}
+
+.exam-scope-admin .teacher-assignment-card-toggle:hover,
+.exam-scope-admin .teacher-assignment-card-toggle:focus-visible {
+  color: #fff;
+  background: #166534;
+  outline: none;
+}
+
+.exam-scope-admin .teacher-assignment-card-toggle i {
+  transition: transform .18s ease;
+}
+
+.exam-scope-admin .teacher-assignment-card.is-expanded .teacher-assignment-card-toggle i {
+  transform: rotate(180deg);
+}
+
+.exam-scope-admin .teacher-assignment-list {
+  display: grid;
+  gap: 0;
+  padding: 4px 18px 8px;
+}
+
+.exam-scope-admin .teacher-assignment-list[hidden] {
+  display: none;
+}
+
+.exam-scope-admin .teacher-scope-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 0;
+  border-bottom: 1px solid #e5f0e8;
+}
+
+.exam-scope-admin .teacher-scope-row:last-child {
+  border-bottom: 0;
+}
+
+.exam-scope-admin .teacher-scope-number {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: #166534;
+  background: #e3f4e5;
+  font-size: .76rem;
+  font-weight: 900;
+}
+
+.exam-scope-admin .teacher-scope-main {
+  min-width: 0;
+}
+
+.exam-scope-admin .teacher-scope-subject {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: #12351f;
+}
+
+.exam-scope-admin .teacher-scope-subject i {
+  color: #15803d;
+  font-size: .82rem;
+  flex: none;
+}
+
+.exam-scope-admin .teacher-scope-subject strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.exam-scope-admin .teacher-scope-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 9px;
+  margin-top: 6px;
+  color: #6a8575;
+  font-size: .68rem;
+}
+
+.exam-scope-admin .teacher-scope-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.exam-scope-admin .teacher-scope-meta i {
+  color: #58a66c;
+  flex: none;
+}
+
+.exam-scope-admin .teacher-scope-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.exam-scope-admin .teacher-assignment-action {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #cfe6d5;
+  border-radius: 11px;
+  color: #166534;
+  background: #ffffff;
+  cursor: pointer;
+  text-decoration: none;
+  transition: color .15s ease, background .15s ease, border-color .15s ease, transform .15s ease;
+}
+
+.exam-scope-admin .teacher-assignment-action:hover,
+.exam-scope-admin .teacher-assignment-action:focus-visible {
+  border-color: #15803d;
+  color: #ffffff;
+  background: #15803d;
+  outline: none;
+  transform: translateY(-1px);
+}
+
+.exam-scope-admin .teacher-assignment-action--edit {
+  color: #2563eb;
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+
+.exam-scope-admin .teacher-assignment-action--edit:hover,
+.exam-scope-admin .teacher-assignment-action--edit:focus-visible {
+  border-color: #2563eb;
+  background: #2563eb;
+}
+
+.exam-scope-admin .teacher-assignment-action--delete {
+  color: #dc2626;
+  border-color: #fecaca;
+  background: #fff1f2;
+}
+
+.exam-scope-admin .teacher-assignment-action--delete:hover,
+.exam-scope-admin .teacher-assignment-action--delete:focus-visible {
+  border-color: #dc2626;
+  background: #dc2626;
+}
+
+.exam-scope-admin .teacher-assignment-empty {
+  margin: 0 18px 18px;
+}
+
+@media (max-width: 620px) {
+  .exam-scope-admin .teacher-assignment-grid {
+    gap: 13px;
+    padding: 0 12px 12px;
+  }
+
+  .exam-scope-admin .teacher-assignment-card-head {
+    padding: 14px;
+  }
+
+  .exam-scope-admin .teacher-assignment-avatar {
+    width: 50px;
+    height: 50px;
+    flex-basis: 50px;
+    border-radius: 15px;
+  }
+
+  .exam-scope-admin .teacher-assignment-total {
+    flex-basis: 55px;
+    min-height: 50px;
+  }
+
+  .exam-scope-admin .teacher-assignment-total strong {
+    font-size: 1.15rem;
+  }
+
+  .exam-scope-admin .teacher-assignment-list {
+    padding: 3px 14px 7px;
+  }
+
+  .exam-scope-admin .teacher-scope-row {
+    grid-template-columns: 26px minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+  }
+
+  .exam-scope-admin .teacher-scope-actions {
+    grid-column: 2;
+    justify-content: space-between;
+    margin-top: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exam-scope-admin .teacher-assignment-card,
+  .exam-scope-admin .teacher-assignment-action {
+    transition: none;
+  }
+}

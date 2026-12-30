@@ -3,6 +3,7 @@
 {% block teacher_content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry.css', v='core-exam-registry-v1') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-overrides.css', v='exam-limit-dialog-v1-2bcd9fd') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-attachments.css', v='multi-file-v1') }}">
 <style>.exam-registry-shell .exam-form-summary{grid-template-columns:repeat(4,minmax(0,1fr));position:static;min-height:94px}.exam-registry-shell .exam-form-summary__limit{grid-column:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;margin:0;padding:0;border:0}.exam-registry-shell .exam-form-summary__limit strong{display:block}.exam-registry-shell .exam-form-inline-error{display:flex;align-items:flex-start;gap:9px;margin:18px 24px 0;padding:12px 14px;border:1px solid #fecdd3;border-radius:13px;background:#fff1f2;color:#b4232e;font-weight:800;line-height:1.45}.exam-registry-shell .exam-form-inline-error i{padding-top:2px}.exam-registry-shell .exam-form-hint{margin:0 24px 16px;color:#b4232e;font-size:.84rem;font-weight:800}.exam-registry-shell .exam-form-summary:not(.is-over-limit):not(.is-under-limit) .exam-form-summary__limit{color:#08785e}.exam-registry-shell .exam-form-summary.is-over-limit .exam-form-summary__limit{color:#b4232e}.exam-registry-shell .exam-form-summary.is-under-limit .exam-form-summary__limit{color:#9a6700}@media(max-width:650px){.exam-registry-shell .exam-form-summary{grid-template-columns:repeat(2,minmax(0,1fr));min-height:120px}}</style>
 <section class="exam-registry-shell exam-registry-shell--narrow">
   {% set form_state = form_state|default({}) %}
@@ -33,12 +34,18 @@
       <label><span>Muddada (daqiiqo) <span class="exam-required" aria-hidden="true">*</span></span><input name="duration_minutes" type="number" min="1" max="600" value="{{ form_state.get('duration_minutes') or (submission.duration_minutes if submission else '') }}" placeholder="120"></label>
       <label class="exam-form-wide"><span>Cinwaanka warqadda <span class="exam-required" aria-hidden="true">*</span></span><input name="title" value="{{ form_state.get('title') or (submission.title if submission else '') }}" placeholder="Waxaa si automatic ah looga dhisi karaa imtixaan + maaddo + fasal" required></label>
     </div>
+    <section class="exam-form-section-editor exam-upload-editor">
+      <div class="exam-form-eyebrow"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Warqadaha imtixaanka</div>
+      <label class="exam-upload-drop" for="form-paper"><span><i class="fa-solid fa-files" aria-hidden="true"></i><b>Dooro hal ama dhowr fayl</b><small>PDF, DOC, DOCX, PPT ama PPTX · 2 ama ka badan waa la oggol yahay · wadarta ugu badnaan 50 MB</small></span><input id="form-paper" name="paper" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx" multiple required></label>
+      <div id="form-upload-preview" class="exam-upload-preview" hidden><i class="fa-solid fa-layer-group" aria-hidden="true"></i><div><b id="form-upload-name">Faylasha la doortay</b><small id="form-upload-meta"></small><ul id="form-upload-list"></ul></div></div>
+      <p id="form-upload-error" class="exam-upload-error" role="alert"></p>
+    </section>
     <section class="exam-form-section-editor">
       <div class="exam-form-section-editor__heading"><div><span class="exam-form-eyebrow"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i> Qaab-dhismeedka</span><h3>Qaybaha imtixaanka</h3></div><label><span>Tirada qaybaha <span class="exam-required" aria-hidden="true">*</span></span><select id="form-section-count" required><option value="">Dooro 1 ilaa 10</option>{% for number in range(1, 11) %}<option value="{{ number }}">{{ number }}</option>{% endfor %}</select></label></div>
       <div id="form-parts" class="exam-form-parts"></div>
     </section>
     <section class="exam-form-section-editor">
-      <div class="exam-form-eyebrow"><i class="fa-solid fa-star" aria-hidden="true"></i> Darajooyinka kale</div>
+      <div class="exam-form-eyebrow"><i class="fa-solid fa-star" aria-hidden="true"></i> Darajooyinka kale <small>(ikhtiyaari)</small></div>
       <div id="form-extra" class="exam-form-extra"></div>
       <button type="button" class="exam-form-add" id="form-add-extra"><i class="fa-solid fa-plus" aria-hidden="true"></i> Ku dar darajo kale</button>
     </section>
@@ -145,6 +152,12 @@
   const limitDialogTotal = document.getElementById('exam-limit-dialog-total');
   const limitDialogLimit = document.getElementById('exam-limit-dialog-limit');
   const submitButton = form.querySelector('button[type="submit"]');
+  const uploadInput = document.getElementById('form-paper');
+  const uploadPreview = document.getElementById('form-upload-preview');
+  const uploadName = document.getElementById('form-upload-name');
+  const uploadMeta = document.getElementById('form-upload-meta');
+  const uploadList = document.getElementById('form-upload-list');
+  const uploadError = document.getElementById('form-upload-error');
   const scopeRows = {{ assignment_scopes|default([])|tojson }};
   const initialSections = {{ (submission.exam_sections if submission else form_state.get('sections', []))|tojson }};
   const initialExtras = {{ (submission.other_marks if submission else form_state.get('other_marks', []))|tojson }};
@@ -152,6 +165,24 @@
   const questionTypes = ['Doorasho','Run iyo been','Buuxi meelaha banaan','Isku aadin','Jawaab gaaban','Sharaxaad','Xisaabin'];
   const colors = ['#3b82f6','#8b5cf6','#ec4899','#f59e0b','#10b981'];
   const format = value => Number(value || 0).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+  const formatBytes = bytes => bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+  const allowedUpload = /\.(pdf|docx?|pptx?)$/i;
+  const maxUploadBytes = 50 * 1024 * 1024;
+  const resetUploadPreview = () => { uploadPreview.hidden = true; uploadName.textContent = 'Faylasha la doortay'; uploadMeta.textContent = ''; uploadList.replaceChildren(); };
+  const updateUploadPreview = () => {
+    const items = [...(uploadInput.files || [])];
+    uploadError.textContent = '';
+    if (!items.length) { resetUploadPreview(); return false; }
+    const total = items.reduce((sum, item) => sum + item.size, 0);
+    if (items.some(item => !allowedUpload.test(item.name))) { uploadError.textContent = 'Faylasha waa inay noqdaan PDF, Word ama PowerPoint.'; uploadInput.value = ''; resetUploadPreview(); return false; }
+    if (total > maxUploadBytes) { uploadError.textContent = 'Wadarta faylasha hal gudbin kama weynaan karto 50 MB.'; uploadInput.value = ''; resetUploadPreview(); return false; }
+    uploadPreview.hidden = false;
+    uploadName.textContent = items.length === 1 ? items[0].name : `${items.length} fayl ayaa la doortay`;
+    uploadMeta.textContent = `${items.length} fayl · ${formatBytes(total)} / 50 MB`;
+    uploadList.replaceChildren(...items.map(item => { const li = document.createElement('li'); li.textContent = `${item.name} · ${formatBytes(item.size)}`; return li; }));
+    return true;
+  };
+  uploadInput.addEventListener('change', updateUploadPreview);
   let totalsOverLimit = false;
   let totalsUnderLimit = false;
   const currentMarkingLimit = () => {
@@ -202,10 +233,11 @@
     });
     let extrasTotal = 0;
     const extras = [...extra.children].map(item => {
+      const name = item.querySelector('.form-extra-name').value.trim();
       const marks = Number(item.querySelector('.form-extra-mark').value || 0);
       extrasTotal += marks;
-      return {name: item.querySelector('.form-extra-name').value.trim(), marks};
-    });
+      return {name, marks};
+    }).filter(item => item.name || item.marks > 0);
     const total = questionMarksTotal + extrasTotal;
     totalQuestions.textContent = format(questionsTotal);
     questionMarks.textContent = format(questionMarksTotal);
@@ -253,7 +285,7 @@
   const addExtra = (data = {}) => {
     const item = document.createElement('div');
     item.className = 'exam-form-extra__row';
-    item.innerHTML = '<input class="form-extra-name" type="text" placeholder="Magaca darajada" required><input class="form-extra-mark" type="number" inputmode="decimal" min="0" max="1000" step="0.01" placeholder="0" required><button type="button" class="exam-form-remove" aria-label="Ka saar"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>';
+    item.innerHTML = '<input class="form-extra-name" type="text" placeholder="Magaca darajada"><input class="form-extra-mark" type="number" inputmode="decimal" min="0" max="1000" step="0.01" placeholder="0"><button type="button" class="exam-form-remove" aria-label="Ka saar"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>';
     item.querySelector('.form-extra-name').value = data.name || '';
     item.querySelector('.form-extra-mark').value = data.marks ?? '';
     item.querySelector('.exam-form-remove').addEventListener('click', () => { item.remove(); updateTotals(); });
@@ -271,10 +303,24 @@
   ['exam-year', 'exam-name', 'exam-level', 'exam-class', 'exam-subject'].forEach(id => document.getElementById(id).addEventListener('change', updateTotals));
   form.addEventListener('submit', event => {
     updateTotals();
+    if (!updateUploadPreview()) {
+      event.preventDefault();
+      uploadError.textContent = uploadError.textContent || 'Ugu yaraan hal fayl imtixaan waa qasab.';
+      return;
+    }
     const total = Number(grandTotalInput.value || 0);
     const limit = currentMarkingLimit();
     const mismatch = limit !== null && Math.abs(total - limit) > 0.0001;
-    if (!parts.children.length || !total || mismatch) {
+    const unnamedExtra = [...extra.children].some(item => {
+      const name = item.querySelector('.form-extra-name').value.trim();
+      const marks = Number(item.querySelector('.form-extra-mark').value || 0);
+      return !name && marks > 0;
+    });
+    if (unnamedExtra) {
+      event.preventDefault();
+      hint.textContent = 'Darajo kasta oo dhibco leh magac sii ama ka saar.';
+      hint.hidden = false;
+    } else if (!parts.children.length || !total || mismatch) {
       event.preventDefault();
       if (mismatch) {
         showLimitDialog(limit, total);

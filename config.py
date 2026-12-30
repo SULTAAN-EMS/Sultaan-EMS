@@ -212,6 +212,11 @@ class Config:
     MAX_CONTENT_LENGTH = int(
         os.getenv("MAX_CONTENT_LENGTH", str(5 * 1024 * 1024))
     )
+    # Exam submissions allow several attachments with a 50 MB total payload;
+    # keep a small multipart overhead above that route-specific limit.
+    EXAM_UPLOAD_REQUEST_BYTES = int(
+        os.getenv("EXAM_UPLOAD_REQUEST_BYTES", str(60 * 1024 * 1024))
+    )
 
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"

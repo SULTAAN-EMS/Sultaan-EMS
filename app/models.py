@@ -2798,6 +2798,12 @@ class SchoolExamSubmission(TimestampMixin, db.Model):
     reviewer_portal_account = db.relationship("SchoolExamPortalAccount", foreign_keys=[reviewer_portal_account_id])
     printed_by = db.relationship("User", foreign_keys=[printed_by_id])
     printed_by_portal_account = db.relationship("SchoolExamPortalAccount", foreign_keys=[printed_by_portal_account_id])
+    attachments = db.relationship(
+        "SchoolExamSubmissionAttachment",
+        back_populates="submission",
+        cascade="all, delete-orphan",
+        order_by="SchoolExamSubmissionAttachment.sort_order",
+    )
     events = db.relationship(
         "SchoolExamSubmissionEvent",
         back_populates="submission",
@@ -2829,6 +2835,37 @@ class SchoolExamSubmission(TimestampMixin, db.Model):
         Index("idx_school_exam_submission_queue", "status", "submitted_at", "id"),
         Index("idx_school_exam_submission_scope", "academic_year_id", "exam_id", "academic_class_id", "subject_id"),
         Index("idx_school_exam_submission_teacher_updated", "teacher_id", "updated_at", "id"),
+    )
+
+
+class SchoolExamSubmissionAttachment(TimestampMixin, db.Model):
+    """Additional files attached to a core exam submission.
+
+    The original file remains in ``SchoolExamSubmission`` for compatibility;
+    this table stores the second and subsequent files without duplicating the
+    primary binary.
+    """
+
+    __tablename__ = "school_exam_submission_attachments"
+
+    id = db.Column(db.Integer, primary_key=True)
+    submission_id = db.Column(
+        db.Integer,
+        db.ForeignKey("school_exam_submissions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    sort_order = db.Column(db.Integer, nullable=False, default=2)
+    storage_path = db.Column(db.String(400), nullable=False)
+    original_filename = db.Column(db.String(255), nullable=False)
+    mime_type = db.Column(db.String(120), nullable=True)
+    file_size_bytes = db.Column(db.BigInteger, nullable=False, default=0)
+    file_blob = db.Column(db.LargeBinary, nullable=True)
+
+    submission = db.relationship("SchoolExamSubmission", back_populates="attachments")
+
+    __table_args__ = (
+        Index("idx_school_exam_submission_attachment_order", "submission_id", "sort_order", "id"),
     )
 
 

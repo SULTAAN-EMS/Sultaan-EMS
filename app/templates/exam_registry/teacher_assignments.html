@@ -2,50 +2,124 @@
 {% block page_title %}Xilsaarista macallimiinta{% endblock %}
 {% block admin_content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-portal.css', v='portal-isolation-v2-4564661') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-assignment-cards.css', v='teacher-assignment-cards-v2') }}">
 <section class="exam-accounts-shell exam-scope-admin">
-  <header class="exam-accounts-hero"><div><span class="portal-kicker"><i class="fa-solid fa-sliders"></i> TAYSIIR CORE · EXAM REGISTRY</span><h1>Xilsaarista macallimiinta</h1><p>Macallin kasta waxaa loo sameeyaa isku-dar sax ah: Heer + Fasal + Maaddo + Imtixaan.</p></div></header>
+  <header class="exam-accounts-hero"><div><h1>WAAXDA XILSAARISTA MACALLIMIINTA EE IMTIXAAN SOO GUDBINTA</h1><p>Macallin kasta waxaa loo sameeyaa isku-dar sax ah: Heer + Fasal + Maaddo + Imtixaan.</p></div></header>
   <section class="portal-panel">
-    <div class="portal-panel-head"><div><span class="portal-kicker">EXACT TEACHER SCOPE</span><h2>Samee xilsaaris cusub</h2></div><a class="portal-link-button" href="{{ url_for('exam_registry_admin.portal_accounts') }}"><i class="fa-solid fa-user-shield"></i> Portal accounts</a></div>
-    <form method="post" class="scope-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label>Macallin<select name="teacher_id" required><option value="">Dooro macallin</option>{% for item in teachers %}<option value="{{ item.id }}">{{ item.full_name }} · {{ item.teacher_code }}</option>{% endfor %}</select></label>
-      <label>Sanad-dugsiyeed<select id="assignment-year" name="academic_year_id" required><option value="">Dooro sanad</option>{% for item in years %}<option value="{{ item.id }}" {% if item.is_current %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
-      <label>Nuuca imtixaanka<select id="assignment-exam" name="exam_id" required><option value="">Marka hore dooro sanad</option>{% for item in exams %}<option value="{{ item.id }}" data-year-id="{{ item.academic_year_id }}">{{ item.name }}</option>{% endfor %}</select></label>
-      <label>Heer<select id="assignment-level" name="academic_level_id" required><option value="">Marka hore dooro sanad</option>{% for item in year_levels %}<option value="{{ item.id }}" data-year-id="{{ item.academic_year_id }}">{{ item.name }}</option>{% endfor %}</select></label>
-      <label>Fasal<select id="assignment-class" name="academic_class_id" required><option value="">Marka hore dooro heer</option>{% for item in year_classes %}<option value="{{ item.id }}" data-year-id="{{ item.academic_year_level.academic_year_id }}" data-level-id="{{ item.academic_year_level_id }}">{{ item.name }} · {{ item.academic_year_level.name }}</option>{% endfor %}</select></label>
-      <label>Maaddo<select id="assignment-subject" name="subject_id" required><option value="">Marka hore dooro heer</option>{% for item in year_subjects %}<option value="{{ item.id }}" data-year-id="{{ item.academic_year_level.academic_year_id }}" data-level-id="{{ item.academic_year_level_id }}">{{ item.name }} · {{ item.academic_year_level.name }}</option>{% endfor %}</select></label>
-      <button class="portal-submit" type="submit"><i class="fa-solid fa-link"></i> Kaydi xilsaarista</button>
+    <div class="portal-panel-head"><div><span class="portal-kicker">EXACT TEACHER SCOPE</span><h2>{{ 'Wax ka beddel xilsaarista' if editing_assignment else 'Samee xilsaaris cusub' }}</h2></div><div class="teacher-assignment-form-actions">{% if editing_assignment %}<a class="portal-link-button portal-link-button--muted" href="{{ url_for('exam_registry_admin.teacher_assignments') }}"><i class="fa-solid fa-xmark"></i> Ka noqo</a>{% endif %}<a class="portal-link-button" href="{{ url_for('exam_registry_admin.portal_accounts') }}"><i class="fa-solid fa-user-shield"></i> Portal accounts</a></div></div>
+    <form method="post" class="scope-form" id="teacher-assignment-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if editing_assignment %}<input type="hidden" name="assignment_id" value="{{ editing_assignment.id }}">{% endif %}
+      <label class="scope-teacher-field">Macallin<select name="teacher_id" required><option value="">Dooro macallin</option>{% for item in teachers %}<option value="{{ item.id }}" {% if editing_scope.get('teacher_id') == item.id %}selected{% endif %}>{{ item.full_name }} · {{ item.teacher_code }}</option>{% endfor %}</select></label>
+      <div class="assignment-scopes" id="assignment-scopes">
+        <div class="assignment-scope-row" data-scope-row>
+          <div class="assignment-scope-row-head"><strong data-scope-title>Scope 1</strong><button class="scope-remove" type="button" data-remove-scope title="Ka saar scope" aria-label="Ka saar scope" {% if editing_assignment %}hidden{% endif %}><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+          <label>Sanad-dugsiyeed<select class="scope-year" name="academic_year_id" required><option value="">Dooro sanad</option>{% for item in years %}<option value="{{ item.id }}" {% if editing_scope.get('academic_year_id') == item.id or (not editing_assignment and item.is_current) %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+          <label>Nuuca imtixaanka<select class="scope-exam" name="exam_id" required><option value="">Marka hore dooro sanad</option>{% for item in exams %}<option value="{{ item.id }}" data-year-id="{{ item.academic_year_id }}" {% if editing_scope.get('exam_id') == item.id %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+          <label>Heer<select class="scope-level" name="academic_level_id" required><option value="">Marka hore dooro sanad</option>{% for item in year_levels %}<option value="{{ item.id }}" data-year-id="{{ item.academic_year_id }}" data-legacy-level-id="{{ item.legacy_level_id or '' }}" {% if editing_scope.get('academic_level_id') == item.id %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+          <label>Fasal<select class="scope-class" name="academic_class_id" required><option value="">Marka hore dooro heer</option>{% for item in year_classes %}<option value="{{ item.id }}" data-year-id="{{ item.academic_year_level.academic_year_id }}" data-level-id="{{ item.academic_year_level_id }}" data-legacy-level-id="{{ item.academic_year_level.legacy_level_id or '' }}" data-legacy-class-id="{{ item.legacy_class_id or '' }}" {% if editing_scope.get('academic_class_id') == item.id %}selected{% endif %}>{{ item.name }} · {{ item.academic_year_level.name }}</option>{% endfor %}</select></label>
+          <label>Maaddo<select class="scope-subject" name="subject_id" required><option value="">Marka hore dooro heer</option>{% for item in year_subjects %}<option value="{{ item.id }}" data-year-id="{{ item.academic_year_level.academic_year_id }}" data-level-id="{{ item.academic_year_level_id }}" data-legacy-level-id="{{ item.academic_year_level.legacy_level_id or '' }}" data-legacy-subject-id="{{ item.legacy_subject_id or '' }}" {% if editing_scope.get('subject_id') == item.id %}selected{% endif %}>{{ item.name }} · {{ item.academic_year_level.name }}</option>{% endfor %}</select></label>
+        </div>
+      </div>
+      <div class="scope-form-toolbar">
+        {% if not editing_assignment %}<button class="scope-add" type="button" id="add-assignment-scope"><i class="fa-solid fa-plus" aria-hidden="true"></i> Ku dar scope kale</button>{% endif %}
+        <button class="portal-submit" type="submit"><i class="fa-solid {{ 'fa-rotate' if editing_assignment else 'fa-link' }}"></i> {{ 'Cusboonaysii xilsaarista' if editing_assignment else 'Kaydi dhammaan scopes-ka' }}</button>
+      </div>
     </form>
   </section>
-  <section class="portal-panel"><div class="portal-panel-head"><div><span class="portal-kicker">ACTIVE + INACTIVE</span><h2>Liiska xilsaarista saxda ah</h2></div><span class="portal-count">{{ assignments|length }} assignment</span></div>
-    <div class="scope-table-wrap"><table class="portal-table"><thead><tr><th>Macallin</th><th>Imtixaan / Sanad</th><th>Heer</th><th>Fasal</th><th>Maaddo</th><th>Xaalad</th><th></th></tr></thead><tbody>
-      {% for item in assignments %}<tr><td><strong>{{ item.teacher.full_name }}</strong><small>{{ item.teacher.teacher_code }}</small></td><td><strong>{{ item.exam.name }}</strong><small>{{ item.academic_year.name }}</small></td><td>{{ item.academic_level.name }}</td><td>{{ item.school_class.name }}</td><td>{{ item.subject.name }}</td><td><span class="portal-status portal-status--{{ 'green' if item.is_active else 'amber' }}">{{ 'Active' if item.is_active else 'Joojin' }}</span></td><td><form method="post" action="{{ url_for('exam_registry_admin.toggle_teacher_assignment', assignment_id=item.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="portal-icon-button" type="submit" title="Beddel xaaladda" aria-label="Beddel xaaladda"><i class="fa-solid fa-power-off"></i></button></form></td></tr>
-      {% else %}<tr><td colspan="7"><div class="portal-empty"><i class="fa-solid fa-link-slash"></i><strong>Weli xilsaaris sax ah lama samayn</strong><span>Macallinku ma gudbin karo paper ilaa assignment-kan la sameeyo.</span></div></td></tr>{% endfor %}
-    </tbody></table></div>
+  <section class="portal-panel teacher-assignment-panel">
+    <div class="portal-panel-head">
+      <div><span class="portal-kicker">ACTIVE + INACTIVE</span><h2>Liiska xilsaarista saxda ah</h2><p class="teacher-assignment-subtitle">Macallin kasta ka eeg dhammaan heerarka, fasallada, maaddooyinka iyo imtixaannada loo xilsaaray.</p></div>
+      <span class="portal-count">{{ teacher_cards|length }} macallin · {{ assignments|length }} xilsaaris</span>
+    </div>
+    {% if teacher_cards %}
+    <div class="teacher-assignment-grid">
+      {% for card in teacher_cards %}
+      <article class="teacher-assignment-card">
+        <header class="teacher-assignment-card-head">
+          <div class="teacher-assignment-avatar">
+            {% if card.teacher.photo_path %}
+              <img src="{{ asset_url(card.teacher.photo_path) }}" alt="{{ card.teacher.full_name }}">
+            {% else %}
+              <i class="fa-solid fa-chalkboard-user" aria-hidden="true"></i>
+            {% endif %}
+          </div>
+          <div class="teacher-assignment-identity">
+            <span class="teacher-assignment-kicker"><i class="fa-solid fa-user-check" aria-hidden="true"></i> MACALLIN</span>
+            <div class="teacher-assignment-identity-line">
+              <h3>{{ card.teacher.full_name }}</h3>
+              <p>{{ card.teacher.teacher_code }}</p>
+              <small class="teacher-assignment-updated"><i class="fa-regular fa-clock" aria-hidden="true"></i> {{ card.last_updated|ssn_somalia_datetime if card.last_updated else 'Waqti lama hayo' }}</small>
+            </div>
+          </div>
+          <div class="teacher-assignment-total"><strong>{{ card.assignments|length }}</strong><span>xilsaaris</span></div>
+          <button class="teacher-assignment-card-toggle" type="button" data-teacher-card-toggle aria-expanded="false" aria-controls="teacher-assignment-list-{{ card.teacher.id }}" title="Eeg xilsaarista" aria-label="Eeg xilsaarista">
+            <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+          </button>
+        </header>
+        <div class="teacher-assignment-list" id="teacher-assignment-list-{{ card.teacher.id }}" hidden>
+          {% for item in card.assignments %}
+          <div class="teacher-scope-row">
+            <span class="teacher-scope-number">{{ loop.index }}</span>
+            <div class="teacher-scope-main">
+              <div class="teacher-scope-subject"><i class="fa-solid fa-book-open" aria-hidden="true"></i><strong>{{ item.subject.name }}</strong></div>
+              <div class="teacher-scope-meta">
+                <span><i class="fa-solid fa-layer-group" aria-hidden="true"></i>{{ item.academic_level.name }}</span>
+                <span><i class="fa-solid fa-chalkboard" aria-hidden="true"></i>{{ item.school_class.name }}</span>
+                <span><i class="fa-solid fa-file-lines" aria-hidden="true"></i>{{ item.exam.name }}</span>
+                <span><i class="fa-regular fa-calendar" aria-hidden="true"></i>{{ item.academic_year.name }}</span>
+              </div>
+            </div>
+            <div class="teacher-scope-actions">
+              <a class="teacher-assignment-action teacher-assignment-action--edit" href="{{ url_for('exam_registry_admin.teacher_assignments', edit=item.id) }}" title="Wax ka beddel xilsaarista" aria-label="Wax ka beddel xilsaarista"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></a>
+              <form method="post" action="{{ url_for('exam_registry_admin.delete_teacher_assignment', assignment_id=item.id) }}" onsubmit="return confirm('Ma tirtirtaa xilsaaristan?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="teacher-assignment-action teacher-assignment-action--delete" type="submit" title="Tirtir xilsaarista" aria-label="Tirtir xilsaarista"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
+              </form>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="portal-empty teacher-assignment-empty"><i class="fa-solid fa-link-slash" aria-hidden="true"></i><strong>Weli xilsaaris sax ah lama samayn</strong><span>Macallinku ma gudbin karo paper ilaa assignment-kan la sameeyo.</span></div>
+    {% endif %}
   </section>
 </section>
 <script>
 (() => {
-  const year = document.getElementById('assignment-year');
-  const exam = document.getElementById('assignment-exam');
-  const level = document.getElementById('assignment-level');
-  const schoolClass = document.getElementById('assignment-class');
-  const subject = document.getElementById('assignment-subject');
-  if (!year || !exam || !level || !schoolClass || !subject) return;
+  const form = document.getElementById('teacher-assignment-form');
+  const scopesRoot = document.getElementById('assignment-scopes');
+  const firstRow = scopesRoot?.querySelector('[data-scope-row]');
+  if (!form || !scopesRoot || !firstRow) return;
 
-  // Read the server-rendered options once. Rebuilding from the live select
-  // would lose the source options after the first filter pass.
+  const editing = Boolean(form.querySelector('input[name="assignment_id"]'));
   const readOptions = (select) => Array.from(select.options).slice(1).map(option => ({
     value: String(option.value),
     text: option.textContent,
     yearId: String(option.dataset.yearId || ''),
-    levelId: String(option.dataset.levelId || '')
+    levelId: String(option.dataset.levelId || ''),
+    legacyLevelId: String(option.dataset.legacyLevelId || ''),
+    legacyClassId: String(option.dataset.legacyClassId || ''),
+    legacySubjectId: String(option.dataset.legacySubjectId || '')
   }));
-  const options = {
-    exams: readOptions(exam),
-    levels: readOptions(level),
-    classes: readOptions(schoolClass),
-    subjects: readOptions(subject)
+  const sourceOptions = {
+    exams: readOptions(firstRow.querySelector('.scope-exam')),
+    levels: readOptions(firstRow.querySelector('.scope-level')),
+    classes: readOptions(firstRow.querySelector('.scope-class')),
+    subjects: readOptions(firstRow.querySelector('.scope-subject'))
   };
+  const reservedAssignmentKeys = new Set({{ reserved_assignment_keys|tojson }});
+  const defaultYear = String(firstRow.querySelector('.scope-year').value || '');
+
+  const getSelects = (row) => ({
+    year: row.querySelector('.scope-year'),
+    exam: row.querySelector('.scope-exam'),
+    level: row.querySelector('.scope-level'),
+    schoolClass: row.querySelector('.scope-class'),
+    subject: row.querySelector('.scope-subject')
+  });
   const rebuild = (select, items, placeholder, selectedValue = '') => {
     select.innerHTML = '';
     const empty = document.createElement('option');
@@ -58,44 +132,161 @@
       option.textContent = item.text;
       option.dataset.yearId = item.yearId;
       option.dataset.levelId = item.levelId;
+      if (item.legacyLevelId) option.dataset.legacyLevelId = item.legacyLevelId;
+      if (item.legacyClassId) option.dataset.legacyClassId = item.legacyClassId;
+      if (item.legacySubjectId) option.dataset.legacySubjectId = item.legacySubjectId;
       select.appendChild(option);
     });
     if (selectedValue && items.some(item => item.value === String(selectedValue))) {
       select.value = String(selectedValue);
     }
   };
-  const selectedYearId = () => String(year.value || '');
-  const refreshExams = () => {
-    const yearId = selectedYearId();
-    rebuild(exam, options.exams.filter(item => !yearId || item.yearId === yearId), yearId ? 'Dooro imtixaan' : 'Marka hore dooro sanad');
+  const scopeValues = (row) => {
+    const selects = getSelects(row);
+    return {
+      year: String(selects.year.value || ''),
+      exam: String(selects.exam.value || ''),
+      level: String(selects.level.value || ''),
+      schoolClass: String(selects.schoolClass.value || ''),
+      subject: String(selects.subject.value || '')
+    };
   };
-  const refreshLevels = () => {
-    const yearId = selectedYearId();
-    const levelId = String(level.value || '');
-    rebuild(level, options.levels.filter(item => !!yearId && item.yearId === yearId), yearId ? 'Dooro heer' : 'Marka hore dooro sanad', levelId);
+  const scopeKey = (row) => {
+    const values = scopeValues(row);
+    const level = sourceOptions.levels.find(item => item.value === values.level);
+    const schoolClass = sourceOptions.classes.find(item => item.value === values.schoolClass);
+    const subject = sourceOptions.subjects.find(item => item.value === values.subject);
+    if (!values.year || !values.exam || !level || !schoolClass || !subject) return '';
+    return [values.year, values.exam, level.legacyLevelId, schoolClass.legacyClassId, subject.legacySubjectId].join(':');
   };
-  const refreshDependents = () => {
-    // The selected year-level is already year-scoped. Use its id as the
-    // canonical join key so duplicate display names across years cannot make
-    // the dependent selects appear empty.
-    const activeLevelId = String(level.value || '');
-    rebuild(schoolClass, options.classes.filter(item => !!activeLevelId && item.levelId === activeLevelId), activeLevelId ? 'Dooro fasal' : 'Marka hore dooro heer');
-    rebuild(subject, options.subjects.filter(item => !!activeLevelId && item.levelId === activeLevelId), activeLevelId ? 'Dooro maaddo' : 'Marka hore dooro heer');
+  const keysUsedByOtherRows = (row) => new Set(
+    Array.from(scopesRoot.querySelectorAll('[data-scope-row]'))
+      .filter(item => item !== row)
+      .map(scopeKey)
+      .filter(Boolean)
+  );
+  const refreshRow = (row, overrides = {}) => {
+    const selects = getSelects(row);
+    const current = scopeValues(row);
+    const values = { ...current, ...overrides };
+    const yearId = String(selects.year.value || '');
+    rebuild(selects.exam, sourceOptions.exams.filter(item => !yearId || item.yearId === yearId), yearId ? 'Dooro imtixaan' : 'Marka hore dooro sanad', values.exam);
+    rebuild(selects.level, sourceOptions.levels.filter(item => !!yearId && item.yearId === yearId), yearId ? 'Dooro heer' : 'Marka hore dooro sanad', values.level);
+
+    const activeLevelId = String(selects.level.value || '');
+    const selectedLevel = sourceOptions.levels.find(item => item.value === activeLevelId);
+    const matchingClasses = sourceOptions.classes.filter(item => {
+      if (!yearId || !activeLevelId || item.yearId !== yearId) return false;
+      return item.levelId === activeLevelId || (
+        selectedLevel && selectedLevel.legacyLevelId && item.legacyLevelId === selectedLevel.legacyLevelId
+      );
+    });
+    rebuild(selects.schoolClass, matchingClasses, activeLevelId ? 'Dooro fasal' : 'Marka hore dooro heer', values.schoolClass);
+
+    const selectedClass = sourceOptions.classes.find(item => item.value === String(selects.schoolClass.value || ''));
+    const scopeIsReady = Boolean(selectedLevel && selectedClass && yearId && selects.exam.value);
+    const pendingKeys = keysUsedByOtherRows(row);
+    const visibleSubjects = sourceOptions.subjects.filter(item => {
+      if (!yearId || !activeLevelId || item.yearId !== yearId) return false;
+      if (item.levelId !== activeLevelId && (!selectedLevel || !selectedLevel.legacyLevelId || item.legacyLevelId !== selectedLevel.legacyLevelId)) return false;
+      if (!scopeIsReady) return true;
+      const key = [yearId, selects.exam.value, selectedLevel.legacyLevelId, selectedClass.legacyClassId, item.legacySubjectId].join(':');
+      return !reservedAssignmentKeys.has(key) && !pendingKeys.has(key);
+    });
+    rebuild(selects.subject, visibleSubjects, scopeIsReady && !visibleSubjects.length ? 'Maaddooyinkan hore ayaa loo xilsaaray' : (activeLevelId ? 'Dooro maaddo' : 'Marka hore dooro heer'), values.subject);
   };
-  year.addEventListener('change', () => { exam.value = ''; level.value = ''; schoolClass.value = ''; subject.value = ''; refreshExams(); refreshLevels(); refreshDependents(); });
-  level.addEventListener('change', () => { schoolClass.value = ''; subject.value = ''; refreshDependents(); });
-  refreshExams();
-  refreshLevels();
-  refreshDependents();
+  const refreshAllRows = () => Array.from(scopesRoot.querySelectorAll('[data-scope-row]')).forEach(row => refreshRow(row));
+  const syncRowLabels = () => {
+    const rows = Array.from(scopesRoot.querySelectorAll('[data-scope-row]'));
+    rows.forEach((row, index) => {
+      row.querySelector('[data-scope-title]').textContent = `Scope ${index + 1}`;
+      const remove = row.querySelector('[data-remove-scope]');
+      if (remove) remove.hidden = editing || rows.length === 1;
+    });
+  };
+  const bindRow = (row) => {
+    if (row.dataset.bound === 'true') return;
+    const selects = getSelects(row);
+    selects.year.addEventListener('change', () => refreshRow(row, { exam: '', level: '', schoolClass: '', subject: '' }));
+    selects.exam.addEventListener('change', () => refreshRow(row, { subject: '' }));
+    selects.level.addEventListener('change', () => refreshRow(row, { schoolClass: '', subject: '' }));
+    selects.schoolClass.addEventListener('change', () => refreshRow(row, { subject: '' }));
+    row.querySelector('[data-remove-scope]')?.addEventListener('click', () => {
+      if (scopesRoot.querySelectorAll('[data-scope-row]').length <= 1) return;
+      row.remove();
+      syncRowLabels();
+      refreshAllRows();
+    });
+    row.dataset.bound = 'true';
+  };
+
+  bindRow(firstRow);
+  refreshRow(firstRow);
+  document.getElementById('add-assignment-scope')?.addEventListener('click', () => {
+    const existingRows = Array.from(scopesRoot.querySelectorAll('[data-scope-row]'));
+    const previousRow = existingRows[existingRows.length - 1] || firstRow;
+    const previousValues = scopeValues(previousRow);
+    const row = firstRow.cloneNode(true);
+    // The cloned row must receive its own change listeners. Copying the
+    // bound marker from the first row would leave its dependent filters dead.
+    row.removeAttribute('data-bound');
+    const selects = getSelects(row);
+    Object.values(selects).forEach(select => { select.value = ''; });
+    selects.year.value = previousValues.year || defaultYear;
+    scopesRoot.appendChild(row);
+    bindRow(row);
+    syncRowLabels();
+
+    // Keep the shared scope context and move to the next class. The subject
+    // stays empty so the administrator only chooses the new subject.
+    refreshRow(row, {
+      exam: previousValues.exam,
+      level: previousValues.level,
+      schoolClass: '',
+      subject: ''
+    });
+    const classOptions = Array.from(selects.schoolClass.options).slice(1);
+    const previousClassIndex = classOptions.findIndex(option => option.value === previousValues.schoolClass);
+    const nextClass = previousClassIndex >= 0
+      ? classOptions[previousClassIndex + 1]
+      : classOptions[0];
+    if (nextClass) {
+      refreshRow(row, { schoolClass: nextClass.value, subject: '' });
+    }
+  });
+  document.querySelectorAll('[data-teacher-card-toggle]').forEach(toggle => {
+    toggle.addEventListener('click', () => {
+      const card = toggle.closest('.teacher-assignment-card');
+      const list = card?.querySelector('.teacher-assignment-list');
+      if (!card || !list) return;
+      const expanded = !card.classList.contains('is-expanded');
+      card.classList.toggle('is-expanded', expanded);
+      list.hidden = !expanded;
+      toggle.setAttribute('aria-expanded', String(expanded));
+      toggle.setAttribute('aria-label', expanded ? 'Qari xilsaarista' : 'Eeg xilsaarista');
+      toggle.title = expanded ? 'Qari xilsaarista' : 'Eeg xilsaarista';
+    });
+  });
+  syncRowLabels();
 })();
 </script>
 <style>
+.exam-scope-admin.exam-accounts-shell{width:100%;max-width:none;margin:0;padding-left:0;padding-right:0}
+.exam-scope-admin .exam-accounts-hero h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(1.05rem,2vw,2rem)}
 .exam-scope-admin .scope-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:end}
 .exam-scope-admin .scope-form label{display:grid;gap:7px;color:#365b49;font-weight:700;font-size:.85rem}
 .exam-scope-admin .scope-form select{width:100%;min-height:44px;border:1px solid #d8e8d8;border-radius:12px;padding:0 12px;background:#fff;color:#12351f;font:inherit}
-.exam-scope-admin .scope-form .portal-submit{grid-column:1 / -1;justify-self:center;min-height:44px;min-width:240px;margin-top:6px;border:0;border-radius:12px;background:#166534;color:#fff;font-weight:800;cursor:pointer}
+.exam-scope-admin .scope-teacher-field{grid-column:1 / -1}
+.exam-scope-admin .assignment-scopes{display:grid;grid-column:1 / -1;gap:12px}
+.exam-scope-admin .assignment-scope-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;align-items:end;padding:15px;border:1px solid #d8e8d8;border-radius:16px;background:#f8fcfa}
+.exam-scope-admin .assignment-scope-row-head{display:flex;grid-column:1 / -1;align-items:center;justify-content:space-between;color:#166534;font-size:.82rem}
+.exam-scope-admin .scope-remove{width:32px;height:32px;border:1px solid #fecaca;border-radius:10px;color:#dc2626;background:#fff1f2;cursor:pointer}
+.exam-scope-admin .scope-form-toolbar{display:flex;grid-column:1 / -1;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}
+.exam-scope-admin .scope-add{min-height:44px;padding:0 16px;border:1px dashed #79ba8b;border-radius:12px;color:#166534;background:#f1fbf3;font-weight:800;cursor:pointer}
+.exam-scope-admin .scope-form .portal-submit{grid-column:auto;justify-self:center;min-height:44px;min-width:240px;margin-top:0;border:0;border-radius:12px;background:#166534;color:#fff;font-weight:800;cursor:pointer}
 .exam-scope-admin .portal-link-button{display:inline-flex;gap:8px;align-items:center;color:#166534;background:#e3f4e5;border-radius:10px;padding:10px 14px;text-decoration:none;font-weight:800}
 .exam-scope-admin .scope-table-wrap{overflow:auto}.exam-scope-admin .portal-table small{display:block;color:#5d7a66;margin-top:3px}
-@media(max-width:760px){.exam-scope-admin .scope-form{grid-template-columns:1fr}.exam-scope-admin .scope-form .portal-submit{grid-column:1;justify-self:stretch;min-width:0}.exam-scope-admin .portal-panel-head{align-items:flex-start;gap:12px;flex-wrap:wrap}}
+@media(max-width:900px){.exam-scope-admin .assignment-scope-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.exam-scope-admin .scope-form{grid-template-columns:1fr}.exam-scope-admin .assignment-scope-row{grid-template-columns:1fr;padding:12px}.exam-scope-admin .scope-form-toolbar{align-items:stretch;flex-direction:column}.exam-scope-admin .scope-add,.exam-scope-admin .scope-form .portal-submit{width:100%;min-width:0}.exam-scope-admin .portal-panel-head{align-items:flex-start;gap:12px;flex-wrap:wrap}}
 </style>
 {% endblock %}

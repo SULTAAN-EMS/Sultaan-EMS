@@ -31,6 +31,7 @@ from .models import (
     AcademicYearSubject,
     Exam,
     SchoolExamPortalAccount,
+    SchoolExamSubmissionAttachment,
     SchoolExamReviewerScope,
     SchoolExamSubmission,
     SchoolExamSubmissionEvent,
@@ -53,7 +54,8 @@ REVIEW_SESSION_KEY = "school_exam_reviewer_account_id"
 PRINT_SESSION_KEY = "school_exam_printer_account_id"
 
 ALLOWED_PAPER_EXTENSIONS = {"pdf", "doc", "docx", "ppt", "pptx"}
-MAX_PAPER_BYTES = 5 * 1024 * 1024
+MAX_PAPER_BYTES = 50 * 1024 * 1024
+MAX_PAPER_BATCH_BYTES = 50 * 1024 * 1024
 PORTAL_PASSWORD_PATTERN = re.compile(r"^[A-Za-z0-9]+$")
 PAPER_STATUS_LABELS = {
     "draft": "Qabyo",
@@ -154,8 +156,26 @@ def _file_details(upload):
     if size <= 0:
         return None, "Faylka aad gelisay waa madhan yahay."
     if size > MAX_PAPER_BYTES:
-        return None, "Faylka kama weynaan karo 5 MB."
+        return None, "Fayl kasta kama weynaan karo 50 MB."
     return {"original": original, "suffix": suffix, "size": size, "upload": upload}, None
+
+
+def _file_details_list(uploads):
+    """Validate a multi-file exam upload as one bounded submission."""
+    uploads = [upload for upload in (uploads or []) if upload and upload.filename]
+    if not uploads:
+        return None, "Ugu yaraan hal fayl imtixaan waa qasab."
+    details = []
+    total_size = 0
+    for upload in uploads:
+        info, error = _file_details(upload)
+        if error:
+            return None, error
+        details.append(info)
+        total_size += info["size"]
+    if total_size > MAX_PAPER_BATCH_BYTES:
+        return None, "Wadarta faylasha hal gudbin kama weynaan karto 50 MB."
+    return details, None
 
 
 def _save_paper(upload_info):
@@ -165,7 +185,7 @@ def _save_paper(upload_info):
     upload.stream.seek(0)
     body = upload.stream.read(MAX_PAPER_BYTES + 1)
     if len(body) > MAX_PAPER_BYTES:
-        raise ValueError("Faylka kama weynaan karo 5 MB.")
+        raise ValueError("Fayl kasta kama weynaan karo 50 MB.")
     if _exam_paper_r2_enabled():
         key = f"exam-registry/papers/{name}"
         r2_client().put_object(
@@ -181,7 +201,7 @@ def _save_paper(upload_info):
         )
         return path, None
 
-    # Render's instance filesystem is ephemeral. Store the small (5 MB max)
+    # Render's instance filesystem is ephemeral. Store the bounded upload
     # paper in PostgreSQL when R2 is not configured so metadata and file cannot
     # become separated after a restart or deploy. Production should configure
     # R2; this fallback is deliberately retained for local and recovery paths.
@@ -190,6 +210,28 @@ def _save_paper(upload_info):
         len(body), (perf_counter() - started) * 1000,
     )
     return f"db:{uuid4().hex}", body
+
+
+def _save_upload_set(upload_infos):
+    """Save the primary file and any additional files, cleaning up on failure."""
+    saved = []
+    try:
+        for info in upload_infos:
+            storage_path, file_blob = _save_paper(info)
+            saved.append((info, storage_path, file_blob))
+    except Exception:
+        for _, storage_path, _ in saved:
+            _delete_paper(storage_path)
+        raise
+    return saved
+
+
+def _submission_file_source(submission, file_id=None):
+    """Return the primary file or an authorized additional attachment."""
+    if file_id is None:
+        return submission
+    attachment = next((item for item in submission.attachments if item.id == file_id), None)
+    return attachment or abort(404)
 
 
 def _delete_paper(storage_path):
@@ -404,15 +446,25 @@ def _form_structure(max_marks_limit=None):
             raise ValueError("Tirada su'aalaha iyo dhibcaha qayb kasta waa inay noqdaan kuwo macquul ah.")
         section_total += questions * marks
     other_total = 0.0
+    normalized_extras = []
     for extra in extras:
-        if not isinstance(extra, dict) or not (extra.get("name") or "").strip():
-            raise ValueError("Darajo kasta oo kale magac sii ama ka saar.")
+        if not isinstance(extra, dict):
+            raise ValueError("Darajooyinka kale qaab sax ah kuma jiraan.")
+        name = str(extra.get("name") or "").strip()
         try:
-            value = float(str(extra.get("marks")).replace(",", "."))
+            raw_marks = extra.get("marks")
+            value = 0.0 if raw_marks in (None, "") else float(str(raw_marks).replace(",", "."))
         except (TypeError, ValueError):
             raise ValueError("Dhibcaha darajooyinka kale waa inay sax noqdaan.")
         if value < 0 or value > 1000:
             raise ValueError("Dhibcaha darajooyinka kale waa inay u dhexeeyaan 0 iyo 1000.")
+        # Safafka darajooyinka kale waa ikhtiyaari. Saf gebi ahaan madhan ha
+        # noqon qalad; magac ayaa loo baahan yahay marka dhibco la geliyo.
+        if not name and value == 0:
+            continue
+        if not name:
+            raise ValueError("Darajo kasta oo dhibco leh magac sii ama ka saar.")
+        normalized_extras.append({"name": name, "marks": value})
         other_total += value
     total = section_total + other_total
     if total <= 0 or total > 1000:
@@ -426,7 +478,7 @@ def _form_structure(max_marks_limit=None):
                 f"Wadarta dhibcuhu waa inay si buuxda u noqotaa {max_marks_limit:.2f}. "
                 f"Hadda waa {total:.2f}; waxaa ka dhiman {difference:.2f}."
             )
-    return sections, extras, total
+    return sections, normalized_extras, total
 
 
 def _exam_form_state_from_request():
@@ -462,6 +514,7 @@ def _submission_query_for_teacher(teacher):
         joinedload(SchoolExamSubmission.academic_year),
         joinedload(SchoolExamSubmission.school_class).joinedload(AcademicClass.academic_level),
         joinedload(SchoolExamSubmission.subject),
+        selectinload(SchoolExamSubmission.attachments).defer(SchoolExamSubmissionAttachment.file_blob),
         selectinload(SchoolExamSubmission.events),
     ).filter_by(teacher_id=teacher.id)
 
@@ -559,7 +612,7 @@ def index():
         form_state = _exam_form_state_from_request()
         try:
             year, exam, school_class, subject = _selected_scope(teacher)
-            upload_info, error = _file_details(request.files.get("paper"))
+            upload_infos, error = _file_details_list(request.files.getlist("paper"))
             if error:
                 raise ValueError(error)
             title = (request.form.get("title") or "").strip()[:180]
@@ -570,7 +623,8 @@ def index():
                 raise ValueError("Waqtiga imtixaanku waa inuu u dhexeeyaa 1 iyo 600 daqiiqo.")
             marking_limit = _marking_limit_for_scope(year, exam, school_class, subject)
             sections, other_marks, max_marks = _form_structure(marking_limit)
-            storage_path, file_blob = _save_paper(upload_info)
+            saved_files = _save_upload_set(upload_infos)
+            primary_info, storage_path, file_blob = saved_files[0]
             storage_ready = perf_counter()
             submission = SchoolExamSubmission(
                 teacher_id=teacher.id,
@@ -590,22 +644,31 @@ def index():
                 sections_json=json.dumps(sections, ensure_ascii=False),
                 other_marks_json=json.dumps(other_marks, ensure_ascii=False),
                 storage_path=storage_path,
-                original_filename=upload_info["original"],
-                mime_type=request.files["paper"].mimetype,
-                file_size_bytes=upload_info["size"],
+                original_filename=primary_info["original"],
+                mime_type=primary_info["upload"].mimetype,
+                file_size_bytes=primary_info["size"],
                 file_blob=file_blob,
                 status="submitted",
                 submitted_at=_now(),
             )
             db.session.add(submission)
             db.session.flush()
+            for sort_order, (info, attachment_path, attachment_blob) in enumerate(saved_files[1:], start=2):
+                submission.attachments.append(SchoolExamSubmissionAttachment(
+                    sort_order=sort_order,
+                    storage_path=attachment_path,
+                    original_filename=info["original"],
+                    mime_type=info["upload"].mimetype,
+                    file_size_bytes=info["size"],
+                    file_blob=attachment_blob,
+                ))
             _add_event(submission, "submitted", actor_user=current_user, actor_teacher=teacher, status_to="submitted")
             db_started = perf_counter()
             db.session.commit()
             current_app.logger.info(
                 "exam_registry_submit status=submitted storage=%s bytes=%d storage_ms=%.1f db_commit_ms=%.1f total_ms=%.1f",
                 "r2" if storage_path.startswith(R2_PREFIX) else "postgres_blob",
-                upload_info["size"],
+                sum(info["size"] for info in upload_infos),
                 (storage_ready - request_started) * 1000,
                 (perf_counter() - db_started) * 1000,
                 (perf_counter() - request_started) * 1000,
@@ -722,7 +785,7 @@ def resubmit(submission_id):
     if request.method == "POST":
         form_state = _exam_form_state_from_request()
         try:
-            upload_info, error = _file_details(request.files.get("paper"))
+            upload_infos, error = _file_details_list(request.files.getlist("paper"))
             if error:
                 raise ValueError(error)
             marking_limit = _marking_limit_for_scope(
@@ -734,13 +797,25 @@ def resubmit(submission_id):
             sections, other_marks, max_marks = _form_structure(marking_limit)
             old_status = submission.status
             old_path = submission.storage_path
-            submission.storage_path, submission.file_blob = _save_paper(upload_info)
-            submission.original_filename = upload_info["original"]
-            submission.mime_type = request.files["paper"].mimetype
-            submission.file_size_bytes = upload_info["size"]
+            old_attachment_paths = [item.storage_path for item in submission.attachments]
+            saved_files = _save_upload_set(upload_infos)
+            primary_info, submission.storage_path, submission.file_blob = saved_files[0]
+            submission.original_filename = primary_info["original"]
+            submission.mime_type = primary_info["upload"].mimetype
+            submission.file_size_bytes = primary_info["size"]
             submission.sections_json = json.dumps(sections, ensure_ascii=False)
             submission.other_marks_json = json.dumps(other_marks, ensure_ascii=False)
             submission.max_marks = max_marks
+            submission.attachments.clear()
+            for sort_order, (info, attachment_path, attachment_blob) in enumerate(saved_files[1:], start=2):
+                submission.attachments.append(SchoolExamSubmissionAttachment(
+                    sort_order=sort_order,
+                    storage_path=attachment_path,
+                    original_filename=info["original"],
+                    mime_type=info["upload"].mimetype,
+                    file_size_bytes=info["size"],
+                    file_blob=attachment_blob,
+                ))
             submission.status = "submitted"
             submission.version_number += 1
             submission.submitted_at = _now()
@@ -751,6 +826,8 @@ def resubmit(submission_id):
             _add_event(submission, "resubmitted", actor_user=current_user, actor_teacher=teacher, status_from=old_status, status_to="submitted")
             db.session.commit()
             _delete_paper(old_path)
+            for attachment_path in old_attachment_paths:
+                _delete_paper(attachment_path)
             flash("Nuqulka cusub waa la gudbiyey; guddiga ayaa dib u eegi doona.", "success")
             return redirect(url_for("exam_registry_teacher.detail", submission_id=submission.id))
         except (ValueError, TypeError) as error:
@@ -766,11 +843,12 @@ def resubmit(submission_id):
 def download_teacher_paper(submission_id):
     teacher = get_current_teacher()
     submission = _submission_query_for_teacher(teacher).filter_by(id=submission_id).first_or_404()
+    paper = _submission_file_source(submission, request.args.get("file_id", type=int))
     return send_file(
-        _safe_paper_path(submission),
+        _safe_paper_path(paper),
         as_attachment=request.args.get("inline") != "1",
-        download_name=submission.original_filename,
-        mimetype=submission.mime_type or "application/octet-stream",
+        download_name=paper.original_filename,
+        mimetype=paper.mime_type or "application/octet-stream",
     )
 
 
@@ -799,6 +877,7 @@ def _admin_submission_query():
         joinedload(SchoolExamSubmission.school_class),
         joinedload(SchoolExamSubmission.subject),
         joinedload(SchoolExamSubmission.reviewer),
+        selectinload(SchoolExamSubmission.attachments).defer(SchoolExamSubmissionAttachment.file_blob),
     )
 
 
@@ -928,6 +1007,7 @@ def _portal_submission_query():
         joinedload(SchoolExamSubmission.subject),
         joinedload(SchoolExamSubmission.reviewer_portal_account),
         joinedload(SchoolExamSubmission.printed_by_portal_account),
+        selectinload(SchoolExamSubmission.attachments).defer(SchoolExamSubmissionAttachment.file_blob),
     )
 
 
@@ -1166,61 +1246,155 @@ def teacher_assignments():
         return denied
     if request.method == "POST":
         try:
+            assignment_id = _posted_int("assignment_id", required=False)
             teacher_id = _posted_int("teacher_id")
-            year_id = _posted_int("academic_year_id")
-            exam_id = _posted_int("exam_id")
-            year_level_id = _posted_int("academic_level_id")
-            year_class_id = _posted_int("academic_class_id")
-            year_subject_id = _posted_int("subject_id")
             teacher = db.session.get(Teacher, teacher_id)
-            year = db.session.get(AcademicYear, year_id)
-            exam = db.session.get(Exam, exam_id)
-            year_level = db.session.get(AcademicYearLevel, year_level_id)
-            year_class = db.session.get(AcademicYearClass, year_class_id)
-            year_subject = db.session.get(AcademicYearSubject, year_subject_id)
-            if not all((teacher, year, exam, year_level, year_class, year_subject)):
-                raise ValueError("Mid ka mid ah xulashooyinka assignment-ka lama helin.")
-            if not teacher.is_active or not exam.is_active or not year_class.is_active or not year_subject.is_active or not year_level.is_active:
-                raise ValueError("Macallinka, imtixaanka, heerka, fasalka ama maaddadu ma active aha.")
-            if exam.academic_year_id != year.id:
-                raise ValueError("Imtixaanka iyo sannad-dugsiyeedka isma laha.")
-            if year_level.academic_year_id != year.id or year_class.academic_year_level_id != year_level.id or year_subject.academic_year_level_id != year_level.id:
-                raise ValueError("Sanadka, heerka, fasalka iyo maaddadu isku setup ma aha.")
-            if not all((year_level.legacy_level_id, year_class.legacy_class_id, year_subject.legacy_subject_id)):
-                raise ValueError("Setup-kan wali lama xiriirin xogta core ee legacy-ga; admin-ka ha dhammaystiro mapping-ka.")
-            level = db.session.get(AcademicLevel, year_level.legacy_level_id)
-            school_class = db.session.get(AcademicClass, year_class.legacy_class_id)
-            subject = db.session.get(Subject, year_subject.legacy_subject_id)
-            if not all((level, school_class, subject)):
-                raise ValueError("Mapping-ka heerka, fasalka ama maaddada core-ka lama helin.")
-            assignment = SchoolExamTeacherAssignment.query.filter_by(
-                teacher_id=teacher.id,
-                academic_year_id=year.id,
-                exam_id=exam.id,
-                academic_class_id=school_class.id,
-                subject_id=subject.id,
-            ).first()
-            if assignment:
-                assignment.academic_level_id = level.id
-                assignment.is_active = True
-                assignment.created_by_id = current_user.id
+            if not teacher or not teacher.is_active:
+                raise ValueError("Macallinka lama helin ama ma active aha.")
+
+            field_names = ("academic_year_id", "exam_id", "academic_level_id", "academic_class_id", "subject_id")
+            if assignment_id:
+                raw_scopes = [{field: request.form.get(field, "") for field in field_names}]
             else:
-                db.session.add(SchoolExamTeacherAssignment(
-                    teacher_id=teacher.id,
+                scope_lists = {field: request.form.getlist(field) for field in field_names}
+                scope_count = len(scope_lists["academic_year_id"])
+                if scope_count < 1 or any(len(values) != scope_count for values in scope_lists.values()):
+                    raise ValueError("Ugu yaraan hal scope oo dhammeystiran dooro.")
+                raw_scopes = [
+                    {field: scope_lists[field][index] for field in field_names}
+                    for index in range(scope_count)
+                ]
+
+            if not all(raw_scope.values() for raw_scope in raw_scopes):
+                raise ValueError("Scope kasta waa inuu leeyahay sanad, imtixaan, heer, fasal iyo maaddo.")
+
+            editing_assignment = db.session.get(SchoolExamTeacherAssignment, assignment_id) if assignment_id else None
+            if assignment_id and not editing_assignment:
+                raise ValueError("Xilsaarista la tafatirayo lama helin.")
+
+            seen_scopes = set()
+            saved_count = 0
+            for raw_scope in raw_scopes:
+                try:
+                    year_id, exam_id, year_level_id, year_class_id, year_subject_id = (
+                        int(raw_scope[field]) for field in field_names
+                    )
+                except (TypeError, ValueError):
+                    raise ValueError("Scope kasta doorashooyin sax ah ha lahaado.")
+
+                year = db.session.get(AcademicYear, year_id)
+                exam = db.session.get(Exam, exam_id)
+                year_level = db.session.get(AcademicYearLevel, year_level_id)
+                year_class = db.session.get(AcademicYearClass, year_class_id)
+                year_subject = db.session.get(AcademicYearSubject, year_subject_id)
+                if not all((year, exam, year_level, year_class, year_subject)):
+                    raise ValueError("Mid ka mid ah xulashooyinka scope-ka lama helin.")
+                if not exam.is_active or not year_class.is_active or not year_subject.is_active or not year_level.is_active:
+                    raise ValueError("Imtixaanka, heerka, fasalka ama maaddadu ma active aha.")
+                if exam.academic_year_id != year.id:
+                    raise ValueError("Imtixaanka iyo sannad-dugsiyeedka isma laha.")
+                if year_level.academic_year_id != year.id or year_class.academic_year_level_id != year_level.id or year_subject.academic_year_level_id != year_level.id:
+                    raise ValueError("Sanadka, heerka, fasalka iyo maaddadu isku setup ma aha.")
+                if not all((year_level.legacy_level_id, year_class.legacy_class_id, year_subject.legacy_subject_id)):
+                    raise ValueError("Setup-kan wali lama xiriirin xogta core ee legacy-ga; admin-ka ha dhammaystiro mapping-ka.")
+                level = db.session.get(AcademicLevel, year_level.legacy_level_id)
+                school_class = db.session.get(AcademicClass, year_class.legacy_class_id)
+                subject = db.session.get(Subject, year_subject.legacy_subject_id)
+                if not all((level, school_class, subject)):
+                    raise ValueError("Mapping-ka heerka, fasalka ama maaddada core-ka lama helin.")
+
+                scope_key = (year.id, exam.id, level.id, school_class.id, subject.id)
+                if scope_key in seen_scopes:
+                    raise ValueError("Isla scope-ka laba jeer laguma dari karo.")
+                seen_scopes.add(scope_key)
+
+                current_assignment = editing_assignment if assignment_id else None
+                conflict_query = SchoolExamTeacherAssignment.query.filter_by(
                     academic_year_id=year.id,
                     exam_id=exam.id,
                     academic_level_id=level.id,
                     academic_class_id=school_class.id,
                     subject_id=subject.id,
-                    is_active=True,
-                    created_by_id=current_user.id,
-                ))
+                )
+                if current_assignment:
+                    conflict_query = conflict_query.filter(SchoolExamTeacherAssignment.id != current_assignment.id)
+                conflict = conflict_query.first()
+                if conflict and conflict.teacher_id != teacher.id:
+                    raise ValueError("Maaddadan isku-darkan hore ayaa loogu xilsaaray macallin kale.")
+                if conflict and conflict.teacher_id == teacher.id:
+                    conflict.is_active = True
+                    conflict.created_by_id = current_user.id
+                    saved_count += 1
+                    continue
+
+                if not current_assignment:
+                    current_assignment = SchoolExamTeacherAssignment.query.filter_by(
+                        teacher_id=teacher.id,
+                        academic_year_id=year.id,
+                        exam_id=exam.id,
+                        academic_level_id=level.id,
+                        academic_class_id=school_class.id,
+                        subject_id=subject.id,
+                    ).first()
+                if current_assignment:
+                    current_assignment.teacher_id = teacher.id
+                    current_assignment.academic_year_id = year.id
+                    current_assignment.exam_id = exam.id
+                    current_assignment.academic_level_id = level.id
+                    current_assignment.academic_class_id = school_class.id
+                    current_assignment.subject_id = subject.id
+                    current_assignment.is_active = True
+                    current_assignment.created_by_id = current_user.id
+                else:
+                    db.session.add(SchoolExamTeacherAssignment(
+                        teacher_id=teacher.id,
+                        academic_year_id=year.id,
+                        exam_id=exam.id,
+                        academic_level_id=level.id,
+                        academic_class_id=school_class.id,
+                        subject_id=subject.id,
+                        is_active=True,
+                        created_by_id=current_user.id,
+                    ))
+                saved_count += 1
             db.session.commit()
-            flash("Xilsaarista saxda ah ee macallinka waa la kaydiyey.", "success")
+            flash(f"{saved_count} scope{'s' if saved_count != 1 else ''} oo sax ah ayaa hal mar la kaydiyey.", "success")
             return redirect(url_for("exam_registry_admin.teacher_assignments"))
         except (TypeError, ValueError) as error:
             db.session.rollback()
             flash(str(error), "danger")
+    editing_assignment = None
+    editing_scope = {}
+    edit_id = request.args.get("edit", type=int)
+    if edit_id:
+        editing_assignment = db.session.get(SchoolExamTeacherAssignment, edit_id)
+        if editing_assignment:
+            edit_year_level = AcademicYearLevel.query.filter_by(
+                academic_year_id=editing_assignment.academic_year_id,
+                legacy_level_id=editing_assignment.academic_level_id,
+                is_active=True,
+            ).first()
+            edit_year_class = AcademicYearClass.query.filter_by(
+                academic_year_level_id=edit_year_level.id if edit_year_level else None,
+                legacy_class_id=editing_assignment.academic_class_id,
+                is_active=True,
+            ).first() if edit_year_level else None
+            edit_year_subject = AcademicYearSubject.query.filter_by(
+                academic_year_level_id=edit_year_level.id if edit_year_level else None,
+                legacy_subject_id=editing_assignment.subject_id,
+                is_active=True,
+            ).first() if edit_year_level else None
+            editing_scope = {
+                "teacher_id": editing_assignment.teacher_id,
+                "academic_year_id": editing_assignment.academic_year_id,
+                "exam_id": editing_assignment.exam_id,
+                "academic_level_id": edit_year_level.id if edit_year_level else None,
+                "academic_class_id": edit_year_class.id if edit_year_class else None,
+                "subject_id": edit_year_subject.id if edit_year_subject else None,
+            }
+        else:
+            flash("Xilsaarista la tafatirayo lama helin.", "danger")
+
     assignments = SchoolExamTeacherAssignment.query.options(
         joinedload(SchoolExamTeacherAssignment.teacher),
         joinedload(SchoolExamTeacherAssignment.academic_year),
@@ -1229,9 +1403,44 @@ def teacher_assignments():
         joinedload(SchoolExamTeacherAssignment.school_class),
         joinedload(SchoolExamTeacherAssignment.subject),
     ).order_by(SchoolExamTeacherAssignment.is_active.desc(), SchoolExamTeacherAssignment.updated_at.desc()).all()
+    reserved_assignment_keys = [
+        f"{item.academic_year_id}:{item.exam_id}:{item.academic_level_id}:{item.academic_class_id}:{item.subject_id}"
+        for item in assignments
+        if item.id != edit_id
+    ]
+    teacher_groups = {}
+    for assignment in assignments:
+        group = teacher_groups.setdefault(assignment.teacher_id, {
+            "teacher": assignment.teacher,
+            "assignments": [],
+        })
+        group["assignments"].append(assignment)
+    teacher_cards = sorted(
+        teacher_groups.values(),
+        key=lambda item: (item["teacher"].full_name or "").casefold(),
+    )
+    for card in teacher_cards:
+        card["last_updated"] = max(
+            (item.updated_at for item in card["assignments"] if item.updated_at),
+            default=None,
+        )
+        card["assignments"].sort(
+            key=lambda item: (
+                not item.is_active,
+                (item.academic_year.name if item.academic_year else "").casefold(),
+                (item.exam.name if item.exam else "").casefold(),
+                (item.academic_level.name if item.academic_level else "").casefold(),
+                (item.school_class.name if item.school_class else "").casefold(),
+                (item.subject.name if item.subject else "").casefold(),
+            )
+        )
     return render_template(
         "exam_registry/teacher_assignments.html",
         assignments=assignments,
+        teacher_cards=teacher_cards,
+        editing_assignment=editing_assignment,
+        editing_scope=editing_scope,
+        reserved_assignment_keys=reserved_assignment_keys,
         **_teacher_assignment_options(),
     )
 
@@ -1245,6 +1454,18 @@ def toggle_teacher_assignment(assignment_id):
     assignment.is_active = not assignment.is_active
     db.session.commit()
     flash("Xaaladda xilsaarista macallinka waa la cusboonaysiiyey.", "success")
+    return redirect(url_for("exam_registry_admin.teacher_assignments"))
+
+
+@exam_registry_admin_bp.route("/teacher-assignments/<int:assignment_id>/delete", methods=["POST"])
+def delete_teacher_assignment(assignment_id):
+    denied = _exam_review_admin_guard()
+    if denied:
+        return denied
+    assignment = db.session.get(SchoolExamTeacherAssignment, assignment_id) or abort(404)
+    db.session.delete(assignment)
+    db.session.commit()
+    flash("Xilsaarista macallinka waa la tirtiray.", "success")
     return redirect(url_for("exam_registry_admin.teacher_assignments"))
 
 
@@ -1542,11 +1763,12 @@ def review_portal_action(account, submission_id):
 @_portal_required("reviewer")
 def review_portal_download(account, submission_id):
     submission = _reviewer_submission_query(account).filter_by(id=submission_id).first_or_404()
+    paper = _submission_file_source(submission, request.args.get("file_id", type=int))
     return send_file(
-        _safe_paper_path(submission),
+        _safe_paper_path(paper),
         as_attachment=request.args.get("inline") != "1",
-        download_name=submission.original_filename,
-        mimetype=submission.mime_type or "application/octet-stream",
+        download_name=paper.original_filename,
+        mimetype=paper.mime_type or "application/octet-stream",
     )
 
 
@@ -1603,11 +1825,12 @@ def print_portal_download(account, submission_id):
     submission = db.session.get(SchoolExamSubmission, submission_id) or abort(404)
     if submission.status not in {"approved", "printed", "archived"}:
         abort(403)
+    paper = _submission_file_source(submission, request.args.get("file_id", type=int))
     return send_file(
-        _safe_paper_path(submission),
+        _safe_paper_path(paper),
         as_attachment=request.args.get("inline") != "1",
-        download_name=submission.original_filename,
-        mimetype=submission.mime_type or "application/octet-stream",
+        download_name=paper.original_filename,
+        mimetype=paper.mime_type or "application/octet-stream",
     )
 
 

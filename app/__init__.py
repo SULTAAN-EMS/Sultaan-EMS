@@ -23,6 +23,8 @@ login_manager.login_message_category = "warning"
 class BooksUploadRequest(Request):
     @property
     def max_content_length(self):
+        if self.endpoint in {"exam_registry_teacher.index", "exam_registry_teacher.resubmit"}:
+            return int(current_app.config.get("EXAM_UPLOAD_REQUEST_BYTES", 60 * 1024 * 1024))
         if self.endpoint in {"books.admin_create", "books.admin_update"}:
             if current_app.config.get("BOOKS_STORAGE_BACKEND", "local") == "r2":
                 cover_limit = int(current_app.config.get("BOOKS_MAX_COVER_BYTES", 5 * 1024 * 1024))
