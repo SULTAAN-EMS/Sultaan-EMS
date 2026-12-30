@@ -2,7 +2,7 @@
 {% block teacher_filters %}{% endblock %}
 {% block teacher_content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-reference.css', v='kayn-exact-v25-4564661') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-overrides.css', v='exam-limit-dialog-v1-2bcd9fd') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-overrides.css', v='teacher-trash-v1') }}">
 {% macro subject_icon(subject_name, class_name='') -%}
   {% set name = (subject_name or '')|lower %}
   {% set class_text = (class_name or '')|lower %}
@@ -87,6 +87,7 @@
 {% set selected_class_id = form_state.get('academic_class_id') or '' %}
 {% set selected_subject_id = form_state.get('subject_id') or '' %}
 {% set open_exam_upload = open_exam_upload|default(false) %}
+{% set trash_mode = trash_mode|default(false) %}
 {% set counts = namespace(approved=0, waiting=0) %}
 {% for row in submissions %}{% if row.status in ['approved', 'printed'] %}{% set counts.approved = counts.approved + 1 %}{% elif row.status not in ['archived'] %}{% set counts.waiting = counts.waiting + 1 %}{% endif %}{% endfor %}
 <section class="kayn-stage" data-t="4">
@@ -128,8 +129,8 @@
       .kayn-stage .reviewer-strip__empty{display:flex;align-items:center;gap:8px;color:#8a6b25;font-size:.78rem}
       @media(max-width:560px){.kayn-stage .reviewer-strip{padding:12px}.kayn-stage .reviewer-strip__list{grid-template-columns:1fr}.kayn-stage .reviewer-chip__status{display:none}}
     </style>
-    <div class="stats"><div class="stat"><span class="si" style="--a:#6366f1;--b:#3b82f6"><i class="fa-solid fa-file-lines" aria-hidden="true"></i></span><span>Dhammaan</span><b>{{ submissions|length }}</b></div><div class="stat"><span class="si" style="--a:#10b981;--b:#0d9488"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span><span>La ansixiyey</span><b>{{ counts.approved }}</b></div><div class="stat"><span class="si" style="--a:#f59e0b;--b:#ea580c"><i class="fa-solid fa-clock" aria-hidden="true"></i></span><span>La sugayo</span><b>{{ counts.waiting }}</b></div></div>
-    <h2>Warqadahaaga</h2>
+    <div class="stats"><div class="stat"><span class="si" style="--a:{% if trash_mode %}#64748b{% else %}#6366f1{% endif %};--b:{% if trash_mode %}#475569{% else %}#3b82f6{% endif %}"><i class="fa-solid {% if trash_mode %}fa-trash-can{% else %}fa-file-lines{% endif %}" aria-hidden="true"></i></span><span>{% if trash_mode %}Qashinka{% else %}Dhammaan{% endif %}</span><b>{{ submissions|length }}</b></div><div class="stat"><span class="si" style="--a:#10b981;--b:#0d9488"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span><span>La ansixiyey</span><b>{{ counts.approved }}</b></div><div class="stat"><span class="si" style="--a:#f59e0b;--b:#ea580c"><i class="fa-solid fa-clock" aria-hidden="true"></i></span><span>La sugayo</span><b>{{ counts.waiting }}</b></div></div>
+    <div class="paper-list-heading"><h2>{% if trash_mode %}Warqadaha la tirtiray{% else %}Warqadahaaga{% endif %}</h2><a class="paper-trash-link{% if trash_mode %} is-active{% endif %}" href="{{ url_for('exam_registry_teacher.index') if trash_mode else url_for('exam_registry_teacher.trash') }}" title="{% if trash_mode %}Ku noqo warqadaha firfircoon{% else %}Fur Qashinka{% endif %}"><i class="fa-solid {% if trash_mode %}fa-arrow-left{% else %}fa-trash-can{% endif %}" aria-hidden="true"></i><span>{% if trash_mode %}Warqadaha firfircoon{% else %}Qashinka{% endif %}</span>{% if not trash_mode and trash_count|default(0) %}<b>{{ trash_count }}</b>{% endif %}</a></div>
     <div id="list">
       {% for row in submissions %}
         {% set stage = 0 if row.status in ['draft', 'archived'] else 1 if row.status in ['submitted'] else 2 if row.status in ['under_review', 'returned'] else 3 if row.status == 'approved' else 4 %}
@@ -147,10 +148,10 @@
             <div class="{% if stage >= 1 %}on{% endif %}">Gudbin</div><div class="{% if stage >= 2 %}on{% endif %}">Dib-u-eegis</div><div class="{% if stage >= 3 %}on{% endif %}">Ansixin</div><div class="{% if stage >= 4 %}on{% endif %}">Daabacaad</div>
           </div>
         </article>
-      {% else %}<div class="empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6"/><path d="M12 9v6M9 12h6"/></svg><b>Weli warqad imtixaan lama gudbin</b><span>Bilow adigoo taabanaya “Gudbi imtixaan”.</span></div>{% endfor %}
+      {% else %}<div class="empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6"/><path d="M12 9v6M9 12h6"/></svg><b>{% if trash_mode %}Qashinku waa madhan{% else %}Weli warqad imtixaan lama gudbin{% endif %}</b><span>{% if trash_mode %}Warqadaha aad tirtirtay halkan ayay ku sii jiri doonaan si audit loo helo.{% else %}Bilow adigoo taabanaya “Gudbi imtixaan”.{% endif %}</span></div>{% endfor %}
     </div>
   </main>
-<button class="btn fab" type="button" data-open-exam-upload><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Gudbi imtixaan</button>
+{% if not trash_mode %}<button class="btn fab" type="button" data-open-exam-upload><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Gudbi imtixaan</button>{% endif %}
 <dialog id="dlg" aria-labelledby="dlg-title"{% if open_exam_upload %} data-auto-open="1"{% endif %}>
   <div class="row"><h2 id="dlg-title" style="margin:0">Gudbi imtixaan</h2><button class="x" type="button" aria-label="Xir" data-close-exam-upload><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
   <form method="post" action="{{ url_for('exam_registry_teacher.index') }}" enctype="multipart/form-data" id="f">

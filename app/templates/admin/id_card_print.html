@@ -193,7 +193,7 @@
     .school-block h1 {
       margin: 0;
       color: var(--id-primary);
-      font-size: 8pt;
+      font-size: 7pt;
       line-height: 1.05;
       font-weight: 950;
       letter-spacing: 1.5px;
@@ -210,6 +210,15 @@
       letter-spacing: .3px;
       line-height: 1.08;
       max-width: 68mm;
+    }
+    .school-block .exam-type-title {
+      max-width: 100%;
+      font-size: 4.55pt;
+      letter-spacing: .15px;
+      line-height: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .year-block {
       display: grid;
@@ -550,7 +559,7 @@
                 <div class="school-block">
                   {% if card_school_logo %}<img class="school-logo" src="{{ asset_url(card_school_logo) }}" alt="Logo-ga {{ ssn_school.name }}">{% endif %}
                   <h1>{{ card_header_name }}</h1>
-                  <strong>{{ issue.exam.name if issue.exam else settings.id_card_exam_type }}</strong>
+                  <strong class="exam-type-title" title="{{ issue.exam.name if issue.exam else settings.id_card_exam_type }}">{{ issue.exam.name if issue.exam else settings.id_card_exam_type }}</strong>
                 </div>
                 <div class="year-block">
                   <span>Sanad Dugsiyeed</span>

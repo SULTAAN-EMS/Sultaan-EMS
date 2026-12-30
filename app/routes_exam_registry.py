@@ -507,8 +507,8 @@ def _form_total_marks():
     return _form_structure()[2]
 
 
-def _submission_query_for_teacher(teacher):
-    return SchoolExamSubmission.query.options(
+def _submission_query_for_teacher(teacher, *, include_archived=False):
+    query = SchoolExamSubmission.query.options(
         defer(SchoolExamSubmission.file_blob),
         joinedload(SchoolExamSubmission.exam),
         joinedload(SchoolExamSubmission.academic_year),
@@ -517,6 +517,9 @@ def _submission_query_for_teacher(teacher):
         selectinload(SchoolExamSubmission.attachments).defer(SchoolExamSubmissionAttachment.file_blob),
         selectinload(SchoolExamSubmission.events),
     ).filter_by(teacher_id=teacher.id)
+    if not include_archived:
+        query = query.filter(SchoolExamSubmission.status != "archived")
+    return query
 
 
 def _teacher_reviewer_rows(teacher):
@@ -693,12 +696,18 @@ def index():
     return render_template("exam_registry/teacher_index.html", **context)
 
 
-def _teacher_index_context(teacher, *, form_state=None, form_error=None, open_exam_upload=False, exam_submitted=False):
+def _teacher_index_context(teacher, *, form_state=None, form_error=None, open_exam_upload=False, exam_submitted=False, trash_mode=False):
     """Build the teacher dashboard context, including the upload modal state."""
-    submissions = _submission_query_for_teacher(teacher).order_by(SchoolExamSubmission.updated_at.desc()).all()
+    all_submissions = _submission_query_for_teacher(teacher, include_archived=True)
+    if trash_mode:
+        submissions_query = all_submissions.filter(SchoolExamSubmission.status == "archived")
+    else:
+        submissions_query = all_submissions.filter(SchoolExamSubmission.status != "archived")
+    submissions = submissions_query.order_by(SchoolExamSubmission.updated_at.desc()).all()
+    trash_count = all_submissions.filter(SchoolExamSubmission.status == "archived").count()
     years, exams, levels, classes, subjects, assignment_scopes = _form_options(teacher)
     reviewer_rows = _teacher_reviewer_rows(teacher)
-    context = _teacher_context(teacher, "Diiwaanka imtixaannada")
+    context = _teacher_context(teacher, "Qashinka warqadaha" if trash_mode else "Diiwaanka imtixaannada")
     context.update({
         "submissions": submissions,
         "status_labels": PAPER_STATUS_LABELS,
@@ -714,15 +723,26 @@ def _teacher_index_context(teacher, *, form_state=None, form_error=None, open_ex
         "form_error": form_error,
         "open_exam_upload": open_exam_upload,
         "exam_submitted": exam_submitted,
+        "trash_mode": trash_mode,
+        "trash_count": trash_count,
     })
     return context
+
+
+@exam_registry_teacher_bp.route("/trash", strict_slashes=False)
+@teacher_login_required
+def trash():
+    """Show only the teacher's archived papers; files and audit history remain intact."""
+    teacher = get_current_teacher()
+    context = _teacher_index_context(teacher, trash_mode=True)
+    return render_template("exam_registry/teacher_index.html", **context)
 
 
 @exam_registry_teacher_bp.route("/<int:submission_id>")
 @teacher_login_required
 def detail(submission_id):
     teacher = get_current_teacher()
-    submission = _submission_query_for_teacher(teacher).filter_by(id=submission_id).first_or_404()
+    submission = _submission_query_for_teacher(teacher, include_archived=True).filter_by(id=submission_id).first_or_404()
     context = _teacher_context(teacher, "Faahfaahinta imtixaanka")
     context.update({"submission": submission, "events": submission.events, "status_labels": PAPER_STATUS_LABELS, "status_tones": PAPER_STATUS_TONES})
     return render_template("exam_registry/teacher_detail.html", **context)
@@ -733,7 +753,7 @@ def detail(submission_id):
 def delete_submission(submission_id):
     """Archive a teacher-owned paper without deleting its file or audit trail."""
     teacher = get_current_teacher()
-    submission = _submission_query_for_teacher(teacher).filter_by(id=submission_id).first_or_404()
+    submission = _submission_query_for_teacher(teacher, include_archived=True).filter_by(id=submission_id).first_or_404()
     if submission.status == "archived":
         flash("Warqaddan hore ayaa loo tirtiray.", "warning")
         return redirect(url_for("exam_registry_teacher.index"))
@@ -757,7 +777,7 @@ def delete_submission(submission_id):
 @teacher_login_required
 def read_teacher_paper(submission_id):
     teacher = get_current_teacher()
-    submission = _submission_query_for_teacher(teacher).filter_by(id=submission_id).first_or_404()
+    submission = _submission_query_for_teacher(teacher, include_archived=True).filter_by(id=submission_id).first_or_404()
     return render_template(
         "exam_registry/paper_reader.html",
         submission=submission,
@@ -772,7 +792,7 @@ def read_teacher_paper(submission_id):
 @teacher_login_required
 def resubmit(submission_id):
     teacher = get_current_teacher()
-    submission = _submission_query_for_teacher(teacher).filter_by(id=submission_id).first_or_404()
+    submission = _submission_query_for_teacher(teacher, include_archived=True).filter_by(id=submission_id).first_or_404()
     if not _teacher_has_exact_assignment(teacher, submission):
         flash("Admin-ku mar dambe uma oggola xilsaarista Heer + Fasal + Maaddo ee paper-kan.", "danger")
         return redirect(url_for("exam_registry_teacher.detail", submission_id=submission.id))
@@ -842,7 +862,7 @@ def resubmit(submission_id):
 @teacher_login_required
 def download_teacher_paper(submission_id):
     teacher = get_current_teacher()
-    submission = _submission_query_for_teacher(teacher).filter_by(id=submission_id).first_or_404()
+    submission = _submission_query_for_teacher(teacher, include_archived=True).filter_by(id=submission_id).first_or_404()
     paper = _submission_file_source(submission, request.args.get("file_id", type=int))
     return send_file(
         _safe_paper_path(paper),
@@ -1657,7 +1677,9 @@ def review_portal_index(account):
     if status in PAPER_STATUS_LABELS:
         query = query.filter_by(status=status)
     else:
-        query = query.filter(SchoolExamSubmission.status.in_(("submitted", "under_review", "returned", "approved", "printed", "archived")))
+        # Deleted papers live in the explicit archived/trash view. They must
+        # never mix into the evaluator's operational queue by default.
+        query = query.filter(SchoolExamSubmission.status.in_(("submitted", "under_review", "returned", "approved", "printed")))
     if search:
         term = f"%{search}%"
         query = (
