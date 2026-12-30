@@ -1,116 +1,101 @@
 {% extends "admin/base.html" %}
-{% block title %}Xarunta Maamulka · SULTAAN EMS{% endblock %}
+{% block title %}WAAXDA MAAMULKA · SULTAAN EMS{% endblock %}
 {% block extra_head %}
 {{ super() }}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-dashboard.css', v='dashboard-redesign-20261119') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-dashboard.css', v='command-center-20261229-1') }}">
 {% endblock %}
-{% block page_title %}Xarunta Maamulka{% endblock %}
+{% block page_title %}WAAXDA MAAMULKA{% endblock %}
 {% block admin_content %}
-<div class="admin-dashboard" data-admin-dashboard>
-  <section class="dashboard-welcome dashboard-reveal" aria-labelledby="dashboardWelcomeTitle">
-    <div class="dashboard-welcome__glow" aria-hidden="true"></div>
-    <div class="dashboard-welcome__content">
-      <div class="dashboard-kicker"><span class="dashboard-kicker__dot"></span><i class="fa-solid fa-shield-heart"></i> Xarunta maamulka</div>
-      <h2 id="dashboardWelcomeTitle">Maamulka SULTAAN EMS hal meel.</h2>
-      <p>La soco xogta dugsiga, hawlaha sugaya iyo waxqabadka nidaamka adigoo hal muuqaal ka bilaabaya shaqadaada maanta.</p>
-      <div class="dashboard-context-row">
-        <span class="dashboard-context"><i class="fa-solid fa-calendar-days"></i>{{ current_year.name if current_year else 'Sanad-dugsiyeed lama dooran' }}</span>
-        <span class="dashboard-context dashboard-context--muted"><i class="fa-solid fa-clock"></i><span id="dashboardLiveClock">Waqtiga hadda</span></span>
+<main class="admin-dashboard command-center" data-admin-dashboard>
+  <section class="command-hero" aria-labelledby="commandTitle">
+    <div class="command-hero__main">
+      <div class="command-eyebrow"><span class="command-status-dot"></span><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> SULTAAN EMS · ADMIN</div>
+      <h1 id="commandTitle">WAAXDA MAAMULKA</h1>
+      <p>Hal meel ka maamul xogta waxbarashada, imtixaannada iyo hawlaha dugsiga.</p>
+      <div class="command-context">
+        <span><i class="fa-solid fa-calendar-days" aria-hidden="true"></i>{{ current_year.name if current_year else 'Sanad-dugsiyeed lama dooran' }}</span>
+        <span><i class="fa-solid fa-clock" aria-hidden="true"></i><strong id="dashboardLiveClock">Waqtiga hadda</strong></span>
       </div>
     </div>
-    <div class="dashboard-welcome__side">
-      <div class="dashboard-live-badge"><span></span><strong>Nidaamku waa firfircoon</strong><small>Xogta dashboard-ka waa la cusbooneysiiyey</small></div>
-      <div class="dashboard-welcome__date"><span>Maanta</span><strong>{{ dashboard_date.strftime('%d') }}</strong><small>{{ dashboard_date.strftime('%b %Y') }}</small></div>
+    <div class="command-hero__side">
+      <div class="command-hero__tools"><a class="command-hero-icon" href="{{ url_for('public.portal') }}" target="_blank" rel="noopener" aria-label="Fur portalka ardayga" title="Fur portalka ardayga"><i class="fa-solid fa-user-graduate" aria-hidden="true"></i></a></div>
+      <div class="command-date"><small>Maanta</small><strong>{{ dashboard_date.strftime('%d') }}</strong><span>{{ dashboard_date.strftime('%b %Y') }}</span></div>
     </div>
   </section>
 
-  <section class="dashboard-kpi-grid" aria-label="Tirokoobka nidaamka">
-    <article class="dashboard-kpi dashboard-kpi--blue dashboard-reveal" style="--delay:.04s">
-      <div class="dashboard-kpi__top"><span class="dashboard-kpi__icon"><i class="fa-solid fa-user-graduate"></i></span><span class="dashboard-kpi__trend"><i class="fa-solid fa-arrow-up-right-dots"></i> Firfircoon</span></div>
-      <div class="dashboard-kpi__label">Ardayda firfircoon</div><strong class="dashboard-kpi__value" data-count="{{ stats.students }}">{{ stats.students }}</strong><small>Ku jira sannadka hadda</small>
-    </article>
-    <article class="dashboard-kpi dashboard-kpi--teal dashboard-reveal" style="--delay:.08s">
-      <div class="dashboard-kpi__top"><span class="dashboard-kpi__icon"><i class="fa-solid fa-people-roof"></i></span><span class="dashboard-kpi__trend">Qaab-dhismeed</span></div>
-      <div class="dashboard-kpi__label">Fasallada</div><strong class="dashboard-kpi__value" data-count="{{ stats.classes }}">{{ stats.classes }}</strong><small>Fasallo firfircoon</small>
-    </article>
-    <article class="dashboard-kpi dashboard-kpi--violet dashboard-reveal" style="--delay:.12s">
-      <div class="dashboard-kpi__top"><span class="dashboard-kpi__icon"><i class="fa-solid fa-file-lines"></i></span><span class="dashboard-kpi__trend">{{ stats.published }}/{{ stats.exams }} la daabacay</span></div>
-      <div class="dashboard-kpi__label">Imtixaannada</div><strong class="dashboard-kpi__value" data-count="{{ stats.exams }}">{{ stats.exams }}</strong><small>{{ published_exam_rate }}% ayaa portalka ka muuqda</small>
-    </article>
-    <article class="dashboard-kpi dashboard-kpi--gold dashboard-reveal" style="--delay:.16s">
-      <div class="dashboard-kpi__top"><span class="dashboard-kpi__icon"><i class="fa-solid fa-chalkboard-user"></i></span><span class="dashboard-kpi__trend">Shaqaale</span></div>
-      <div class="dashboard-kpi__label">Macallimiinta</div><strong class="dashboard-kpi__value" data-count="{{ stats.teachers }}">{{ stats.teachers }}</strong><small>Macallimiin firfircoon</small>
-    </article>
-    <article class="dashboard-kpi dashboard-kpi--cyan dashboard-reveal" style="--delay:.20s">
-      <div class="dashboard-kpi__top"><span class="dashboard-kpi__icon"><i class="fa-solid fa-book-open"></i></span><span class="dashboard-kpi__trend">Manhaj</span></div>
-      <div class="dashboard-kpi__label">Maaddooyinka</div><strong class="dashboard-kpi__value" data-count="{{ stats.subjects }}">{{ stats.subjects }}</strong><small>Offering-yo firfircoon</small>
-    </article>
-    <article class="dashboard-kpi dashboard-kpi--rose dashboard-reveal" style="--delay:.24s">
-      <div class="dashboard-kpi__top"><span class="dashboard-kpi__icon"><i class="fa-solid fa-lock"></i></span><span class="dashboard-kpi__trend">U baahan hubin</span></div>
-      <div class="dashboard-kpi__label">Natiijooyin xiran</div><strong class="dashboard-kpi__value" data-count="{{ stats.locked }}">{{ stats.locked }}</strong><small>Arday natiijadoodu xiran tahay</small>
-    </article>
+  <section class="command-kpis" aria-label="Tirokoobka nidaamka">
+    <article class="command-kpi command-kpi--blue"><span class="command-kpi__icon"><i class="fa-solid fa-user-graduate" aria-hidden="true"></i></span><span><small>Arday firfircoon</small><strong>{{ stats.students }}</strong></span><em>Sanadka hadda</em></article>
+    <article class="command-kpi command-kpi--teal"><span class="command-kpi__icon"><i class="fa-solid fa-people-roof" aria-hidden="true"></i></span><span><small>Fasallo</small><strong>{{ stats.classes }}</strong></span><em>Qaab-dhismeed</em></article>
+    <article class="command-kpi command-kpi--violet"><span class="command-kpi__icon"><i class="fa-solid fa-file-lines" aria-hidden="true"></i></span><span><small>Imtixaanno</small><strong>{{ stats.exams }}</strong></span><em>{{ stats.published }} la daabacay</em></article>
+    <article class="command-kpi command-kpi--gold"><span class="command-kpi__icon"><i class="fa-solid fa-chalkboard-user" aria-hidden="true"></i></span><span><small>Macallimiin</small><strong>{{ stats.teachers }}</strong></span><em>Firfircoon</em></article>
+    <article class="command-kpi command-kpi--rose"><span class="command-kpi__icon"><i class="fa-solid fa-lock" aria-hidden="true"></i></span><span><small>Natiijooyin xiran</small><strong>{{ stats.locked }}</strong></span><em>U baahan hubin</em></article>
   </section>
 
-  <section class="dashboard-main-grid">
-    <div class="dashboard-column dashboard-column--wide">
-      <section class="dashboard-panel dashboard-panel--attention dashboard-reveal" style="--delay:.28s">
-        <div class="dashboard-panel__head"><div><span class="dashboard-panel__eyebrow"><i class="fa-solid fa-bolt"></i> U baahan ficil</span><h2>Hawlaha muhiimka ah</h2><p>Waxyaabaha maamulka u baahan yahay inuu hadda hubiyo.</p></div><span class="dashboard-panel__badge"><i class="fa-solid fa-shield-halved"></i> Kormeer</span></div>
-        <div class="dashboard-attention-list">
+  <section class="command-layout">
+    <div class="command-main-column">
+      <section class="command-panel command-panel--attention">
+        <div class="command-panel__head"><div><span class="command-label"><i class="fa-solid fa-bolt" aria-hidden="true"></i> Mudnaanta maanta</span><h2>Hawlaha u baahan ficil</h2></div><span class="command-count">{{ attention_items|length }} hawlood</span></div>
+        <div class="command-attention-list">
           {% for item in attention_items %}
-          <article class="dashboard-attention dashboard-attention--{{ item.tone }}">
-            <span class="dashboard-attention__icon"><i class="fa-solid {{ item.icon }}"></i></span>
-            <div class="dashboard-attention__copy"><strong>{{ item.title }}</strong><span>{{ item.description }}</span></div>
-            {% if item.href %}<a class="dashboard-icon-link" href="{{ item.href }}" title="Fur hawshan" aria-label="Fur {{ item.title }}"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>{% endif %}
-          </article>
+          <article class="command-attention command-attention--{{ item.tone }}"><span class="command-attention__icon"><i class="fa-solid {{ item.icon }}" aria-hidden="true"></i></span><div><strong>{{ item.title }}</strong><small>{{ item.description }}</small></div>{% if item.href %}<a href="{{ item.href }}" class="command-icon-button" aria-label="Fur {{ item.title }}" title="Fur hawshan"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>{% endif %}</article>
           {% endfor %}
         </div>
       </section>
 
-      <section class="dashboard-panel dashboard-reveal" style="--delay:.32s">
-        <div class="dashboard-panel__head"><div><span class="dashboard-panel__eyebrow"><i class="fa-solid fa-compass"></i> Navigation</span><h2>Qaybaha SULTAAN EMS</h2><p>Si toos ah u fur shaqada aad rabto.</p></div><span class="dashboard-panel__count">{{ module_cards|length }} qaybood</span></div>
-        <div class="dashboard-module-grid">
+      <section class="command-panel command-panel--workspaces">
+        <div class="command-panel__head"><div><span class="command-label"><i class="fa-solid fa-table-cells-large" aria-hidden="true"></i> Workspaces</span><h2>Qaybaha maamulka</h2><p>Dooro meesha shaqada aad rabto inaad ka sii waddo.</p></div><span class="command-count">{{ module_cards|length }} qaybood</span></div>
+        <div class="command-module-grid">
           {% for module in module_cards %}
-          <a class="dashboard-module dashboard-module--{{ module.tone }}" href="{{ module.href }}">
-            <span class="dashboard-module__icon"><i class="fa-solid {{ module.icon }}"></i></span>
-            <span class="dashboard-module__copy"><strong>{{ module.title }}</strong><small>{{ module.description }}</small></span>
-            <span class="dashboard-module__meta"><b>{{ module.count }}</b><small>{{ module.count_label }}</small><i class="fa-solid fa-arrow-right"></i></span>
-          </a>
+          <a class="command-module command-module--{{ module.tone }}" href="{{ module.href }}"><span class="command-module__icon"><i class="fa-solid {{ module.icon }}" aria-hidden="true"></i></span><span class="command-module__copy"><strong>{{ module.title }}</strong><small>{{ module.description }}</small></span><span class="command-module__arrow"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span></a>
           {% endfor %}
-          {% if can('exam_review') or can('exam_print') %}<a class="dashboard-module dashboard-module--cyan" href="{{ url_for('exam_registry_admin.portal_accounts') }}"><span class="dashboard-module__icon"><i class="fa-solid fa-user-shield"></i></span><span class="dashboard-module__copy"><strong>Portal-lada Imtixaannada</strong><small>Maamul accounts-ka qiimeeyayaasha iyo daabacayaasha</small></span><span class="dashboard-module__meta"><b>{{ stats.pending_exam_papers|default(0) }}</b><small>paper</small><i class="fa-solid fa-arrow-right"></i></span></a>{% endif %}
+          {% if can('exam_review') or can('exam_print') %}
+          <a class="command-module command-module--cyan" href="{{ url_for('exam_registry_admin.portal_accounts') }}"><span class="command-module__icon"><i class="fa-solid fa-user-shield" aria-hidden="true"></i></span><span class="command-module__copy"><strong>Portal-lada imtixaannada</strong><small>Qiimeeye, daabacaad iyo accounts</small></span><span class="command-module__meta">{{ stats.pending_exam_papers|default(0) }}<small>paper sugaya</small></span></a>
+          {% endif %}
         </div>
       </section>
     </div>
 
-    <aside class="dashboard-column dashboard-column--narrow">
-      <section class="dashboard-panel dashboard-panel--quick dashboard-reveal" style="--delay:.30s">
-        <div class="dashboard-panel__head"><div><span class="dashboard-panel__eyebrow"><i class="fa-solid fa-wand-magic-sparkles"></i> Bilow degdeg ah</span><h2>Quick actions</h2></div></div>
-        <div class="dashboard-quick-list">
-          {% for action in quick_actions %}<a class="dashboard-quick dashboard-quick--{{ action.tone }}" href="{{ action.href }}"><span><i class="fa-solid {{ action.icon }}"></i></span><span><strong>{{ action.title }}</strong><small>{{ action.description }}</small></span><i class="fa-solid fa-chevron-right"></i></a>{% endfor %}
+    <aside class="command-side-column">
+      <section class="command-panel command-panel--quick">
+        <div class="command-panel__head"><div><span class="command-label"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Bilow degdeg ah</span><h2>Quick actions</h2></div></div>
+        <div class="command-quick-list">
+          {% for action in quick_actions %}<a class="command-quick command-quick--{{ action.tone }}" href="{{ action.href }}"><span><i class="fa-solid {{ action.icon }}" aria-hidden="true"></i></span><div><strong>{{ action.title }}</strong><small>{{ action.description }}</small></div><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>{% endfor %}
         </div>
       </section>
 
-      <section class="dashboard-panel dashboard-panel--pulse dashboard-reveal" style="--delay:.36s">
-        <div class="dashboard-panel__head"><div><span class="dashboard-panel__eyebrow"><i class="fa-solid fa-chart-simple"></i> Xaaladda guud</span><h2>System pulse</h2></div></div>
-        <div class="dashboard-progress"><div><span>Imtixaanno la daabacay</span><b>{{ published_exam_rate }}%</b></div><div class="dashboard-progress__track"><span style="width:{{ published_exam_rate }}%"></span></div></div>
-        <div class="dashboard-progress"><div><span>Natiijooyin la daabacay</span><b>{{ published_result_rate }}%</b></div><div class="dashboard-progress__track dashboard-progress__track--teal"><span style="width:{{ published_result_rate }}%"></span></div></div>
-        <div class="dashboard-mini-stats"><div><i class="fa-solid fa-calendar-check"></i><strong>{{ stats.attendance }}</strong><span>Xaadirin</span></div><div><i class="fa-solid fa-key"></i><strong>{{ stats.portal_codes_pending }}</strong><span>Codes sugaya</span></div><div><i class="fa-solid fa-file-signature"></i><strong>{{ stats.active_assignments }}</strong><span>Xilsaaris</span></div></div>
+      <section class="command-panel command-panel--pulse">
+        <div class="command-panel__head"><div><span class="command-label"><i class="fa-solid fa-chart-simple" aria-hidden="true"></i> Xaaladda nidaamka</span><h2>System pulse</h2></div></div>
+        <div class="command-progress"><div><span>Imtixaanno la daabacay</span><b>{{ published_exam_rate }}%</b></div><div class="command-progress__track"><span style="width:{{ published_exam_rate }}%"></span></div></div>
+        <div class="command-progress"><div><span>Natiijooyin la daabacay</span><b>{{ published_result_rate }}%</b></div><div class="command-progress__track command-progress__track--teal"><span style="width:{{ published_result_rate }}%"></span></div></div>
+        <div class="command-mini-grid"><div><i class="fa-solid fa-calendar-check" aria-hidden="true"></i><strong>{{ stats.attendance }}</strong><small>Xaadirin</small></div><div><i class="fa-solid fa-key" aria-hidden="true"></i><strong>{{ stats.portal_codes_pending }}</strong><small>Codes sugaya</small></div><div><i class="fa-solid fa-link" aria-hidden="true"></i><strong>{{ stats.active_assignments }}</strong><small>Xilsaaris</small></div></div>
       </section>
     </aside>
   </section>
 
-  <section class="dashboard-panel dashboard-panel--results dashboard-reveal" style="--delay:.40s">
-    <div class="dashboard-panel__head"><div><span class="dashboard-panel__eyebrow"><i class="fa-solid fa-clock-rotate-left"></i> Dhaqdhaqaaqii ugu dambeeyey</span><h2>Natiijooyinka la cusbooneysiiyey</h2><p>Liis kooban oo ku tusaya xogta ugu dambeysay ee la geliyey.</p></div>{% if stats.results %}<span class="dashboard-panel__count">{{ stats.results }} diiwaan</span>{% endif %}</div>
-    <div class="dashboard-table-wrap"><table class="dashboard-table"><thead><tr><th>Ardayga</th><th>Imtixaanka</th><th>Maaddada</th><th>Dhibcaha</th><th>Xaaladda</th><th>Waqtiga</th></tr></thead><tbody>
-      {% for r in latest_results %}<tr><td><span class="dashboard-student"><span class="dashboard-student__avatar"><i class="fa-solid fa-user-graduate"></i></span><span><strong>{{ r.student.full_name }}</strong><small>{{ r.student.student_code }}</small></span></span></td><td>{{ r.exam.name }}</td><td>{{ r.subject.name }}</td><td><strong class="dashboard-score">{{ r.score }}</strong></td><td><span class="dashboard-status dashboard-status--{{ 'published' if r.is_published else 'pending' }}"><i class="fa-solid {{ 'fa-circle-check' if r.is_published else 'fa-eye-slash' }}"></i>{{ 'La daabacay' if r.is_published else 'Qabyo' }}</span></td><td class="dashboard-date">{{ r.updated_at.strftime('%d %b, %H:%M') if r.updated_at else '-' }}</td></tr>{% else %}<tr><td colspan="6" class="dashboard-empty"><i class="fa-solid fa-inbox"></i><strong>Weli natiijooyin lama cusbooneysiin</strong><span>Marka natiijo la geliyo, dhaqdhaqaaqii ugu dambeeyey halkan ayuu ka soo muuqanayaa.</span></td></tr>{% endfor %}
+  <section class="command-panel command-panel--results is-collapsed">
+    <div class="command-panel__head"><div><span class="command-label"><i class="fa-solid fa-chart-column" aria-hidden="true"></i> Diiwaanka Natiijooyinka</span><h2>Darajooyinkii ugu dambeeyey</h2></div><div class="command-results-actions">{% if stats.results %}<span class="command-count">{{ stats.results }} natiijo</span>{% endif %}<button class="command-collapse-toggle" type="button" aria-expanded="false" aria-controls="latestResultsTable" title="Fur darajooyinkii ugu dambeeyey" aria-label="Fur darajooyinkii ugu dambeeyey"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button></div></div>
+    <div class="command-table-wrap" id="latestResultsTable"><table class="command-table"><thead><tr><th>Ardayga</th><th>Imtixaanka</th><th>Maaddada</th><th>Dhibcaha</th><th>Xaaladda</th><th>Waqtiga</th></tr></thead><tbody>
+      {% for r in latest_results %}<tr><td><span class="command-student"><span class="command-student__avatar"><i class="fa-solid fa-user-graduate" aria-hidden="true"></i></span><span><strong>{{ r.student.full_name }}</strong><small>{{ r.student.student_code }}</small></span></span></td><td>{{ r.exam.name }}</td><td>{{ r.subject.name }}</td><td><strong class="command-score">{{ r.score }}</strong></td><td><span class="command-status command-status--{{ 'published' if r.is_published else 'pending' }}"><i class="fa-solid {{ 'fa-circle-check' if r.is_published else 'fa-eye-slash' }}" aria-hidden="true"></i>{{ 'La daabacay' if r.is_published else 'Qabyo' }}</span></td><td class="command-date">{{ r.updated_at.strftime('%d %b, %H:%M') if r.updated_at else '-' }}</td></tr>{% else %}<tr><td colspan="6" class="command-empty"><i class="fa-solid fa-inbox" aria-hidden="true"></i><strong>Weli natiijooyin lama cusbooneysiin</strong><span>Marka natiijo la geliyo, xogta ugu dambeysay halkan ayay ka muuqanaysaa.</span></td></tr>{% endfor %}
     </tbody></table></div>
   </section>
-</div>
+</main>
 <script>
 (() => {
   const clock = document.getElementById('dashboardLiveClock');
   const updateClock = () => { if (clock) clock.textContent = new Intl.DateTimeFormat('so-SO', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date()); };
   updateClock();
   window.setInterval(updateClock, 1000);
+
+  const resultsPanel = document.querySelector('.command-panel--results');
+  const resultsToggle = resultsPanel?.querySelector('.command-collapse-toggle');
+  if (resultsPanel && resultsToggle) {
+    resultsToggle.addEventListener('click', () => {
+      const collapsed = resultsPanel.classList.toggle('is-collapsed');
+      resultsToggle.setAttribute('aria-expanded', String(!collapsed));
+      resultsToggle.setAttribute('aria-label', collapsed ? 'Fur darajooyinkii ugu dambeeyey' : 'Qari darajooyinkii ugu dambeeyey');
+      resultsToggle.setAttribute('title', collapsed ? 'Fur darajooyinkii ugu dambeeyey' : 'Qari darajooyinkii ugu dambeeyey');
+    });
+  }
 })();
 </script>
 {% endblock %}

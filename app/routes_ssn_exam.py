@@ -2872,20 +2872,24 @@ def dashboard():
         )
         .all()
     )
-    pending_change_requests = (
+    change_requests = (
         SsnCandidateChangeRequest.query
         .filter(
             SsnCandidateChangeRequest.exam_id == membership.exam_id,
             SsnCandidateChangeRequest.candidate_id.in_([candidate.id for candidate in candidates]),
-            SsnCandidateChangeRequest.status == "pending",
         )
         .order_by(SsnCandidateChangeRequest.created_at.desc(), SsnCandidateChangeRequest.id.desc())
         .all()
     ) if candidates else []
+    pending_change_requests = [
+        change_request for change_request in change_requests
+        if change_request.status == "pending"
+    ]
     pending_change_ids = {row.candidate_id for row in pending_change_requests}
     pending_change_counts = {}
     pending_change_snapshots = {}
     pending_change_photo_paths = {}
+    latest_change_statuses = {}
     for change_request in pending_change_requests:
         try:
             before = json.loads(change_request.before_json or "{}")
@@ -2897,6 +2901,8 @@ def dashboard():
         proposed_photo = proposed.get("photo_path_snapshot")
         if proposed_photo and proposed_photo != before.get("photo_path_snapshot"):
             pending_change_photo_paths.setdefault(change_request.candidate_id, proposed_photo)
+    for change_request in change_requests:
+        latest_change_statuses.setdefault(change_request.candidate_id, change_request.status)
     # A pending edit changes the name shown on the card. Re-sort after loading
     # pending snapshots so the visible school roster remains A-to-Z as well.
     candidates.sort(
@@ -2935,6 +2941,7 @@ def dashboard():
         pending_change_counts=pending_change_counts,
         pending_change_snapshots=pending_change_snapshots,
         pending_change_photo_paths=pending_change_photo_paths,
+        latest_change_statuses=latest_change_statuses,
         form4_photo_count=form4_photo_count,
         form4_missing_photo_count=len(form4_candidates) - form4_photo_count,
         grade8_photo_count=grade8_photo_count,

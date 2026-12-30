@@ -494,26 +494,6 @@
 .side-nav .nav-group a { padding-left: 28px; }
 </style>
 <main class="admin-main" {% if ui_settings.dashboard_background %}style="background-image: linear-gradient(135deg, #f6f9ffdd, #eef4ffef), url('{{ asset_url(ui_settings.dashboard_background) }}');"{% endif %}>
-  {% if request.endpoint == 'admin.dashboard' %}
-  <header class="admin-top glass-card">
-    <div>
-      <span class="eyebrow"><i class="fa-solid fa-shield-halved"></i> Secure Admin Workspace</span>
-      <h1>{% block page_title %}{% endblock %}</h1>
-      <p>{{ ui_settings.dashboard_subtitle }}</p>
-    </div>
-    <div class="top-actions">
-      <select class="language-switcher" aria-label="Language" onchange="window.location.href='{{ url_for('public.set_language', lang='__LANG__') }}'.replace('__LANG__', this.value)">
-        <option value="so" {% if current_language == 'so' %}selected{% endif %}>Somali</option>
-        <option value="en" {% if current_language == 'en' %}selected{% endif %}>English</option>
-        <option value="ar" {% if current_language == 'ar' %}selected{% endif %}>Arabic</option>
-        <option value="tr" {% if current_language == 'tr' %}selected{% endif %}>Turkish</option>
-      </select>
-      <a class="icon-btn" href="{{ url_for('auth.change_password') }}" title="Change password"><i class="fa-solid fa-key"></i></a>
-      <a class="icon-btn" href="{{ url_for('public.portal') }}" title="Public portal" target="_blank"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
-    </div>
-  </header>
-  {% endif %}
-
   {% block admin_content %}{% endblock %}
 </main>
 
