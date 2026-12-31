@@ -218,8 +218,22 @@ class Config:
         os.getenv("EXAM_UPLOAD_REQUEST_BYTES", str(60 * 1024 * 1024))
     )
 
+    # Keep each authenticated portal in its own signed session cookie. This
+    # prevents an Admin login from replacing the Teacher/Reviewer session in
+    # another tab and also gives each portal its own CSRF token store.
+    SESSION_COOKIE_NAME = os.getenv("SESSION_COOKIE_NAME", "sultaan_public_session")
+    ADMIN_SESSION_COOKIE_NAME = os.getenv("ADMIN_SESSION_COOKIE_NAME", "sultaan_admin_session")
+    TEACHER_SESSION_COOKIE_NAME = os.getenv("TEACHER_SESSION_COOKIE_NAME", "sultaan_teacher_session")
+    REVIEWER_SESSION_COOKIE_NAME = os.getenv("REVIEWER_SESSION_COOKIE_NAME", "sultaan_reviewer_session")
+    PRINTER_SESSION_COOKIE_NAME = os.getenv("PRINTER_SESSION_COOKIE_NAME", "sultaan_printer_session")
+    SSN_SESSION_COOKIE_NAME = os.getenv("SSN_SESSION_COOKIE_NAME", "sultaan_ssn_session")
+    INVIGILATOR_SESSION_COOKIE_NAME = os.getenv("INVIGILATOR_SESSION_COOKIE_NAME", "sultaan_invigilator_session")
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
+    # Remember-me is used by the Admin login. Scope it to Admin so that an
+    # Admin remember cookie cannot auto-authenticate the Teacher portal.
+    REMEMBER_COOKIE_NAME = os.getenv("REMEMBER_COOKIE_NAME", "sultaan_admin_remember")
+    REMEMBER_COOKIE_PATH = "/admin"
     REMEMBER_COOKIE_HTTPONLY = True
     REMEMBER_COOKIE_DURATION = timedelta(days=30)
     JSON_SORT_KEYS = False

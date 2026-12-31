@@ -8,10 +8,12 @@ from flask import Flask, Request, current_app, flash, g, jsonify, redirect, requ
 from flask_login import LoginManager, current_user, logout_user
 from flask_sqlalchemy import SQLAlchemy
 from flask_wtf import CSRFProtect
+from flask_wtf.csrf import CSRFError
 from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.routing import BuildError
 
 from config import Config
+from .portal_sessions import PortalScopedSessionInterface
 
 db = SQLAlchemy()
 csrf = CSRFProtect()
@@ -65,6 +67,7 @@ def create_app(config_class=Config):
     db.init_app(app)
     csrf.init_app(app)
     login_manager.init_app(app)
+    app.session_interface = PortalScopedSessionInterface()
 
     @login_manager.unauthorized_handler
     def route_unauthorized_users():
@@ -353,6 +356,67 @@ def create_app(config_class=Config):
             return redirect(url_for(login_endpoint, next=request.url))
         session[activity_key] = now.isoformat()
         return None
+
+    @app.errorhandler(CSRFError)
+    def handle_csrf_error(error):
+        """Turn stale-tab/session CSRF failures into a recoverable login flow."""
+        path = request.path or "/"
+        login_endpoints = {
+            "/admin": "auth.login",
+            "/teacher": "teacher_portal.login",
+            "/exam-review": "exam_review_portal.review_portal_login",
+            "/exam-print": "exam_print_portal.print_portal_login",
+            "/ssn": "ssn_submission.submission_login",
+            "/invigilator": "invigilator.login",
+        }
+        login_endpoint = next(
+            (
+                endpoint
+                for prefix, endpoint in login_endpoints.items()
+                if path == prefix or path.startswith(f"{prefix}/")
+            ),
+            None,
+        )
+        is_login_request = request.endpoint in {
+            "auth.login",
+            "teacher_portal.login",
+            "exam_review_portal.review_portal_login",
+            "exam_print_portal.print_portal_login",
+            "ssn_submission.submission_login",
+            "invigilator.login",
+        }
+        next_url = request.full_path.rstrip("?")
+
+        # Clear only the currently selected portal's session cookie. The
+        # other portal tabs keep their own login and CSRF state intact.
+        if current_user.is_authenticated:
+            logout_user()
+        session.clear()
+
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest" or \
+           "application/json" in request.headers.get("Accept", "") or request.is_json:
+            target = (
+                url_for(login_endpoint, next=next_url)
+                if login_endpoint and not is_login_request
+                else url_for(login_endpoint)
+                if login_endpoint
+                else request.path
+            )
+            return jsonify({
+                "success": False,
+                "error": "csrf_session_expired",
+                "message": "Fadhiga bogga wuu dhacay. Dib u gal si aad u sii waddo.",
+                "login_url": target,
+            }), 419
+
+        if login_endpoint:
+            flash("Fadhiga bogga wuu dhacay. Fadlan mar kale gal.", "warning")
+            if not is_login_request:
+                return redirect(url_for(login_endpoint, next=next_url))
+            return redirect(url_for(login_endpoint))
+
+        flash("Fadhiga bogga wuu dhacay. Bogga dib ayaa loo furayaa.", "warning")
+        return redirect(request.full_path.rstrip("?"))
 
     if app.config.get("AUTO_INIT_DB", True):
         with app.app_context():
