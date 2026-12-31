@@ -511,8 +511,12 @@ def enforce_student_results_portal_visibility():
             or request.form.get("student_id")
             or ""
         ).strip()
-        if requested_exam_id is None and not requested_student_id:
-            return None
+        # `/result?student_id=...` is still the exam-selection step.  Do not
+        # resolve the student's newest published exam here: a rule that closes
+        # that one exam must not hide the list of the student's other exams.
+        if requested_exam_id is None:
+            if not requested_student_id or has_open_visibility_override(settings):
+                return None
 
     # The landing page is safe to show when an explicitly open class/level
     # override exists; the scoped decision is applied after the student ID is

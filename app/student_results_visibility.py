@@ -175,10 +175,20 @@ def resolve_student_results_visibility(student=None, exam=None, settings=None):
             "academic_year_class_id": class_id,
         }
 
-    # Once the new exam-scoped system is in use, an exam without an explicit
-    # rule remains open. This prevents one closed exam from inheriting a legacy
-    # global/shift closure and hiding every other published exam.
-    if exam_id is not None and exam_rules:
+    # Once exam-scoped rules are being used for this academic year, an exam or
+    # class with no matching rule remains open. This prevents one closed exam
+    # (or one closed class within an exam) from inheriting a legacy
+    # global/shift closure and hiding every other published result.
+    #
+    # Do not require the student's placement to be resolved for this check.
+    # Older records can legitimately have no enrollment row, while the rule
+    # itself may intentionally target the whole exam/year.
+    exam_scope_mode = any(
+        rule.exam_id is not None
+        and rule.academic_year_id == year_id
+        for rule in rules
+    )
+    if exam_id is not None and exam_scope_mode:
         return {
             "enabled": True,
             "source": "exam-default-open",
