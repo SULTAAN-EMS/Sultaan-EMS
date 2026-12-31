@@ -909,11 +909,12 @@ def audit_location():
 @teacher_portal_bp.route("/session-expired", methods=["GET"])
 def session_expired():
     """End an expired browser session without posting to the logout route."""
+    next_url = safe_teacher_next_url(request.args.get("next"))
     if current_user.is_authenticated:
         logout_user()
         session.clear()
     flash("Fadhiga macallinka wuu dhammaaday. Fadlan mar kale gal.", "warning")
-    return redirect(url_for("teacher_portal.login"))
+    return redirect(url_for("teacher_portal.login", next=next_url))
 
 
 @teacher_portal_bp.route("/forgot-password", methods=["GET", "POST"])
