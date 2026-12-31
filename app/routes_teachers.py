@@ -1732,39 +1732,65 @@ def result_entry_setup():
             flash("Isbeddelka xilsaarista/submission-ka waa la kaydiyey.", "success")
         return redirect_to_assignment_list()
 
-    summary_query = db.session.query(
-        TeacherResultAssignment.deleted_at.isnot(None),
-        TeacherResultAssignment.is_active,
-        TeacherResultSubmission.status,
-        func.count(TeacherResultAssignment.id),
-    ).outerjoin(
-        TeacherResultSubmission,
-        TeacherResultSubmission.assignment_id == TeacherResultAssignment.id,
-    )
-    if teacher_filter:
-        summary_query = summary_query.filter(
-            TeacherResultAssignment.teacher_id == teacher_filter
-        )
-    summary_rows = apply_filter_scope(summary_query).group_by(
-        TeacherResultAssignment.deleted_at.isnot(None),
-        TeacherResultAssignment.is_active,
-        TeacherResultSubmission.status,
-    ).all()
     sort_filter = request.args.get("sort", "newest")
     if sort_filter not in {"newest", "teacher", "class", "subject", "deadline"}:
         sort_filter = "newest"
     summary = {"total": 0, "review": 0, "approved": 0, "draft": 0, "paused": 0, "deleted": 0}
-    for is_deleted, is_active, submission_status, count in summary_rows:
-        if is_deleted:
-            summary["deleted"] += count
-            continue
-        summary["total"] += count
-        if not is_active:
-            summary["paused"] += count
-        if submission_status == "submitted":
-            summary["review"] += count
-        elif submission_status in {"draft", "reopened"}:
-            summary["draft"] += count
+
+    # Keep dashboard counters aligned with the assignment filters below.  The
+    # previous grouped outer join counted approved marks on a partially
+    # approved sheet as an approved assignment, which made the card disagree
+    # with the actual Approved filter (for example, 90 vs 52).  Counting from
+    # the assignment query also keeps each assignment distinct.
+    def operational_assignments_query():
+        query = TeacherResultAssignment.query.filter(
+            TeacherResultAssignment.deleted_at.is_(None)
+        )
+        query = apply_filter_scope(query)
+        if teacher_filter:
+            query = query.filter(TeacherResultAssignment.teacher_id == teacher_filter)
+        return query
+
+    summary["total"] = operational_assignments_query().count()
+    summary["paused"] = operational_assignments_query().filter(
+        TeacherResultAssignment.is_active.is_(False)
+    ).count()
+
+    has_submitted_submission = TeacherResultAssignment.submissions.any(
+        TeacherResultSubmission.status == "submitted"
+    )
+    has_draft_submission = TeacherResultAssignment.submissions.any(
+        TeacherResultSubmission.status.in_(("draft", "reopened"))
+    )
+    has_approved_submission = TeacherResultAssignment.submissions.any(
+        TeacherResultSubmission.status == "approved"
+    )
+    summary["review"] = operational_assignments_query().filter(
+        has_submitted_submission
+    ).count()
+    summary["draft"] = operational_assignments_query().filter(
+        has_draft_submission
+    ).count()
+    summary["approved"] = operational_assignments_query().filter(
+        has_approved_submission
+    ).count()
+
+    summary["deleted"] = db.session.query(
+        func.count(TeacherResultAssignment.id)
+    ).filter(
+        TeacherResultAssignment.deleted_at.isnot(None),
+        TeacherResultAssignment.academic_year_id == selected_filter_year_id,
+        TeacherResultAssignment.exam_id == selected_filter_exam_id,
+    ).scalar() or 0
+    if teacher_filter:
+        summary["deleted"] = db.session.query(
+            func.count(TeacherResultAssignment.id)
+        ).filter(
+            TeacherResultAssignment.deleted_at.isnot(None),
+            TeacherResultAssignment.academic_year_id == selected_filter_year_id,
+            TeacherResultAssignment.exam_id == selected_filter_exam_id,
+            TeacherResultAssignment.teacher_id == teacher_filter,
+        ).scalar() or 0
 
     open_report_count_query = TeacherResultMissingMarkReport.query.join(
         TeacherResultAssignment,
@@ -1779,25 +1805,6 @@ def result_entry_setup():
         )
     open_report_count_query = apply_filter_scope(open_report_count_query)
     summary["missing_reports"] = open_report_count_query.count()
-
-    def operational_assignments_query():
-        query = TeacherResultAssignment.query.filter(
-            TeacherResultAssignment.deleted_at.is_(None)
-        )
-        query = apply_filter_scope(query)
-        if teacher_filter:
-            query = query.filter(TeacherResultAssignment.teacher_id == teacher_filter)
-        return query
-
-    has_approved_submission = TeacherResultAssignment.submissions.any(
-        TeacherResultSubmission.status == "approved"
-    )
-    has_approved_mark = TeacherResultAssignment.submissions.any(
-        TeacherResultSubmission.marks.any(TeacherResultMark.status == "approved")
-    )
-    summary["approved"] = operational_assignments_query().filter(
-        or_(has_approved_submission, has_approved_mark)
-    ).count()
 
     completed_submission = TeacherResultAssignment.submissions.any(
         TeacherResultSubmission.status.in_(("submitted", "approved"))

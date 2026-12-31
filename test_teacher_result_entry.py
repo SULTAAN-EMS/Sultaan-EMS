@@ -3276,7 +3276,11 @@ class TestTeacherResultEntry(unittest.TestCase):
         assignment_summary = self.client.get("/admin/teachers/result-entry")
         self.assertEqual(assignment_summary.status_code, 200)
         self.assertIn(
-            b'class="tra-metric approved"><span>La ansixiyey</span><strong>1</strong>',
+            b'class="tra-metric approved"><span>La ansixiyey</span><strong>0</strong>',
+            assignment_summary.data,
+        )
+        self.assertIn(
+            b'class="tra-metric draft"><span>Qabyo / sixitaan</span><strong>1</strong>',
             assignment_summary.data,
         )
 
