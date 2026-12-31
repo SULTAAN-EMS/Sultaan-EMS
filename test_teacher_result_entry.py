@@ -1542,6 +1542,36 @@ class TestTeacherResultEntry(unittest.TestCase):
         self.assertTrue(all(result.is_published for result in Result.query.all()))
         self.assertEqual(float(Result.query.filter_by(student_id=self.students[0].id).one().score), 49.5)
 
+    def test_admin_can_bulk_approve_submitted_sheet(self):
+        self._teacher_login()
+        submitted = self.client.post("/teacher/result-entry/save", data={
+            "assignment_id": self.assignment.id,
+            "action": "submit",
+            f"score_{self.students[0].id}": "49.5",
+            f"score_{self.students[1].id}": "40",
+        }, follow_redirects=True)
+        self.assertEqual(submitted.status_code, 200)
+
+        self.client.post("/teacher/logout")
+        self.client.post("/admin/login", data={
+            "username": "result-admin", "password": "AdminPass123"
+        })
+        response = self.client.post("/admin/teachers/result-entry", data={
+            "action": "bulk_approve",
+            "selected_assignment_ids": str(self.assignment.id),
+            "reviewer_note": "Bulk review complete",
+            "return_status": "review",
+            "return_sort": "newest",
+            "return_page": "1",
+            "return_academic_year_id": str(self.year.id),
+            "return_exam_id": str(self.exam.id),
+        })
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(TeacherResultSubmission.query.one().status, "approved")
+        self.assertEqual(Result.query.count(), 2)
+        self.assertTrue(all(result.is_published for result in Result.query.all()))
+
     def test_admin_approval_rejects_a_scope_removed_after_teacher_submission(self):
         self._teacher_login()
         submitted = self.client.post("/teacher/result-entry/save", data={

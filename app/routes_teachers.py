@@ -1141,6 +1141,13 @@ def result_entry_setup():
         params.update(overrides)
         return redirect(url_for("admin_teachers.result_entry_setup", **params))
 
+    # POST actions, including bulk approval, need the active teacher filter
+    # before they query the selected assignments.  The filter is carried by
+    # the hidden return field when the action is submitted from the page.
+    teacher_filter = _safe_int(
+        request.form.get("return_teacher_id") or request.args.get("teacher_id")
+    )
+
     if request.method == "POST":
         action = request.form.get("action")
         if action in {"create", "update"}:
@@ -1591,7 +1598,6 @@ def result_entry_setup():
             flash("Isbeddelka xilsaarista/submission-ka waa la kaydiyey.", "success")
         return redirect_to_assignment_list()
 
-    teacher_filter = request.args.get("teacher_id", type=int)
     summary_query = db.session.query(
         TeacherResultAssignment.deleted_at.isnot(None),
         TeacherResultAssignment.is_active,
