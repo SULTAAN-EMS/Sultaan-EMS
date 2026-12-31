@@ -102,7 +102,7 @@
   background: #f8faf9;
 }
 .idc-field { display: grid; gap: 7px; min-width: 0; color: var(--idc-ink); font-size: .82rem; font-weight: 700; }
-.idc-filters > .idc-field { align-self: start; align-content: start; }
+.idc-filters > .idc-field { align-self: start !important; align-content: start !important; height: max-content; }
 .idc-field > span { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .idc-field > span i { width: 15px; color: var(--idc-green); text-align: center; }
 .idc-field > span b { color: var(--idc-red); }
