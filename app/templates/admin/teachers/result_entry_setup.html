@@ -380,7 +380,10 @@
     if (event.target === dialog || event.target.closest('[data-bulk-dialog-cancel]')) dialog.close();
   });
   dialogForm.addEventListener('submit', () => {
-    dialogForm.querySelector('button[type="submit"]').disabled = true;
+    const button = dialogForm.querySelector('button[type="submit"]');
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    button.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Waa la ansixinayaa...';
   });
   update();
 })();

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from flask import Blueprint, abort, flash, jsonify, make_response, redirect, render_template, request, send_file, session, url_for
+from flask import Blueprint, abort, current_app, flash, jsonify, make_response, redirect, render_template, request, send_file, session, url_for
 from flask_login import current_user, login_required
 from openpyxl import Workbook
 from sqlalchemy import and_, case, func, or_
@@ -1410,21 +1410,33 @@ def result_entry_setup():
                 if not assignment:
                     skipped.append(f"Xilsaarista #{assignment_id}: kuma jirto exam-ka iyo sannadka la doortay.")
                     continue
+                assignment_label = f"{assignment.teacher.full_name} · {assignment.subject.name}"
                 submission = TeacherResultSubmission.query.filter_by(
                     assignment_id=assignment.id
                 ).first()
-                approved, message, details = _approve_teacher_result_assignment(
-                    assignment,
-                    submission,
-                    current_user.id,
-                    reviewer_note=reviewer_note,
-                    confirm_replace=confirm_replace,
-                )
+                try:
+                    # Isolate each selected sheet.  One malformed legacy row
+                    # must be reported as skipped, not roll back every valid
+                    # sheet in the same bulk action.
+                    with db.session.begin_nested():
+                        approved, message, details = _approve_teacher_result_assignment(
+                            assignment,
+                            submission,
+                            current_user.id,
+                            reviewer_note=reviewer_note,
+                            confirm_replace=confirm_replace,
+                        )
+                except Exception:
+                    current_app.logger.exception(
+                        "Teacher Result Bulk Approval item failed assignment_id=%s",
+                        assignment_id,
+                    )
+                    approved, message, details = False, "Xogtan waxaa ku jira cilad farsamo; maamulka ha baadho.", None
                 if approved:
                     approved_count += 1
                     total_marks += details["marks_count"]
                 else:
-                    skipped.append(f"{assignment.teacher.full_name} · {assignment.subject.name}: {message}")
+                    skipped.append(f"{assignment_label}: {message}")
 
             if approved_count:
                 audit(
@@ -1432,7 +1444,16 @@ def result_entry_setup():
                     f"Approved {approved_count} teacher submission(s), {total_marks} mark(s); "
                     f"skipped {len(skipped)} selected submission(s).",
                 )
-                db.session.commit()
+                try:
+                    db.session.commit()
+                except Exception:
+                    db.session.rollback()
+                    current_app.logger.exception(
+                        "Teacher Result Bulk Approval commit failed selected_ids=%s",
+                        selected_ids,
+                    )
+                    flash("Ansixinta jamaaciga ah lama kaydin. Fadlan mar kale isku day; haddii ay soo noqoto maamulka sii log-ga.", "danger")
+                    return redirect_to_assignment_list()
                 if skipped:
                     preview = " | ".join(skipped[:3])
                     suffix = " ..." if len(skipped) > 3 else ""

@@ -1572,6 +1572,67 @@ class TestTeacherResultEntry(unittest.TestCase):
         self.assertEqual(Result.query.count(), 2)
         self.assertTrue(all(result.is_published for result in Result.query.all()))
 
+    def test_bulk_approval_skips_broken_sheet_and_approves_valid_sheet(self):
+        self._teacher_login()
+        self.client.post("/teacher/result-entry/save", data={
+            "assignment_id": self.assignment.id,
+            "action": "submit",
+            f"score_{self.students[0].id}": "49.5",
+            f"score_{self.students[1].id}": "40",
+        }, follow_redirects=True)
+
+        self.client.post("/teacher/logout")
+        self.client.post("/admin/login", data={
+            "username": "result-admin", "password": "AdminPass123"
+        })
+        broken_subject = Subject(
+            name="Arabic",
+            academic_level=self.level,
+            max_score=50,
+            is_active=True,
+        )
+        db.session.add(broken_subject)
+        db.session.flush()
+        db.session.add(AcademicYearSubject(
+            academic_year=self.year,
+            academic_year_level=self.year_level,
+            legacy_subject=broken_subject,
+            name=broken_subject.name,
+            subject_kind="exam",
+            max_score=50,
+        ))
+        broken_assignment = TeacherResultAssignment(
+            teacher=self.teacher,
+            academic_year=self.year,
+            exam=self.exam,
+            school_class=self.school_class,
+            subject=broken_subject,
+        )
+        db.session.add(broken_assignment)
+        db.session.commit()
+        broken_submission = TeacherResultSubmission(
+            assignment=broken_assignment,
+            status="submitted",
+        )
+        db.session.add(broken_submission)
+        db.session.commit()
+
+        response = self.client.post("/admin/teachers/result-entry", data={
+            "action": "bulk_approve",
+            "selected_assignment_ids": [str(self.assignment.id), str(broken_assignment.id)],
+            "reviewer_note": "Bulk review complete",
+            "return_status": "review",
+            "return_sort": "newest",
+            "return_page": "1",
+            "return_academic_year_id": str(self.year.id),
+            "return_exam_id": str(self.exam.id),
+        })
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(TeacherResultSubmission.query.filter_by(assignment_id=self.assignment.id).one().status, "approved")
+        self.assertEqual(TeacherResultSubmission.query.filter_by(assignment_id=broken_assignment.id).one().status, "submitted")
+        self.assertEqual(Result.query.count(), 2)
+
     def test_admin_approval_rejects_a_scope_removed_after_teacher_submission(self):
         self._teacher_login()
         submitted = self.client.post("/teacher/result-entry/save", data={
