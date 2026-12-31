@@ -4,3 +4,21 @@
   grid-column: auto;
   align-self: start;
 }
+
+/* Keep the three scope filters visually aligned even when the class list is tall. */
+.idc-filters > .idc-field {
+  align-self: start;
+  align-content: start;
+}
+
+.idc-filters > .idc-field:has(#idcLevel),
+.idc-filters > .idc-field:has(#idcClassChoices),
+.idc-filters > .idc-field:has(select[name="section"]) {
+  min-width: 0;
+}
+
+.idc-filters > .idc-field:has(#idcClassChoices) > span,
+.idc-filters > .idc-field:has(#idcLevel) > span,
+.idc-filters > .idc-field:has(select[name="section"]) > span {
+  min-height: 19px;
+}
