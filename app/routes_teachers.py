@@ -878,6 +878,169 @@ def dashboard():
     return redirect(url_for("admin_teachers.result_entry_setup"))
 
 
+def _approve_teacher_result_assignment(assignment, submission, reviewer_id, reviewer_note="", confirm_replace=False):
+    """Approve one submitted teacher sheet using the same guards as single approval."""
+    if not submission or submission.status != "submitted":
+        return False, "Submission-ku waa inuu ku jiraa xaaladda dib-u-eegis.", None
+
+    pending_marks = [
+        mark for mark in submission.marks
+        if mark.status == "submitted" and mark.score is not None
+    ]
+    if not pending_marks:
+        return False, "Ma jiraan dhibco cusub oo sugaya ansixin.", None
+
+    marks = {mark.student_id: mark for mark in pending_marks}
+    year_level, year_class = _year_scope_ids_from_legacy(
+        assignment.academic_year_id,
+        assignment.school_class.academic_level_id,
+        assignment.class_id,
+    )
+    year_subject = AcademicYearSubject.query.filter_by(
+        academic_year_id=assignment.academic_year_id,
+        academic_year_level_id=year_level.id if year_level else None,
+        legacy_subject_id=assignment.subject_id,
+        subject_kind="exam",
+        is_active=True,
+    ).first() if year_level else None
+    assignment_scope_valid = bool(
+        year_level and year_class
+        and assignment.exam
+        and assignment.exam.academic_year_id == assignment.academic_year_id
+        and year_class.legacy_class_id == assignment.class_id
+        and year_class.academic_year_level_id == year_level.id
+        and year_subject
+        and is_year_subject_available_for_class(year_subject, year_class.id)
+        and assignment.subject
+        and assignment.subject.is_active
+        and (
+            assignment.subject.academic_level_id is None
+            or assignment.subject.academic_level_id == assignment.school_class.academic_level_id
+        )
+    )
+    students = students_for_scope_query(
+        assignment.academic_year_id,
+        level_id=assignment.school_class.academic_level_id,
+        class_id=assignment.class_id,
+        exam=assignment.exam,
+    ).all()
+    roster_ids = {student.id for student in students}
+    if not assignment_scope_valid or any(student_id not in roster_ids for student_id in marks):
+        return False, "Xogta ardayda ama fasalka/sanadku sax ma aha; lama ansixin.", None
+
+    pending_students = [student for student in students if student.id in marks]
+    attendance_by_student = exam_attendance_for_students(
+        assignment, [student.id for student in pending_students]
+    )
+    blocked_attendance = [
+        (student, attendance_by_student[student.id])
+        for student in pending_students
+        if student.id in attendance_by_student
+        and attendance_by_student[student.id].get("blocks_score")
+    ]
+    if blocked_attendance:
+        details = ", ".join(
+            f"{student.full_name} ({attendance['label']})"
+            for student, attendance in blocked_attendance[:6]
+        )
+        return False, (
+            "Ansixinta waa la joojiyey: dhibco looma daabici karo arday aan imtixaanka u fariisan. "
+            "Marka hore hubi xaadirinta: " + details
+        ), None
+    if any(student.is_result_locked for student in pending_students):
+        return False, "Fasalka waxaa ku jira arday natiijadoodu xiran tahay. Furitaanka natiijooyinkaas ayaa loo baahan yahay ka hor ansixinta.", None
+
+    maximum = Decimal(str(resolve_subject_max_score(
+        assignment.subject,
+        exam=assignment.exam,
+        academic_year_level_id=year_level.id,
+        academic_level_id=assignment.school_class.academic_level_id,
+    )))
+    if (
+        not maximum.is_finite()
+        or maximum <= 0
+        or any(
+            not Decimal(str(mark.score)).is_finite()
+            or mark.score < 0
+            or mark.score > maximum
+            for mark in pending_marks
+        )
+    ):
+        return False, "Dhibco ka baxsan xadka maaddada ayaa jira; submission-ka lama ansixin.", None
+
+    pending_ids = [student.id for student in pending_students]
+    existing_result_count = Result.query.filter(
+        Result.exam_id == assignment.exam_id,
+        Result.subject_id == assignment.subject_id,
+        Result.student_id.in_(pending_ids),
+    ).count() if pending_ids else 0
+    if existing_result_count and not confirm_replace:
+        return False, "Dhibco rasmi ah ayaa hore u jira. Calaamadee oggolaanshaha beddelidda natiijooyinkaas.", None
+
+    for student in pending_students:
+        result = Result.query.filter_by(
+            student_id=student.id, exam_id=assignment.exam_id, subject_id=assignment.subject_id
+        ).first()
+        if result is None:
+            result = Result(
+                student_id=student.id,
+                exam_id=assignment.exam_id,
+                subject_id=assignment.subject_id,
+                score=marks[student.id].score,
+            )
+            db.session.add(result)
+        else:
+            result.score = marks[student.id].score
+        result.is_published = True
+        marks[student.id].status = "approved"
+
+    already_published_ids = {
+        student_id for (student_id,) in db.session.query(Result.student_id).filter(
+            Result.exam_id == assignment.exam_id,
+            Result.subject_id == assignment.subject_id,
+            Result.is_published.is_(True),
+            Result.student_id.in_(roster_ids),
+        ).all()
+    } if roster_ids else set()
+    has_unsubmitted_draft_scores = any(
+        mark.status == "draft" and mark.score is not None
+        for mark in submission.marks
+    )
+    complete_roster = (
+        roster_ids.issubset(already_published_ids | set(pending_ids))
+        and not has_unsubmitted_draft_scores
+    )
+    submission.status = "approved" if complete_roster else "draft"
+    submission.reviewed_at = datetime.utcnow()
+    submission.reviewed_by_id = reviewer_id
+    submission.reviewer_note = (reviewer_note or "Approved and published.").strip()[:500]
+    record_teacher_result_event(
+        assignment,
+        "approved" if complete_roster else "partially_approved",
+        submission=submission,
+        status_from="submitted",
+        status_to=submission.status,
+        marks_count=len(pending_marks),
+        note=submission.reviewer_note,
+    )
+    audit(
+        "Teacher Result Approval",
+        f"Approved submission {submission.id} ({len(pending_marks)} submitted marks; "
+        f"{existing_result_count} existing scores replaced): {assignment.exam.name} / "
+        f"{assignment.school_class.name} / {assignment.subject.name}",
+    )
+    message = (
+        "Dhammaan dhibcaha xaashidan waa la ansixiyey oo la daabacay."
+        if complete_roster
+        else "Qaybta dhibcaha la gudbiyey waa la ansixiyey; inta harsan macallinku wuu sii gelin karaa."
+    )
+    return True, message, {
+        "marks_count": len(pending_marks),
+        "complete_roster": complete_roster,
+        "assignment_label": f"{assignment.teacher.full_name} · {assignment.subject.name}",
+    }
+
+
 @teachers_bp.route("/result-entry", methods=["GET", "POST"])
 def result_entry_setup():
     """Assign exam/class/subject scopes, set deadlines, and review submissions."""
@@ -1203,6 +1366,86 @@ def result_entry_setup():
             flash(f"{created_count} xilsaaris cusub iyo {updated_count} xilsaaris oo la cusboonaysiiyey ayaa la kaydiyey.", "success")
             return redirect_to_assignment_list()
 
+        if action == "bulk_approve":
+            selected_ids = list(dict.fromkeys(
+                assignment_id
+                for assignment_id in request.form.getlist("selected_assignment_ids", type=int)
+                if assignment_id and assignment_id > 0
+            ))
+            if not selected_ids:
+                flash("Xulo ugu yaraan hal xaashi oo ku jirta dib-u-eegista ka hor ansixinta jamaaciga ah.", "warning")
+                return redirect_to_assignment_list()
+            if len(selected_ids) > 100:
+                flash("Hal mar ugu badnaan 100 xaashi ayaa la ansixin karaa.", "warning")
+                return redirect_to_assignment_list()
+
+            bulk_assignment_query = TeacherResultAssignment.query.filter(
+                TeacherResultAssignment.id.in_(selected_ids),
+                TeacherResultAssignment.academic_year_id == selected_filter_year_id,
+                TeacherResultAssignment.exam_id == selected_filter_exam_id,
+                TeacherResultAssignment.deleted_at.is_(None),
+            )
+            if teacher_filter:
+                bulk_assignment_query = bulk_assignment_query.filter(
+                    TeacherResultAssignment.teacher_id == teacher_filter
+                )
+            assignments_by_id = {
+                item.id: item
+                for item in bulk_assignment_query.all()
+            }
+            reviewer_note = (request.form.get("reviewer_note") or "").strip()
+            confirm_replace = request.form.get("confirm_replace") == "yes"
+            approved_count = 0
+            skipped = []
+            total_marks = 0
+            for assignment_id in selected_ids:
+                assignment = assignments_by_id.get(assignment_id)
+                if not assignment:
+                    skipped.append(f"Xilsaarista #{assignment_id}: kuma jirto exam-ka iyo sannadka la doortay.")
+                    continue
+                submission = TeacherResultSubmission.query.filter_by(
+                    assignment_id=assignment.id
+                ).first()
+                approved, message, details = _approve_teacher_result_assignment(
+                    assignment,
+                    submission,
+                    current_user.id,
+                    reviewer_note=reviewer_note,
+                    confirm_replace=confirm_replace,
+                )
+                if approved:
+                    approved_count += 1
+                    total_marks += details["marks_count"]
+                else:
+                    skipped.append(f"{assignment.teacher.full_name} · {assignment.subject.name}: {message}")
+
+            if approved_count:
+                audit(
+                    "Teacher Result Bulk Approval",
+                    f"Approved {approved_count} teacher submission(s), {total_marks} mark(s); "
+                    f"skipped {len(skipped)} selected submission(s).",
+                )
+                db.session.commit()
+                if skipped:
+                    preview = " | ".join(skipped[:3])
+                    suffix = " ..." if len(skipped) > 3 else ""
+                    flash(
+                        f"{approved_count} xaashi ayaa si jamaaci ah loo ansixiyey ({total_marks} dhibco). "
+                        f"{len(skipped)} lama ansixin: {preview}{suffix}",
+                        "warning",
+                    )
+                else:
+                    flash(
+                        f"{approved_count} xaashi iyo {total_marks} dhibco ayaa si jamaaci ah loo ansixiyey oo la daabacay.",
+                        "success",
+                    )
+            else:
+                db.session.rollback()
+                preview = " | ".join(skipped[:3])
+                suffix = " ..." if len(skipped) > 3 else ""
+                flash(f"Wax xaashi ah lama ansixin. {preview}{suffix}", "danger")
+            return redirect_to_assignment_list()
+
         assignment = db.session.get(TeacherResultAssignment, request.form.get("assignment_id", type=int))
         submission = TeacherResultSubmission.query.filter_by(assignment_id=assignment.id).first() if assignment else None
         if not assignment:
@@ -1333,150 +1576,14 @@ def result_entry_setup():
                 marks_count=reopened_mark_count, note=reviewer_note,
             )
         elif action == "approve":
-            if not submission or submission.status != "submitted":
-                flash("Submission-ku waa inuu ku jiraa xaaladda dib-u-eegis.", "warning")
-                return redirect_to_assignment_list()
-            pending_marks = [
-                mark for mark in submission.marks
-                if mark.status == "submitted" and mark.score is not None
-            ]
-            if not pending_marks:
-                flash("Ma jiraan dhibco cusub oo sugaya ansixin.", "warning")
-                return redirect_to_assignment_list()
-            marks = {mark.student_id: mark for mark in pending_marks}
-            year_level, year_class = _year_scope_ids_from_legacy(
-                assignment.academic_year_id,
-                assignment.school_class.academic_level_id,
-                assignment.class_id,
-            )
-            year_subject = AcademicYearSubject.query.filter_by(
-                academic_year_id=assignment.academic_year_id,
-                academic_year_level_id=year_level.id if year_level else None,
-                legacy_subject_id=assignment.subject_id,
-                subject_kind="exam",
-                is_active=True,
-            ).first() if year_level else None
-            assignment_scope_valid = bool(
-                year_level and year_class
-                and assignment.exam
-                and assignment.exam.academic_year_id == assignment.academic_year_id
-                and year_class.legacy_class_id == assignment.class_id
-                and year_class.academic_year_level_id == year_level.id
-                and year_subject
-                and is_year_subject_available_for_class(year_subject, year_class.id)
-                and assignment.subject
-                and assignment.subject.is_active
-                and (
-                    assignment.subject.academic_level_id is None
-                    or assignment.subject.academic_level_id == assignment.school_class.academic_level_id
-                )
-            )
-            students = students_for_scope_query(
-                assignment.academic_year_id,
-                level_id=assignment.school_class.academic_level_id,
-                class_id=assignment.class_id,
-                exam=assignment.exam,
-            ).all()
-            roster_ids = {student.id for student in students}
-            if not assignment_scope_valid or any(student_id not in roster_ids for student_id in marks):
-                flash("Xogta ardayda ama fasalka/sanadku sax ma aha; lama ansixin.", "danger")
-                return redirect_to_assignment_list()
-            pending_students = [student for student in students if student.id in marks]
-            attendance_by_student = exam_attendance_for_students(
-                assignment, [student.id for student in pending_students]
-            )
-            blocked_attendance = [
-                (student, attendance_by_student[student.id])
-                for student in pending_students
-                if student.id in attendance_by_student
-                and attendance_by_student[student.id].get("blocks_score")
-            ]
-            if blocked_attendance:
-                details = ", ".join(
-                    f"{student.full_name} ({attendance['label']})"
-                    for student, attendance in blocked_attendance[:6]
-                )
-                flash(
-                    "Ansixinta waa la joojiyey: dhibco looma daabici karo arday "
-                    "aan imtixaanka u fariisan. Marka hore hubi xaadirinta: " + details,
-                    "danger",
-                )
-                return redirect_to_assignment_list()
-            if any(student.is_result_locked for student in pending_students):
-                flash("Fasalka waxaa ku jira arday natiijadoodu xiran tahay. Furitaanka natiijooyinkaas ayaa loo baahan yahay ka hor ansixinta.", "danger")
-                return redirect_to_assignment_list()
-            maximum = Decimal(str(resolve_subject_max_score(
-                assignment.subject,
-                exam=assignment.exam,
-                academic_year_level_id=year_level.id,
-                academic_level_id=assignment.school_class.academic_level_id,
-            )))
-            if (
-                not maximum.is_finite()
-                or maximum <= 0
-                or any(
-                    not Decimal(str(mark.score)).is_finite()
-                    or mark.score < 0
-                    or mark.score > maximum
-                    for mark in pending_marks
-                )
-            ):
-                flash("Dhibco ka baxsan xadka maaddada ayaa jira; submission-ka lama ansixin.", "danger")
-                return redirect_to_assignment_list()
-            pending_ids = [student.id for student in pending_students]
-            existing_result_count = Result.query.filter(
-                Result.exam_id == assignment.exam_id,
-                Result.subject_id == assignment.subject_id,
-                Result.student_id.in_(pending_ids),
-            ).count() if pending_ids else 0
-            if existing_result_count and request.form.get("confirm_replace") != "yes":
-                flash("Dhibco rasmi ah ayaa hore u jira. Isbarbar dhig kadib calaamadee sanduuqa si si cad loogu oggolaado beddeliddooda.", "warning")
-                return redirect_to_assignment_list()
-            for student in pending_students:
-                result = Result.query.filter_by(
-                    student_id=student.id, exam_id=assignment.exam_id, subject_id=assignment.subject_id
-                ).first()
-                if result is None:
-                    result = Result(student_id=student.id, exam_id=assignment.exam_id, subject_id=assignment.subject_id, score=marks[student.id].score)
-                    db.session.add(result)
-                else:
-                    result.score = marks[student.id].score
-                result.is_published = True
-                marks[student.id].status = "approved"
-            already_published_ids = {
-                student_id for (student_id,) in db.session.query(Result.student_id).filter(
-                    Result.exam_id == assignment.exam_id,
-                    Result.subject_id == assignment.subject_id,
-                    Result.is_published.is_(True),
-                    Result.student_id.in_(roster_ids),
-                ).all()
-            } if roster_ids else set()
-            has_unsubmitted_draft_scores = any(
-                mark.status == "draft" and mark.score is not None
-                for mark in submission.marks
-            )
-            complete_roster = (
-                roster_ids.issubset(already_published_ids | set(pending_ids))
-                and not has_unsubmitted_draft_scores
-            )
-            submission.status = "approved" if complete_roster else "draft"
-            submission.reviewed_at = datetime.utcnow()
-            submission.reviewed_by_id = current_user.id
-            submission.reviewer_note = (request.form.get("reviewer_note") or "Approved and published.").strip()[:500]
-            record_teacher_result_event(
+            approved, message, _details = _approve_teacher_result_assignment(
                 assignment,
-                "approved" if complete_roster else "partially_approved",
-                submission=submission,
-                status_from="submitted",
-                status_to=submission.status,
-                marks_count=len(pending_marks),
-                note=submission.reviewer_note,
+                submission,
+                current_user.id,
+                reviewer_note=request.form.get("reviewer_note"),
+                confirm_replace=request.form.get("confirm_replace") == "yes",
             )
-            audit("Teacher Result Approval", f"Approved submission {submission.id} ({len(pending_marks)} submitted marks; {existing_result_count} existing scores replaced): {assignment.exam.name} / {assignment.school_class.name} / {assignment.subject.name}")
-            if complete_roster:
-                flash("Dhammaan dhibcaha xaashidan waa la ansixiyey oo la daabacay.", "success")
-            else:
-                flash("Qaybta dhibcaha la gudbiyey waa la ansixiyey; inta harsan macallinku wuu sii gelin karaa.", "success")
+            flash(message, "success" if approved else "warning")
         else:
             abort(400)
         db.session.commit()

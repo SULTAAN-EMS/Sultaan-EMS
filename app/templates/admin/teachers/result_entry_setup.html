@@ -2,7 +2,7 @@
 {% block title %}WAAXDA MAAMULKA SOO GUDBINTA NATIIJOOYINKA{% endblock %}
 {% block page_title %}WAAXDA MAAMULKA SOO GUDBINTA NATIIJOOYINKA{% endblock %}
 {% block admin_content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-result-admin.css', v='teacher-assignment-scope-filters-20261116-1') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-result-admin.css', v='teacher-result-bulk-approval-20261231-1') }}">
 {% macro score_history(item, settings) %}
   <details class="tra-score-history">
     <summary><span class="tra-change-count {{ 'has-changes' if item.edit_count else '' }}"><i class="fa-solid fa-pen-ruler" aria-hidden="true"></i>{{ item.edit_count }} isbeddel</span><i class="fa-solid fa-chevron-down tra-history-chevron" aria-hidden="true"></i></summary>
@@ -166,11 +166,27 @@
       </a>
     </nav>
 
+    <form method="post" class="tra-bulk-approval-bar" id="tra-bulk-approval-form" aria-label="Ansixinta jamaaciga ah">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="bulk_approve">
+      {{ assignment_return_filters() }}
+      <div class="tra-bulk-approval-copy">
+        <span class="tra-bulk-approval-icon" aria-hidden="true"><i class="fa-solid fa-list-check"></i></span>
+        <span><strong>Ansixinta jamaaciga ah</strong><small>Xulo xaashiyaha sugaya dib-u-eegista ee boggan, kadib hal mar wada ansixi.</small></span>
+      </div>
+      <div class="tra-bulk-approval-actions">
+        <button type="button" class="tra-bulk-select" data-bulk-select-all><i class="fa-regular fa-square-check" aria-hidden="true"></i> Xulo dhammaan boggan</button>
+        <span class="tra-bulk-count" data-bulk-count aria-live="polite">0 la xulay</span>
+        <button type="submit" class="tra-bulk-submit" data-bulk-submit disabled><i class="fa-solid fa-check-double" aria-hidden="true"></i> Ansixi kuwa la xulay</button>
+      </div>
+    </form>
+
     <div class="tra-list">
       {% for assignment in assignments %}{% set submission = assignment.submissions|first %}
         <article class="tra-assignment">
           <div class="tra-assignment-main">
             <div class="tra-assignment-identity">
+              {% if submission and submission.status == 'submitted' %}<label class="tra-bulk-item-select"><input type="checkbox" name="selected_assignment_ids" value="{{ assignment.id }}" form="tra-bulk-approval-form" data-bulk-approval-item><span><i class="fa-regular fa-square-check" aria-hidden="true"></i> U diya bulk approval</span></label>{% endif %}
               <span class="tra-scope-label"><i class="fa-regular fa-calendar"></i> {{ assignment.academic_year.name }} <span>·</span> {{ assignment.exam.name }}</span>
               {% set scope = assignment_scope_details[assignment.id] %}
               <div class="tra-scope-path" aria-label="Heerka, fasalka iyo maaddada">
@@ -308,6 +324,67 @@
     <div class="tra-delete-actions"><button type="button" class="tra-delete-cancel">Ka laabo</button><button type="submit" class="tra-delete-confirm"><i class="fa-solid fa-trash-can"></i> U rar diiwaanka</button></div>
   </form>
 </dialog>
+<dialog class="tra-bulk-dialog" id="tra-bulk-dialog" aria-labelledby="tra-bulk-dialog-title">
+  <form method="post" id="tra-bulk-dialog-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="bulk_approve">
+    {{ assignment_return_filters() }}
+    <div data-bulk-dialog-ids></div>
+    <span class="tra-bulk-dialog-icon" aria-hidden="true"><i class="fa-solid fa-check-double"></i></span>
+    <h2 id="tra-bulk-dialog-title">Ansixi natiijooyinka la xulay?</h2>
+    <p>Xaashiyaha la xulay waxaa loo ansixinayaa isla xeerarkii caadiga ahaa, kadibna natiijooyinku waxay geli doonaan natiijooyinka rasmiga ah.</p>
+    <label>Qoraal guud (ikhtiyaari)<textarea name="reviewer_note" rows="3" maxlength="500" placeholder="Qoraal kooban oo ku saabsan ansixinta jamaaciga ah"></textarea></label>
+    <label class="tra-bulk-confirm"><input type="checkbox" name="confirm_replace" value="yes"> Haddii natiijo rasmi ah hore u jirto, waan hubiyey oo waan oggolahay in la beddelo.</label>
+    <div class="tra-bulk-dialog-actions"><button type="button" data-bulk-dialog-cancel>Ka laabo</button><button type="submit" class="approve"><i class="fa-solid fa-check-double" aria-hidden="true"></i> Haa, ansixi</button></div>
+  </form>
+</dialog>
+<script>
+(() => {
+  const bulkForm = document.getElementById('tra-bulk-approval-form');
+  const dialog = document.getElementById('tra-bulk-dialog');
+  const dialogForm = document.getElementById('tra-bulk-dialog-form');
+  if (!bulkForm || !dialog || !dialogForm) return;
+  const items = () => [...document.querySelectorAll('[data-bulk-approval-item]')];
+  const count = bulkForm.querySelector('[data-bulk-count]');
+  const submit = bulkForm.querySelector('[data-bulk-submit]');
+  const selectAll = bulkForm.querySelector('[data-bulk-select-all]');
+  const update = () => {
+    const selected = items().filter(item => item.checked);
+    count.textContent = `${selected.length} la xulay`;
+    submit.disabled = selected.length === 0;
+    selectAll.innerHTML = selected.length === items().length && selected.length
+      ? '<i class="fa-regular fa-square-minus" aria-hidden="true"></i> Ka saar xulashada'
+      : '<i class="fa-regular fa-square-check" aria-hidden="true"></i> Xulo dhammaan boggan';
+  };
+  items().forEach(item => item.addEventListener('change', update));
+  selectAll.addEventListener('click', () => {
+    const shouldSelect = items().some(item => !item.checked);
+    items().forEach(item => { item.checked = shouldSelect; });
+    update();
+  });
+  bulkForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const selected = items().filter(item => item.checked);
+    if (!selected.length) return;
+    const ids = dialogForm.querySelector('[data-bulk-dialog-ids]');
+    ids.replaceChildren(...selected.map(item => {
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = 'selected_assignment_ids';
+      input.value = item.value;
+      return input;
+    }));
+    dialog.showModal();
+  });
+  dialog.addEventListener('click', event => {
+    if (event.target === dialog || event.target.closest('[data-bulk-dialog-cancel]')) dialog.close();
+  });
+  dialogForm.addEventListener('submit', () => {
+    dialogForm.querySelector('button[type="submit"]').disabled = true;
+  });
+  update();
+})();
+</script>
 <script>
 (() => {
   const reasonMessage = 'Fadlan qor sababta dib loogu furayo ka hor intaadan kaydin.';
