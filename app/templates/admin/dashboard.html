@@ -72,6 +72,83 @@
     </aside>
   </section>
 
+  <section class="command-panel command-link-center" aria-labelledby="dashboardLinkCenterTitle">
+    <div class="command-panel__head command-link-center__head">
+      <div>
+        <span class="command-label"><i class="fa-solid fa-link" aria-hidden="true"></i> Xarunta maamulka</span>
+        <h2 id="dashboardLinkCenterTitle">Links-ka muhiimka ah</h2>
+        <p>Portals-ka imtixaannada, SSN iyo systemka asalka ah hal meel ka fur.</p>
+      </div>
+      <label class="command-link-search" aria-label="Raadi links-ka maamulka">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <input type="search" data-command-link-search placeholder="Raadi link..." autocomplete="off">
+      </label>
+    </div>
+
+    <div class="command-link-groups">
+      <section class="command-link-group command-link-group--blue" data-command-link-group>
+        <div class="command-link-group__head"><span><i class="fa-solid fa-file-signature" aria-hidden="true"></i></span><div><strong>Portals-ka imtixaannada</strong><small>Gudbin, qiimeyn iyo daabacaad</small></div></div>
+        <div class="command-link-list">
+          <a class="command-link-card" href="{{ url_for('exam_registry_teacher.index') }}" target="_blank" rel="noopener" data-command-link="gudbi imtixaan macallin">
+            <span><i class="fa-solid fa-chalkboard-user" aria-hidden="true"></i></span><b>Gudbinta imtixaanka</b><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+          </a>
+          <a class="command-link-card" href="{{ url_for('exam_review_portal.review_portal_login') }}" target="_blank" rel="noopener" data-command-link="qiimeeye review imtixaan">
+            <span><i class="fa-solid fa-user-shield" aria-hidden="true"></i></span><b>Portalka qiimeeyaha</b><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+          </a>
+          <a class="command-link-card" href="{{ url_for('exam_print_portal.print_portal_login') }}" target="_blank" rel="noopener" data-command-link="madbacad printer daabacaad">
+            <span><i class="fa-solid fa-print" aria-hidden="true"></i></span><b>Portalka madbacadda</b><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+          </a>
+        </div>
+      </section>
+
+      <section class="command-link-group command-link-group--violet" data-command-link-group>
+        <div class="command-link-group__head"><span><i class="fa-solid fa-sliders" aria-hidden="true"></i></span><div><strong>Maamulka imtixaannada</strong><small>Accounts iyo xilsaarista</small></div></div>
+        <div class="command-link-list">
+          <a class="command-link-card" href="{{ url_for('exam_registry_admin.portal_accounts') }}" data-command-link="accounts portal accounts">
+            <span><i class="fa-solid fa-user-lock" aria-hidden="true"></i></span><b>Accounts-ka portals-ka</b><i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          </a>
+          <a class="command-link-card" href="{{ url_for('exam_registry_admin.teacher_assignments') }}" data-command-link="xilsaarista macallimiinta exam">
+            <span><i class="fa-solid fa-user-check" aria-hidden="true"></i></span><b>Xilsaarista macallimiinta</b><i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          </a>
+          <a class="command-link-card" href="{{ url_for('exam_registry_admin.index_admin') }}" data-command-link="diiwaanka imtixaannada exam registry">
+            <span><i class="fa-solid fa-clipboard-list" aria-hidden="true"></i></span><b>Diiwaanka imtixaannada</b><i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          </a>
+        </div>
+      </section>
+
+      <section class="command-link-group command-link-group--teal" data-command-link-group>
+        <div class="command-link-group__head"><span><i class="fa-solid fa-globe" aria-hidden="true"></i></span><div><strong>SSN</strong><small>Exam-ka iyo xogta SSN</small></div></div>
+        <div class="command-link-list">
+          <a class="command-link-card" href="{{ url_for('ssn_exam.index') }}" data-command-link="ssn exams imtixaanka dhexe">
+            <span><i class="fa-solid fa-layer-group" aria-hidden="true"></i></span><b>SSN exams</b><i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          </a>
+          <a class="command-link-card" href="{{ url_for('admin_id_cards.dashboard') }}" data-command-link="ssn id cards kaadhadh aqoonsi">
+            <span><i class="fa-solid fa-id-card" aria-hidden="true"></i></span><b>SSN ID cards</b><i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          </a>
+          <a class="command-link-card" href="{{ url_for('admin_advanced_results.new_dashboard') }}" data-command-link="ssn results natiijooyin">
+            <span><i class="fa-solid fa-square-poll-vertical" aria-hidden="true"></i></span><b>SSN results control</b><i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          </a>
+        </div>
+      </section>
+
+      <section class="command-link-group command-link-group--gold" data-command-link-group>
+        <div class="command-link-group__head"><span><i class="fa-solid fa-building-columns" aria-hidden="true"></i></span><div><strong>Systemka asalka ah</strong><small>Shaqooyinka core-ka</small></div></div>
+        <div class="command-link-list">
+          <a class="command-link-card" href="{{ url_for('admin_teachers.result_entry_setup') }}" data-command-link="teacher result entry natiijo gelin">
+            <span><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></span><b>Maamulka natiijooyinka</b><i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          </a>
+          <a class="command-link-card" href="{{ url_for('admin_teachers.teacher_list') }}" data-command-link="teacher accounts macallimiin">
+            <span><i class="fa-solid fa-chalkboard-user" aria-hidden="true"></i></span><b>Macallimiinta iyo accounts</b><i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          </a>
+          <a class="command-link-card" href="{{ url_for('admin.config_center') }}" data-command-link="setup config center sanad heer fasal maado">
+            <span><i class="fa-solid fa-gears" aria-hidden="true"></i></span><b>Setup-ka nidaamka</b><i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          </a>
+        </div>
+      </section>
+    </div>
+    <p class="command-link-empty" data-command-link-empty hidden><i class="fa-solid fa-link-slash" aria-hidden="true"></i> Link ku habboon lama helin.</p>
+  </section>
+
   <section class="command-panel command-panel--results is-collapsed">
     <div class="command-panel__head"><div><span class="command-label"><i class="fa-solid fa-chart-column" aria-hidden="true"></i> Diiwaanka Natiijooyinka</span><h2>Darajooyinkii ugu dambeeyey</h2></div><div class="command-results-actions">{% if stats.results %}<span class="command-count">{{ stats.results }} natiijo</span>{% endif %}<button class="command-collapse-toggle" type="button" aria-expanded="false" aria-controls="latestResultsTable" title="Fur darajooyinkii ugu dambeeyey" aria-label="Fur darajooyinkii ugu dambeeyey"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button></div></div>
     <div class="command-table-wrap" id="latestResultsTable"><table class="command-table"><thead><tr><th>Ardayga</th><th>Imtixaanka</th><th>Maaddada</th><th>Dhibcaha</th><th>Xaaladda</th><th>Waqtiga</th></tr></thead><tbody>
@@ -96,6 +173,25 @@
       resultsToggle.setAttribute('title', collapsed ? 'Fur darajooyinkii ugu dambeeyey' : 'Qari darajooyinkii ugu dambeeyey');
     });
   }
+
+  const linkSearch = document.querySelector('[data-command-link-search]');
+  const linkCards = Array.from(document.querySelectorAll('[data-command-link]'));
+  const linkGroups = Array.from(document.querySelectorAll('[data-command-link-group]'));
+  const linkEmpty = document.querySelector('[data-command-link-empty]');
+  const filterLinks = () => {
+    const query = (linkSearch?.value || '').trim().toLocaleLowerCase();
+    let visible = 0;
+    linkCards.forEach((card) => {
+      const matches = !query || (card.dataset.commandLink || '').toLocaleLowerCase().includes(query);
+      card.hidden = !matches;
+      if (matches) visible += 1;
+    });
+    linkGroups.forEach((group) => {
+      group.hidden = !group.querySelector('[data-command-link]:not([hidden])');
+    });
+    if (linkEmpty) linkEmpty.hidden = visible > 0;
+  };
+  linkSearch?.addEventListener('input', filterLinks);
 })();
 </script>
 {% endblock %}
