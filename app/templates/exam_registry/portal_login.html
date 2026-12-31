@@ -2,6 +2,7 @@
 {% block title %}{{ page_title }}{% endblock %}
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-portal.css', v='portal-login-reference-v3-4564661') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-login-overrides.css', v='reviewer-title-one-line-20261231-1') }}">
 {% endblock %}
 {% block body_class %}exam-standalone-body{% endblock %}
 {% block content %}
@@ -11,7 +12,7 @@
       <img src="{{ url_for('static', filename='images/taysiir-school-icon-192.png') }}" alt="Logo-ga Taysiir International Schools">
     </div>
     <p class="core-exam-login__kicker"><i class="fa-solid {{ 'fa-shield-halved' if portal_type == 'reviewer' else 'fa-print' }}" aria-hidden="true"></i> TAYSIIR INTERNATIONAL SCHOOLS</p>
-    <h1 id="portal-login-title">{{ page_title }}</h1>
+    <h1 id="portal-login-title" class="core-exam-login__title{% if portal_type == 'reviewer' %} core-exam-login__title--reviewer{% endif %}">{{ page_title }}</h1>
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% for category, message in messages %}
         <div class="core-exam-login__alert core-exam-login__alert--{{ category }}" role="alert">

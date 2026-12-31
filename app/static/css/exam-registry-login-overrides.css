@@ -1,0 +1,8 @@
+.core-exam-login__title--reviewer {
+  width: 100%;
+  margin-inline: auto;
+  white-space: nowrap;
+  font-size: clamp(.78rem, 3.2vw, 1.35rem);
+  line-height: 1.2;
+  letter-spacing: 0;
+}
