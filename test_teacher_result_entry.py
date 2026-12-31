@@ -17,7 +17,7 @@ from app import create_app, db
 from app.routes_public import _top10_teacher_wall_photos
 from app.models import (
     AcademicClass, AcademicLevel, AcademicYear, AcademicYearClass, AcademicYearLevel,
-    AcademicSection, AcademicYearClassSubjectExclusion, AcademicYearSubject, AttendanceRecord, Exam, ExamMarkingConfiguration, ExamSession, GradeScale, Result, Student, StudentEnrollment, Subject, Teacher,
+    AcademicSection, AcademicYearClassSubjectExclusion, AcademicYearSubject, AttendanceRecord, Exam, ExamHall, ExamMarkingConfiguration, ExamSession, GradeScale, Result, Student, StudentEnrollment, Subject, Teacher,
     AuditLog, TeacherActivity, TeacherResultAssignment, TeacherResultEvent, TeacherResultMarkRevision, TeacherResultSubmission, User,
     TeacherResultMark, TeacherResultMissingMarkReport, Setting,
 )
@@ -843,6 +843,7 @@ class TestTeacherResultEntry(unittest.TestCase):
         self.assertEqual(autosave.status_code, 409)
         self.assertIn("Maqan", autosave.json["message"])
         self.assertEqual(TeacherResultMark.query.count(), 0)
+
         self.assertEqual(Result.query.one().score, Decimal("18.000"))
 
         save = self.client.post(
@@ -857,6 +858,38 @@ class TestTeacherResultEntry(unittest.TestCase):
         self.assertEqual(save.status_code, 409)
         self.assertIn("Maqan", save.json["message"])
         self.assertEqual(TeacherResultMark.query.count(), 0)
+
+    def test_exam_attendance_ignores_a_different_class_hall(self):
+        other_class = AcademicClass(
+            academic_level=self.level,
+            name="Form 2",
+            is_active=True,
+        )
+        wrong_hall = ExamHall(
+            name="Form 2 Hall",
+            code="FORM2-HALL-ATTENDANCE-TEST",
+            academic_year=self.year,
+            exam=self.exam,
+            academic_class=other_class,
+            is_active=True,
+        )
+        db.session.add(wrong_hall)
+        db.session.flush()
+        db.session.add(AttendanceRecord(
+            academic_year=self.year,
+            student=self.students[0],
+            subject=self.subject,
+            exam=self.exam,
+            exam_hall=wrong_hall,
+            academic_class_id=self.assignment.class_id,
+            status="absent",
+        ))
+        db.session.commit()
+
+        from app.exam_attendance_guard import exam_attendance_for_students
+
+        attendance = exam_attendance_for_students(self.assignment, [self.students[0].id])
+        self.assertEqual(attendance, {})
 
     def test_teacher_can_report_missing_mark_and_admin_can_review_it(self):
         self._teacher_login()

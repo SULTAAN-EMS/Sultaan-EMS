@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from sqlalchemy import or_
+from sqlalchemy.orm import joinedload
 
 from .attendance_rules import NON_SAT_STATUSES, SAT_STATUSES, normalize_attendance_status
 from .models import AttendanceRecord, ExamSession
@@ -32,7 +33,10 @@ def exam_attendance_for_students(assignment, student_ids):
 
     The session join keeps this compatible with records created by the newer
     scheduled-sitting flow as well as older rows that stored ``exam_id``
-    directly on the attendance record.
+    directly on the attendance record.  Attendance is additionally restricted
+    to the assignment's academic class.  A hall from a different class must
+    never block a teacher's result sheet, even when it belongs to the same
+    exam and subject.
     """
     ids = {int(student_id) for student_id in student_ids if student_id is not None}
     if not ids:
@@ -41,6 +45,7 @@ def exam_attendance_for_students(assignment, student_ids):
     records = (
         AttendanceRecord.query
         .outerjoin(ExamSession, AttendanceRecord.exam_session_id == ExamSession.id)
+        .options(joinedload(AttendanceRecord.exam_hall))
         .filter(
             AttendanceRecord.academic_year_id == assignment.academic_year_id,
             AttendanceRecord.subject_id == assignment.subject_id,
@@ -59,9 +64,25 @@ def exam_attendance_for_students(assignment, student_ids):
     )
 
     result = {}
+    assignment_class_id = getattr(assignment, "class_id", None)
     for record in records:
         if record.student_id in result:
             continue
+
+        # Older rows may not have a class snapshot. They remain usable because
+        # the caller supplies the assignment's already-scoped roster. Rows
+        # carrying a class or hall class must agree with that assignment.
+        if assignment_class_id:
+            record_class_id = getattr(record, "academic_class_id", None)
+            hall_class_id = (
+                getattr(record.exam_hall, "academic_class_id", None)
+                if getattr(record, "exam_hall", None)
+                else None
+            )
+            if record_class_id is not None and record_class_id != assignment_class_id:
+                continue
+            if hall_class_id is not None and hall_class_id != assignment_class_id:
+                continue
         key = normalize_attendance_status(record.status)
         result[record.student_id] = {
             "key": key,
