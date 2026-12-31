@@ -878,17 +878,64 @@ def dashboard():
     return redirect(url_for("admin_teachers.result_entry_setup"))
 
 
+def _teacher_result_year_subject_for_class(assignment, year_level, year_class):
+    """Resolve an active year subject offering valid for the exact class."""
+    if not year_level or not year_class:
+        return None
+    candidates = (
+        AcademicYearSubject.query
+        .filter_by(
+            academic_year_id=assignment.academic_year_id,
+            academic_year_level_id=year_level.id,
+            legacy_subject_id=assignment.subject_id,
+            subject_kind="exam",
+            is_active=True,
+        )
+        .order_by(AcademicYearSubject.id)
+        .all()
+    )
+    return next(
+        (candidate for candidate in candidates
+         if is_year_subject_available_for_class(candidate, year_class.id)),
+        None,
+    )
+
+
+def _teacher_result_approval_failure(assignment, reason, message, **details):
+    """Log a safe, actionable rejection and preserve the UI message."""
+    current_app.logger.warning(
+        "Teacher Result Approval blocked assignment_id=%s scope=%s reason=%s details=%s",
+        getattr(assignment, "id", None),
+        f"{getattr(assignment, 'academic_year_id', None)}/"
+        f"{getattr(assignment, 'exam_id', None)}/"
+        f"{getattr(assignment, 'class_id', None)}/"
+        f"{getattr(assignment, 'subject_id', None)}",
+        reason,
+        details or {},
+    )
+    return False, message, None
+
+
 def _approve_teacher_result_assignment(assignment, submission, reviewer_id, reviewer_note="", confirm_replace=False):
     """Approve one submitted teacher sheet using the same guards as single approval."""
     if not submission or submission.status != "submitted":
-        return False, "Submission-ku waa inuu ku jiraa xaaladda dib-u-eegis.", None
+        return _teacher_result_approval_failure(
+            assignment,
+            "submission_not_reviewable",
+            "Submission-ku waa inuu ku jiraa xaaladda dib-u-eegis.",
+            submission_status=getattr(submission, "status", None),
+        )
 
     pending_marks = [
         mark for mark in submission.marks
         if mark.status == "submitted" and mark.score is not None
     ]
     if not pending_marks:
-        return False, "Ma jiraan dhibco cusub oo sugaya ansixin.", None
+        return _teacher_result_approval_failure(
+            assignment,
+            "no_pending_marks",
+            "Ma jiraan dhibco cusub oo sugaya ansixin.",
+        )
 
     marks = {mark.student_id: mark for mark in pending_marks}
     year_level, year_class = _year_scope_ids_from_legacy(
@@ -896,13 +943,9 @@ def _approve_teacher_result_assignment(assignment, submission, reviewer_id, revi
         assignment.school_class.academic_level_id,
         assignment.class_id,
     )
-    year_subject = AcademicYearSubject.query.filter_by(
-        academic_year_id=assignment.academic_year_id,
-        academic_year_level_id=year_level.id if year_level else None,
-        legacy_subject_id=assignment.subject_id,
-        subject_kind="exam",
-        is_active=True,
-    ).first() if year_level else None
+    year_subject = _teacher_result_year_subject_for_class(
+        assignment, year_level, year_class
+    )
     assignment_scope_valid = bool(
         year_level and year_class
         and assignment.exam
@@ -926,7 +969,16 @@ def _approve_teacher_result_assignment(assignment, submission, reviewer_id, revi
     ).all()
     roster_ids = {student.id for student in students}
     if not assignment_scope_valid or any(student_id not in roster_ids for student_id in marks):
-        return False, "Xogta ardayda ama fasalka/sanadku sax ma aha; lama ansixin.", None
+        return _teacher_result_approval_failure(
+            assignment,
+            "invalid_scope_or_roster",
+            "Xogta ardayda ama fasalka/sanadku sax ma aha; lama ansixin.",
+            year_level_id=getattr(year_level, "id", None),
+            year_class_id=getattr(year_class, "id", None),
+            year_subject_id=getattr(year_subject, "id", None),
+            roster_count=len(roster_ids),
+            mark_count=len(marks),
+        )
 
     pending_students = [student for student in students if student.id in marks]
     attendance_by_student = exam_attendance_for_students(
@@ -943,12 +995,19 @@ def _approve_teacher_result_assignment(assignment, submission, reviewer_id, revi
             f"{student.full_name} ({attendance['label']})"
             for student, attendance in blocked_attendance[:6]
         )
-        return False, (
+        return _teacher_result_approval_failure(
+            assignment,
+            "attendance_blocks_score",
             "Ansixinta waa la joojiyey: dhibco looma daabici karo arday aan imtixaanka u fariisan. "
-            "Marka hore hubi xaadirinta: " + details
-        ), None
+            "Marka hore hubi xaadirinta: " + details,
+            blocked_count=len(blocked_attendance),
+        )
     if any(student.is_result_locked for student in pending_students):
-        return False, "Fasalka waxaa ku jira arday natiijadoodu xiran tahay. Furitaanka natiijooyinkaas ayaa loo baahan yahay ka hor ansixinta.", None
+        return _teacher_result_approval_failure(
+            assignment,
+            "student_result_locked",
+            "Fasalka waxaa ku jira arday natiijooyinkoodu xiran yihiin. Furitaanka natiijooyinkaas ayaa loo baahan yahay ka hor ansixinta.",
+        )
 
     maximum = Decimal(str(resolve_subject_max_score(
         assignment.subject,
@@ -966,7 +1025,13 @@ def _approve_teacher_result_assignment(assignment, submission, reviewer_id, revi
             for mark in pending_marks
         )
     ):
-        return False, "Dhibco ka baxsan xadka maaddada ayaa jira; submission-ka lama ansixin.", None
+        return _teacher_result_approval_failure(
+            assignment,
+            "score_outside_subject_limit",
+            "Dhibco ka baxsan xadka maaddada ayaa jira; submission-ka lama ansixin.",
+            maximum=str(maximum),
+            marks_count=len(pending_marks),
+        )
 
     pending_ids = [student.id for student in pending_students]
     existing_result_count = Result.query.filter(
@@ -975,7 +1040,12 @@ def _approve_teacher_result_assignment(assignment, submission, reviewer_id, revi
         Result.student_id.in_(pending_ids),
     ).count() if pending_ids else 0
     if existing_result_count and not confirm_replace:
-        return False, "Dhibco rasmi ah ayaa hore u jira. Calaamadee oggolaanshaha beddelidda natiijooyinkaas.", None
+        return _teacher_result_approval_failure(
+            assignment,
+            "existing_official_results",
+            "Dhibco rasmi ah ayaa hore u jira. Calaamadee oggolaanshaha beddelidda natiijooyinkaas.",
+            existing_result_count=existing_result_count,
+        )
 
     for student in pending_students:
         result = Result.query.filter_by(
@@ -1639,13 +1709,21 @@ def result_entry_setup():
                 marks_count=reopened_mark_count, note=reviewer_note,
             )
         elif action == "approve":
-            approved, message, _details = _approve_teacher_result_assignment(
-                assignment,
-                submission,
-                current_user.id,
-                reviewer_note=request.form.get("reviewer_note"),
-                confirm_replace=request.form.get("confirm_replace") == "yes",
-            )
+            try:
+                approved, message, _details = _approve_teacher_result_assignment(
+                    assignment,
+                    submission,
+                    current_user.id,
+                    reviewer_note=request.form.get("reviewer_note"),
+                    confirm_replace=request.form.get("confirm_replace") == "yes",
+                )
+            except Exception:
+                current_app.logger.exception(
+                    "Teacher Result Approval item failed assignment_id=%s",
+                    assignment.id,
+                )
+                approved = False
+                message = "Xogtan waxaa ku jira cilad farsamo; maamulka ha baadho."
             flash(message, "success" if approved else "warning")
         else:
             abort(400)

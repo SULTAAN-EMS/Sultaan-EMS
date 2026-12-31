@@ -1714,6 +1714,55 @@ class TestTeacherResultEntry(unittest.TestCase):
         self.assertEqual(Result.query.count(), 0)
         self.assertEqual(TeacherResultMark.query.one().status, "submitted")
 
+    def test_admin_approval_uses_the_year_subject_offering_for_the_exact_class(self):
+        self._teacher_login()
+        submitted = self.client.post("/teacher/result-entry/save", data={
+            "assignment_id": self.assignment.id,
+            "action": "submit",
+            f"score_{self.students[0].id}": "42",
+            f"score_{self.students[1].id}": "40",
+        }, follow_redirects=True)
+        self.assertEqual(submitted.status_code, 200)
+        submission = TeacherResultSubmission.query.one()
+        self.assertEqual(submission.status, "submitted")
+
+        first_offering = AcademicYearSubject.query.filter_by(
+            academic_year_id=self.year.id,
+            academic_year_level_id=self.year_level.id,
+            legacy_subject_id=self.subject.id,
+            name="Mathematics",
+            subject_kind="exam",
+        ).one()
+        second_offering = AcademicYearSubject(
+            academic_year=self.year,
+            academic_year_level=self.year_level,
+            legacy_subject=self.subject,
+            name="Mathematics (Class offering)",
+            subject_kind="exam",
+            max_score=50,
+            is_active=True,
+        )
+        db.session.add(second_offering)
+        db.session.flush()
+        db.session.add(AcademicYearClassSubjectExclusion(
+            academic_year_class_id=self.year_class.id,
+            academic_year_subject_id=first_offering.id,
+        ))
+        db.session.commit()
+
+        self.client.post("/teacher/logout")
+        self.client.post("/admin/login", data={"username": "result-admin", "password": "AdminPass123"})
+        response = self.client.post("/admin/teachers/result-entry", data={
+            "action": "approve",
+            "assignment_id": str(self.assignment.id),
+        }, follow_redirects=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(submission.status, "approved")
+        self.assertEqual(TeacherResultMark.query.count(), 2)
+        self.assertTrue(all(mark.status == "approved" for mark in TeacherResultMark.query.all()))
+        self.assertEqual(Result.query.count(), 2)
+
     def test_teacher_cannot_submit_another_teachers_assignment(self):
         self._teacher_login()
         other_teacher = Teacher(
