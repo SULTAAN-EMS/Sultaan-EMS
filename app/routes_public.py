@@ -1486,9 +1486,177 @@ def _behavior_download_filename(student, exam):
     return f"{student_name} - Diiwaanka Hab-dhaqanka - ({year_name}).pdf"
 
 
-def _html_report_to_pdf(html_text, base_url):
+def _html_report_to_pdf(html_text, base_url, fallback_pdf_factory=None):
     """Keep the historical helper name while using the shared renderer."""
-    return html_report_to_pdf(html_text, base_url)
+    return html_report_to_pdf(
+        html_text,
+        base_url,
+        fallback_pdf_factory=fallback_pdf_factory,
+    )
+
+
+def _report_card_pdf_fallback(payload, student, exam, settings):
+    """Build a reliable report-card PDF when the browser renderer is absent.
+
+    Render's Python image does not guarantee a Chromium binary.  The fallback
+    uses the same server-calculated payload as the styled report template, so
+    it cannot invent marks or bypass published-result rules.
+    """
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_CENTER
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    from xml.sax.saxutils import escape
+
+    def text(value, fallback="-"):
+        value = str(value or "").strip()
+        return escape(value or fallback)
+
+    def number(value):
+        try:
+            numeric = Decimal(str(value or 0))
+            return f"{numeric:.0f}" if numeric == numeric.to_integral() else f"{numeric:.2f}".rstrip("0").rstrip(".")
+        except (TypeError, ValueError, ArithmeticError):
+            return "0"
+
+    styles = getSampleStyleSheet()
+    school_style = ParagraphStyle(
+        "fallback-school",
+        parent=styles["Title"],
+        fontName="Helvetica-Bold",
+        fontSize=16,
+        leading=19,
+        textColor=colors.HexColor("#102A5C"),
+        alignment=TA_CENTER,
+        spaceAfter=3,
+    )
+    title_style = ParagraphStyle(
+        "fallback-title",
+        parent=styles["Heading2"],
+        fontName="Helvetica-Bold",
+        fontSize=12,
+        leading=15,
+        textColor=colors.HexColor("#102A5C"),
+        alignment=TA_CENTER,
+        spaceAfter=9,
+    )
+    body_style = ParagraphStyle(
+        "fallback-body",
+        parent=styles["BodyText"],
+        fontName="Helvetica",
+        fontSize=8.5,
+        leading=11,
+        textColor=colors.HexColor("#1E293B"),
+    )
+    header_style = ParagraphStyle(
+        "fallback-header",
+        parent=body_style,
+        fontName="Helvetica-Bold",
+        textColor=colors.white,
+        alignment=TA_CENTER,
+    )
+
+    buffer = BytesIO()
+    document = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        rightMargin=14 * mm,
+        leftMargin=14 * mm,
+        topMargin=12 * mm,
+        bottomMargin=12 * mm,
+        title=f"{student.full_name} - {exam.name}",
+        author=str(settings.get("school_name") or "SULTAAN EMS"),
+    )
+    story = [
+        Paragraph(text(settings.get("school_name"), "SULTAAN EMS"), school_style),
+        Paragraph(text(f"{exam.name} - {exam.academic_year.name if exam.academic_year else ''}"), title_style),
+    ]
+
+    student_info = [
+        [Paragraph("Ardayga", body_style), Paragraph(text(student.full_name), body_style), Paragraph("ID", body_style), Paragraph(text(student.student_code), body_style)],
+        [Paragraph("Heer / Fasalka", body_style), Paragraph(text(getattr(student.academic_level, "name", None) or getattr(student, "level", None)), body_style), Paragraph("Sanad", body_style), Paragraph(text(exam.academic_year.name if exam.academic_year else None), body_style)],
+    ]
+    info_table = Table(student_info, colWidths=[27 * mm, 68 * mm, 20 * mm, 60 * mm])
+    info_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F7F5EF")),
+        ("BOX", (0, 0), (-1, -1), .7, colors.HexColor("#D8CDAE")),
+        ("INNERGRID", (0, 0), (-1, -1), .35, colors.HexColor("#E7E2D4")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 7), ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+        ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+    ]))
+    story.extend([info_table, Spacer(1, 7 * mm)])
+
+    rows = [[
+        Paragraph("No.", header_style),
+        Paragraph("Maaddo", header_style),
+        Paragraph("Full Marks", header_style),
+        Paragraph("Dhibco", header_style),
+        Paragraph("Darajo", header_style),
+        Paragraph("Faallo", header_style),
+    ]]
+    for index, item in enumerate(payload.get("subjects", []), 1):
+        grade = item.get("grade") or {}
+        missing = item.get("is_missing")
+        uf = item.get("is_uf")
+        rows.append([
+            str(index),
+            Paragraph(text(item.get("subject")), body_style),
+            number(item.get("max_score")),
+            "MG" if uf else ("--" if missing else number(item.get("score"))),
+            "MG" if uf else ("--" if missing else text(grade.get("grade"))),
+            Paragraph("--" if missing else text(grade.get("comment")), body_style),
+        ])
+
+    for behavior in payload.get("behavior_reports", []):
+        sessions = behavior.get("current_sessions") or []
+        current = sessions[0] if sessions else {}
+        final_score = current.get("final_score")
+        rows.append([
+            str(len(rows)),
+            Paragraph(text(behavior.get("subject_name")), body_style),
+            number(current.get("maximum_score")) if current else "-",
+            number(final_score) if final_score is not None else "--",
+            text((behavior.get("grade") or {}).get("grade")),
+            Paragraph(text((behavior.get("grade") or {}).get("description")), body_style),
+        ])
+
+    result_table = Table(rows, colWidths=[12 * mm, 64 * mm, 27 * mm, 27 * mm, 24 * mm, 40 * mm], repeatRows=1)
+    result_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#102A5C")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("GRID", (0, 0), (-1, -1), .45, colors.HexColor("#DCE3EC")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("ALIGN", (0, 0), (0, -1), "CENTER"), ("ALIGN", (2, 0), (-1, -1), "CENTER"),
+        ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+    ]))
+    story.extend([result_table, Spacer(1, 7 * mm)])
+
+    overall = payload.get("overall_grade") or {}
+    summary = Table([
+        [Paragraph("Wadarta", body_style), Paragraph("Boqolley", body_style), Paragraph("Darajo", body_style), Paragraph("Kaalin", body_style)],
+        [
+            f"{number(payload.get('total'))}/{number(payload.get('max_total'))}",
+            f"{number(payload.get('average'))}%",
+            text(overall.get("grade")),
+            f"{text(payload.get('rank'))}aad" if payload.get("rank") else "-",
+        ],
+    ], colWidths=[47.5 * mm] * 4)
+    summary.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E4EEF7")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.HexColor("#102A5C")),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("GRID", (0, 0), (-1, -1), .45, colors.HexColor("#C9D7E6")),
+        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+    ]))
+    story.extend([summary, Spacer(1, 7 * mm), Paragraph(text(payload.get("comment")), body_style)])
+    document.build(story)
+    buffer.seek(0)
+    return buffer.getvalue()
 
 
 @public_bp.route("/download/<student_code>")
@@ -1535,7 +1703,16 @@ def download_report(student_code):
         server_pdf_mode=True,
         download_filename=filename,
     )
-    pdf_data = _html_report_to_pdf(rendered_report, request.url_root)
+    pdf_data = _html_report_to_pdf(
+        rendered_report,
+        request.url_root,
+        fallback_pdf_factory=lambda: _report_card_pdf_fallback(
+            payload,
+            student,
+            exam,
+            settings,
+        ),
+    )
     return send_file(
         BytesIO(pdf_data),
         mimetype="application/pdf",

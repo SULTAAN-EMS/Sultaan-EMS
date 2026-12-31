@@ -116,8 +116,13 @@ def _fallback_html_to_pdf(html_text):
     return pdf_buffer.getvalue()
 
 
-def html_report_to_pdf(html_text, base_url):
-    """Render HTML as PDF, preferring Chromium for print CSS fidelity."""
+def html_report_to_pdf(html_text, base_url, fallback_pdf_factory=None):
+    """Render HTML as PDF, preferring Chromium for print CSS fidelity.
+
+    ``fallback_pdf_factory`` lets a caller provide a deterministic PDF builder
+    for deployments where Chromium is not installed.  This is intentionally
+    opt-in so existing report types keep their current renderer behaviour.
+    """
     html_text = _strip_server_pdf_scripts(html_text)
     chrome = _find_chrome_binary()
     if chrome:
@@ -160,5 +165,11 @@ def html_report_to_pdf(html_text, base_url):
                     "Chromium PDF renderer failed; using xhtml2pdf fallback: %s",
                     type(exc).__name__,
                 )
+
+    if fallback_pdf_factory is not None:
+        try:
+            return fallback_pdf_factory()
+        except Exception:
+            current_app.logger.exception("Deterministic PDF fallback failed")
 
     return _fallback_html_to_pdf(html_text)
