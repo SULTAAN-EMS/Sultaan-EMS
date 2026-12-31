@@ -1,11 +1,6 @@
-/* The class selector layout lives in a separate path so CDN caches cannot
-   keep the previous id_cards.css response after a deployment. */
-.idc-field:has(#idcClassChoices) { grid-column: span 2; }
-
-@media (max-width: 1100px) {
-  .idc-field:has(#idcClassChoices) { grid-column: 1 / -1; }
-}
-
-@media (max-width: 480px) {
-  .idc-field:has(#idcClassChoices) { grid-column: auto; }
+/* Keep Level, Class and Section in one desktop filter row. This separate
+   path also prevents a stale CDN copy of id_cards.css from changing it. */
+.idc-field:has(#idcClassChoices) {
+  grid-column: auto;
+  align-self: start;
 }
