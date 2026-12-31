@@ -1,8 +1,10 @@
-.core-exam-login__title--reviewer {
+.core-exam-login__card .core-exam-login__title--reviewer {
   width: 100%;
   margin-inline: auto;
   white-space: nowrap;
-  font-size: clamp(.78rem, 3.2vw, 1.35rem);
-  line-height: 1.2;
+  font-size: clamp(.7rem, 3.4vw, 1rem) !important;
+  line-height: 1.2 !important;
   letter-spacing: 0;
+  text-align: center;
+  overflow: visible;
 }
