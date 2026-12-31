@@ -118,6 +118,13 @@
   font-size: .88rem;
 }
 .idc-field input:focus, .idc-field select:focus { border-color: #36947e; outline: 3px solid rgba(14, 124, 102, .12); }
+.idc-class-checkboxes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; min-height: 42px; }
+.idc-class-choice { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 38px; padding: 7px 10px; border: 1px solid #d5e0df; border-radius: 7px; background: #fff; color: #263a43; font-size: .82rem; font-weight: 700; cursor: pointer; }
+.idc-class-choice input { width: 17px; height: 17px; flex: 0 0 auto; margin: 0; accent-color: var(--idc-green); }
+.idc-class-choice span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.idc-class-choice:has(input:checked) { border-color: #86cbaa; background: #eefaf3; color: var(--idc-green-dark); }
+.idc-class-choice-all { grid-column: 1 / -1; border-style: dashed; }
+.idc-class-choice[hidden] { display: none; }
 .idc-field small { color: var(--idc-muted); font-size: .74rem; font-weight: 500; line-height: 1.35; }
 .idc-exam-field { grid-column: span 1; }
 .idc-filter-actions { display: flex; align-items: end; gap: 8px; min-width: 0; }

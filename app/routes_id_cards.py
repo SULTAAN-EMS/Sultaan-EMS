@@ -735,7 +735,7 @@ def bulk_generate():
     scope_filters = {
         "q": request.form.get("q", "").strip(),
         "class_id": None,
-        "academic_year_class_id": int_or_none(request.form.get("academic_year_class_id")),
+        "academic_year_class_id": int_list(request.form.getlist("academic_year_class_id")),
         "year_id": academic_year_id,
         "level": request.form.get("level", "").strip(),
         "section": request.form.get("section", "").strip(),
@@ -817,7 +817,7 @@ def bulk_generate():
         "back_year_id": request.form.get("return_year_id", ""),
         "back_exam_id": request.form.get("return_exam_id", ""),
         "back_level": request.form.get("level", "").strip(),
-        "back_class_id": request.form.get("academic_year_class_id", ""),
+        "back_class_id": request.form.getlist("academic_year_class_id"),
         "back_section": request.form.get("section", "").strip(),
         "back_sort": request.form.get("sort", "name_asc"),
         "back_ssn_exam_id": ssn_exam_id or "",
@@ -844,7 +844,7 @@ def _redirect_to_posted_id_card_filters():
         year_id=request.form.get("return_year_id") or request.form.get("academic_year_id", ""),
         exam_id=request.form.get("return_exam_id") or request.form.get("exam_id", ""),
         level=request.form.get("level", "").strip(),
-        academic_year_class_id=request.form.get("academic_year_class_id", ""),
+        academic_year_class_id=request.form.getlist("academic_year_class_id"),
         section=request.form.get("section", "").strip(),
         sort=request.form.get("sort", "name_asc"),
         ssn_exam_id=request.form.get("ssn_exam_id", ""),
@@ -924,11 +924,11 @@ def print_cards():
         "sort": "back_sort",
         "ssn_exam_id": "back_ssn_exam_id",
     }
-    return_url_args = {
-        target: request.args[source]
-        for target, source in return_filter_args.items()
-        if source in request.args
-    }
+    return_url_args = {}
+    for target, source in return_filter_args.items():
+        values = request.args.getlist(source)
+        if values:
+            return_url_args[target] = values if len(values) > 1 else values[0]
     return_url = url_for("admin_id_cards.dashboard", **return_url_args)
     return render_template(
         "admin/id_card_print.html",
@@ -1545,7 +1545,7 @@ def card_filters():
     return {
         "q": request.args.get("q", "").strip(),
         "class_id": int_or_none(request.args.get("class_id")),
-        "academic_year_class_id": int_or_none(request.args.get("academic_year_class_id")),
+        "academic_year_class_id": int_list(request.args.getlist("academic_year_class_id")),
         "year_id": year_id,
         "exam_id": int_or_none(request.args.get("exam_id")),
         "ssn_exam_id": int_or_none(request.args.get("ssn_exam_id")),
@@ -1618,20 +1618,51 @@ def resolve_ssn_id_card_scope(filters, strict=False):
 
 def filtered_students(filters):
     query = Student.query.filter(Student.is_active.is_(True))
+    # An academic-year class ID is only meaningful inside its year-aware
+    # hierarchy. Reject crafted requests that try to combine it with the
+    # legacy/no-year filter path.
+    selected_class_ids = int_list(filters.get("academic_year_class_id"))
+    if selected_class_ids and not filters["year_id"]:
+        return query.filter(Student.id == -1)
     if filters["year_id"]:
-        if filters["academic_year_class_id"]:
+        if selected_class_ids:
             try:
-                year_class = db.session.get(AcademicYearClass, filters["academic_year_class_id"])
+                year_classes = (
+                    AcademicYearClass.query
+                    .join(AcademicYearLevel, AcademicYearLevel.id == AcademicYearClass.academic_year_level_id)
+                    .filter(AcademicYearClass.id.in_(selected_class_ids))
+                    .all()
+                )
                 if (
-                    not year_class
-                    or year_class.academic_year_level.academic_year_id != filters["year_id"]
-                    or (filters["level"] and year_class.academic_year_level.name != filters["level"])
+                    len(year_classes) != len(selected_class_ids)
+                    or any(
+                        not item.is_active
+                        or not item.academic_year_level
+                        or not item.academic_year_level.is_active
+                        or item.academic_year_level.academic_year_id != filters["year_id"]
+                        or (filters["level"] and item.academic_year_level.name != filters["level"])
+                        for item in year_classes
+                    )
                 ):
                     raise EnrollmentValidationError("Fasalku kuma jiro level-ka ama sannadka la doortay.")
-                query = student_enrollment_scope_query(
-                    filters["year_id"],
-                    academic_year_class_id=filters["academic_year_class_id"],
-                )
+                legacy_class_ids = [item.legacy_class_id for item in year_classes if item.legacy_class_id]
+                class_names = [item.name for item in year_classes if item.name]
+                school_class_ids = [
+                    item.id for item in SchoolClass.query.filter(SchoolClass.name.in_(class_names)).all()
+                ] if class_names else []
+                class_scope_filters = [StudentEnrollment.academic_year_class_id.in_(selected_class_ids)]
+                legacy_filters = []
+                if legacy_class_ids:
+                    legacy_filters.append(Student.academic_class_id.in_(legacy_class_ids))
+                if school_class_ids:
+                    legacy_filters.append(Student.class_id.in_(school_class_ids))
+                if legacy_filters:
+                    class_scope_filters.append(and_(
+                        StudentEnrollment.id.is_(None),
+                        Student.academic_year_id == filters["year_id"],
+                        or_(*legacy_filters),
+                    ))
+                query = student_enrollment_scope_query(filters["year_id"]).filter(or_(*class_scope_filters))
             except EnrollmentValidationError:
                 query = student_enrollment_scope_query(filters["year_id"]).filter(Student.id == -1)
         else:
@@ -1807,12 +1838,11 @@ def filter_class_options(filters):
         )
         .order_by(AcademicYearClass.sort_order, AcademicYearClass.name, AcademicYearClass.id)
     )
-    if filters["year_id"]:
-        query = query.filter(AcademicYearLevel.academic_year_id == filters["year_id"])
-    else:
+    if not filters["year_id"]:
         # Without a selected year there is no safe class ID to apply. Do not
         # expose legacy classes or duplicate names from unrelated years.
         return []
+    query = query.filter(AcademicYearLevel.academic_year_id == filters["year_id"])
     return query.all()
 
 
@@ -1827,6 +1857,18 @@ def resolve_student_placement(student, academic_year_id=None):
 
 def int_or_none(value):
     return int(value) if value and str(value).isdigit() else None
+
+
+def int_list(values):
+    """Parse repeated integer query/form values without preserving blanks."""
+    if values is None:
+        values = []
+    elif isinstance(values, (str, int)):
+        values = [values]
+    return list(dict.fromkeys(
+        int(value) for value in values
+        if value is not None and str(value).strip().isdigit()
+    ))
 
 
 def add_months(value, months):

@@ -787,15 +787,15 @@ class TestIdCards(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Arday Dugsi Dhexe", response.data)
         self.assertNotIn(b"Ardayga Koowaad", response.data)
-        options = OptionParser()
-        options.feed(response.get_data(as_text=True))
-        form_one = next(option for option in options.options if option["text"].strip() == "Form 1")
-        class_seven = next(option for option in options.options if option["text"].strip() == "7aad")
-        self.assertEqual(form_one["attrs"].get("data-level"), "Dugsi Sare")
-        self.assertIn("hidden", form_one["attrs"])
-        self.assertIn("disabled", form_one["attrs"])
-        self.assertEqual(class_seven["attrs"].get("data-level"), "Dugsi Dhexe")
-        self.assertNotIn("hidden", class_seven["attrs"])
+        page = response.get_data(as_text=True)
+        self.assertIn('id="idcClassChoices"', page)
+        self.assertIn(
+            f'class="idc-class-option" name="academic_year_class_id" value="{self.year_class.id}"',
+            page,
+        )
+        self.assertIn(f'data-level="{self.year_level.name}"', page)
+        self.assertIn(f'value="{other_year_class.id}"', page)
+        self.assertIn(f'data-level="{other_year_level.name}"', page)
 
         mismatched_response = self.client.get(
             f"/admin/id-cards/?year_id={self.year.id}&exam_id={self.exam.id}"

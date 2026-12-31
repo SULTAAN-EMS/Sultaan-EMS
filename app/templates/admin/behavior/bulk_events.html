@@ -552,6 +552,8 @@
         enrollment_id: Number(card.dataset.enrollment),
         category_id: Number(card.querySelector('[data-student-category]').value),
         action_id: Number(card.querySelector('[data-student-action]').value),
+        choice_id: Number(card.querySelector('[data-student-choice]')?.value || 0) || null,
+        choice_ids: Array.from(card.querySelectorAll('[data-student-choices]:checked')).map((input) => Number(input.value)),
       })).filter((entry) => entry.category_id && entry.action_id);
       if (!entries.length) {
         duplicateCheckPending = false; duplicateCheckFailed = false; duplicateIds.clear();
@@ -606,6 +608,8 @@
     const scheduleDuplicateCheck = () => {
       window.clearTimeout(dateCheckTimer);
       duplicateCheckRevision += 1;
+      duplicateIds.clear();
+      reviewList.querySelectorAll('[data-student-duplicate]').forEach((item) => { item.hidden = true; });
       duplicateCheckPending = true;
       updateRoster();
       dateCheckTimer = window.setTimeout(refreshDuplicateState, 300);

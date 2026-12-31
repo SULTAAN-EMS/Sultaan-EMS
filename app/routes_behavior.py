@@ -673,8 +673,65 @@ def _behavior_enrollments(config, class_id=None, academic_year_level_id=None, se
     return enrollments
 
 
-def _bulk_event_duplicates(config, session, category, action, occurred_at, enrollment_ids=None):
-    """Find active same-leaf events already entered for the same school date."""
+def _behavior_event_choice_signature(event):
+    """Return the immutable response-option ids stored on a behavior event."""
+    if event.behavior_action_choice_id:
+        return (int(event.behavior_action_choice_id),)
+    try:
+        snapshot = json.loads(event.response_snapshot or "{}")
+    except (TypeError, ValueError):
+        return ()
+    option_ids = []
+    for option in snapshot.get("selected_options") or []:
+        option_id = _int(option.get("id")) if isinstance(option, dict) else _int(option)
+        if option_id and option_id not in option_ids:
+            option_ids.append(option_id)
+    return tuple(sorted(option_ids))
+
+
+def _submitted_choice_signature(entry, action):
+    """Validate and normalize response-option ids from a duplicate-check entry."""
+    raw_choice_ids = entry.get("choice_ids")
+    if not isinstance(raw_choice_ids, list):
+        raw_choice_ids = []
+    choice_id = _int(entry.get("choice_id"))
+    if choice_id and choice_id not in raw_choice_ids:
+        raw_choice_ids = [*raw_choice_ids, choice_id]
+    choice_ids = []
+    for raw_choice_id in raw_choice_ids:
+        parsed_choice_id = _int(raw_choice_id)
+        if parsed_choice_id and parsed_choice_id not in choice_ids:
+            choice_ids.append(parsed_choice_id)
+    if not choice_ids:
+        return None
+    valid_ids = {
+        item.id
+        for item in BehaviorActionChoice.query.filter(
+            BehaviorActionChoice.id.in_(choice_ids),
+            BehaviorActionChoice.behavior_action_id == action.id,
+            BehaviorActionChoice.is_active.is_(True),
+        ).all()
+    }
+    if valid_ids != set(choice_ids):
+        raise BehaviorValidationError("Jawaabta ficilka la doortay sax ma aha.")
+    return tuple(sorted(choice_ids))
+
+
+def _bulk_event_duplicates(
+    config,
+    session,
+    category,
+    action,
+    occurred_at,
+    enrollment_ids=None,
+    choice_signature=None,
+):
+    """Find active same-leaf events already entered for the same school date.
+
+    ``choice_signature`` is used for actions that have response options.  The
+    same option remains a duplicate for the same student/date, while another
+    option under the same action is a separate valid event.
+    """
     if not all((config, session, category, action, occurred_at)):
         return set()
     day_start = datetime.combine(occurred_at.date(), datetime.min.time())
@@ -692,10 +749,20 @@ def _bulk_event_duplicates(config, session, category, action, occurred_at, enrol
         if not ids:
             return set()
         query = query.filter(BehaviorEvent.student_enrollment_id.in_(ids))
-    return {
-        row[0]
-        for row in query.with_entities(BehaviorEvent.student_enrollment_id).all()
-    }
+    if choice_signature is None:
+        return {
+            row[0]
+            for row in query.with_entities(BehaviorEvent.student_enrollment_id).all()
+        }
+
+    duplicate_ids = set()
+    for event in query.all():
+        existing_signature = _behavior_event_choice_signature(event)
+        # Legacy events without a response snapshot still represent the whole
+        # action and must not be bypassed by a newly introduced option field.
+        if not existing_signature or existing_signature == choice_signature:
+            duplicate_ids.add(event.student_enrollment_id)
+    return duplicate_ids
 
 
 def _within_behavior_session_period(query, session):
@@ -3409,17 +3476,24 @@ def bulk_duplicate_check():
                     or not action.is_active
                 ):
                     raise BehaviorValidationError("Category ama action arday ayaa khaldan.")
-                group_key = (category.id, action.id)
+                choice_signature = _submitted_choice_signature(entry, action)
+                group_key = (category.id, action.id, choice_signature)
                 grouped_entries[group_key].add(enrollment_id)
                 eligible_by_id[enrollment_id] = enrollment
 
             duplicate_ids = set()
             recorded_ids = set()
-            for (category_id, action_id), enrollment_ids in grouped_entries.items():
+            for (category_id, action_id, choice_signature), enrollment_ids in grouped_entries.items():
                 category = db.session.get(BehaviorCategory, category_id)
                 action = db.session.get(BehaviorAction, action_id)
                 duplicate_ids.update(_bulk_event_duplicates(
-                    config, session, category, action, occurred_at, enrollment_ids
+                    config,
+                    session,
+                    category,
+                    action,
+                    occurred_at,
+                    enrollment_ids,
+                    choice_signature=choice_signature,
                 ))
                 recorded_ids.update(_bulk_category_recorded_students(
                     config, session, category, enrollment_ids
@@ -3805,8 +3879,13 @@ def bulk_events():
             duplicate_ids = set()
             grouped_ids = defaultdict(set)
             for enrollment_id, spec in event_specs.items():
-                grouped_ids[(spec["category"].id, spec["action"].id)].add(enrollment_id)
-            for (category_id, action_id), enrollment_ids in grouped_ids.items():
+                selected_choices = spec.get("choices") or []
+                choice_signature = (
+                    tuple(sorted({item.id for item in selected_choices}))
+                    if selected_choices else None
+                )
+                grouped_ids[(spec["category"].id, spec["action"].id, choice_signature)].add(enrollment_id)
+            for (category_id, action_id, choice_signature), enrollment_ids in grouped_ids.items():
                 duplicate_ids.update(_bulk_event_duplicates(
                     config,
                     selected_session,
@@ -3814,6 +3893,7 @@ def bulk_events():
                     db.session.get(BehaviorAction, action_id),
                     occurred_at,
                     enrollment_ids,
+                    choice_signature=choice_signature,
                 ))
             duplicate_ids -= replay_ids
             if duplicate_ids:

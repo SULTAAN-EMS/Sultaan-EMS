@@ -2,7 +2,11 @@
   const yearSelect = document.getElementById('idcYear');
   const examSelect = document.getElementById('idcExam');
   const levelSelect = document.getElementById('idcLevel');
-  const classSelect = document.getElementById('idcClass');
+  const classChoices = document.getElementById('idcClassChoices');
+  const classAllToggle = document.getElementById('idcClassAll');
+  const classInputs = classChoices
+    ? Array.from(classChoices.querySelectorAll('.idc-class-option'))
+    : [];
 
   const filterExamOptions = () => {
     if (!yearSelect || !examSelect) return;
@@ -29,20 +33,39 @@
   }
 
   const filterClassesByLevel = () => {
-    if (!levelSelect || !classSelect) return;
-    const level = levelSelect.value;
-    Array.from(classSelect.options).forEach((option) => {
-      if (!option.value) return;
-      const matchesLevel = !level || option.dataset.level === level;
-      option.hidden = !matchesLevel;
-      option.disabled = !matchesLevel;
-      if (!matchesLevel && option.selected) classSelect.value = '';
+    if (!levelSelect || !classChoices) return;
+    const level = levelSelect.value.trim();
+    const yearId = yearSelect?.value || '';
+    let hasMatchingClass = false;
+    classInputs.forEach((input) => {
+      const choice = input.closest('.idc-class-choice');
+      if (!choice) return;
+      const matchesLevel = !level || choice.dataset.level === level;
+      const matchesYear = !yearId || choice.dataset.yearId === yearId;
+      const isAvailable = matchesLevel && matchesYear;
+      choice.hidden = !isAvailable;
+      input.disabled = !isAvailable;
+      hasMatchingClass = hasMatchingClass || isAvailable;
+      if (!isAvailable) input.checked = false;
     });
+    const hasSelectedClass = classInputs.some((input) => input.checked);
+    if (classAllToggle) classAllToggle.checked = !hasSelectedClass;
+    classChoices.dataset.filteredLevel = level;
+    classChoices.dataset.hasMatchingClass = String(hasMatchingClass);
   };
 
-  if (levelSelect && classSelect) {
+  if (levelSelect && classChoices) {
     filterClassesByLevel();
     levelSelect.addEventListener('change', filterClassesByLevel);
+    yearSelect?.addEventListener('change', filterClassesByLevel);
+    classAllToggle?.addEventListener('change', () => {
+      if (classAllToggle.checked) classInputs.forEach((input) => { input.checked = false; });
+      filterClassesByLevel();
+    });
+    classInputs.forEach((input) => input.addEventListener('change', () => {
+      if (input.checked && classAllToggle) classAllToggle.checked = false;
+      filterClassesByLevel();
+    }));
   }
 
   const validityInput = document.getElementById('idcValidityMonths');

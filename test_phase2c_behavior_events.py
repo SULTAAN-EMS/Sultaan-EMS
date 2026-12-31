@@ -624,6 +624,79 @@ class TestPhase2CBehaviorEvents(unittest.TestCase):
             idempotency_key=f"bulk:bulk-next-day-allowed:{self.enrollment_one.id}"
         ).first())
 
+    def test_bulk_choice_action_allows_a_different_option_but_blocks_the_same_option(self):
+        choice_action = BehaviorAction(
+            category=self.positive,
+            name="Wednesday participation",
+            level_number=1,
+            points=5,
+            frequency="ad_hoc",
+            behavior_type="choice",
+        )
+        choice_a = BehaviorActionChoice(action=choice_action, label="Prepared", points=2)
+        choice_b = BehaviorActionChoice(action=choice_action, label="Presented", points=3)
+        db.session.add_all([choice_action, choice_a, choice_b])
+        db.session.commit()
+
+        occurred_at = datetime(2026, 8, 29, 12, 34)
+        record_event(
+            self.config_one,
+            self.enrollment_one,
+            self.session_a,
+            self.positive,
+            choice_action,
+            occurred_at=occurred_at,
+            choices=[choice_a],
+            idempotency_key="bulk-choice-first",
+        )
+        db.session.commit()
+
+        client = self.app.test_client()
+        with client.session_transaction() as session:
+            session["_user_id"] = str(self.admin.id)
+            session["_fresh"] = True
+
+        base_payload = {
+            "year_id": self.year_one.id,
+            "config_id": self.config_one.id,
+            "session_id": self.session_a.id,
+            "occurred_at": "2026-08-29T12:34",
+            "entries": [{
+                "enrollment_id": self.enrollment_one.id,
+                "category_id": self.positive.id,
+                "action_id": choice_action.id,
+            }],
+        }
+        same_choice = dict(base_payload)
+        same_choice["entries"] = [{**base_payload["entries"][0], "choice_id": choice_a.id}]
+        response = client.post("/admin/behavior/events/bulk/check", json=same_choice)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["duplicate_enrollment_ids"], [self.enrollment_one.id])
+
+        different_choice = dict(base_payload)
+        different_choice["entries"] = [{**base_payload["entries"][0], "choice_id": choice_b.id}]
+        response = client.post("/admin/behavior/events/bulk/check", json=different_choice)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["duplicate_enrollment_ids"], [])
+
+        response = client.post("/admin/behavior/events/bulk", data={
+            "year_id": str(self.year_one.id),
+            "config_id": str(self.config_one.id),
+            "behavior_session_id": str(self.session_a.id),
+            "per_student_review": "1",
+            "student_enrollment_ids": [str(self.enrollment_one.id)],
+            f"student_category_{self.enrollment_one.id}": str(self.positive.id),
+            f"student_subcategory_{self.enrollment_one.id}": "",
+            f"student_action_{self.enrollment_one.id}": str(choice_action.id),
+            f"student_choice_{self.enrollment_one.id}": str(choice_b.id),
+            "occurred_at": "2026-08-29T12:34",
+            "idempotency_key": "bulk-choice-second",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertIsNotNone(BehaviorEvent.query.filter_by(
+            idempotency_key=f"bulk:bulk-choice-second:{self.enrollment_one.id}"
+        ).first())
+
     def test_single_student_route_rejects_same_action_duplicate_on_same_date(self):
         client = self.app.test_client()
         with client.session_transaction() as session:

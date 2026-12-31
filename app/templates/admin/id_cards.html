@@ -4,8 +4,8 @@
 {% block extra_head %}
 {{ super() }}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/admin-page-heroes.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/id_cards.css', v='id-cards-temporary-card-20261201-1') }}">
-<script src="{{ url_for('static', filename='js/id_cards.js', v='id-cards-validity-range-20261110-1') }}" defer></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/id_cards.css', v='id-cards-three-class-row-20261230-1') }}">
+<script src="{{ url_for('static', filename='js/id_cards.js', v='id-cards-class-checkbox-filter-20261230-1') }}" defer></script>
 {% endblock %}
 {% block admin_content %}
 {% from 'partials/admin_page_hero.html' import admin_page_hero %}
@@ -13,7 +13,7 @@
   {% set ascending = field ~ '_asc' %}
   {% set descending = field ~ '_desc' %}
   {% set next_sort = descending if sort_order == ascending else ascending %}
-  <a class="idc-sort-link{{ ' is-active' if sort_order in [ascending, descending] else '' }}" href="{{ url_for('admin_id_cards.dashboard', q=filters.q, year_id=filters.year_id or '', exam_id=selected_exam.id if selected_exam else '', ssn_exam_id=filters.ssn_exam_id or '', level=filters.level, academic_year_class_id=filters.academic_year_class_id or '', section=filters.section, sort=next_sort) }}" aria-label="Kala hormari {{ label }} {{ 'hoos' if sort_order == ascending else 'kor' }}">
+  <a class="idc-sort-link{{ ' is-active' if sort_order in [ascending, descending] else '' }}" href="{{ url_for('admin_id_cards.dashboard', q=filters.q, year_id=filters.year_id or '', exam_id=selected_exam.id if selected_exam else '', ssn_exam_id=filters.ssn_exam_id or '', level=filters.level, academic_year_class_id=filters.academic_year_class_id, section=filters.section, sort=next_sort) }}" aria-label="Kala hormari {{ label }} {{ 'hoos' if sort_order == ascending else 'kor' }}">
     <span>{{ label }}</span>
     <i class="fa-solid {{ 'fa-sort-up' if sort_order == ascending else 'fa-sort-down' if sort_order == descending else 'fa-sort' }}" aria-hidden="true"></i>
   </a>
@@ -78,7 +78,16 @@
       </label>
       <label class="idc-field">
         <span><i class="fa-solid fa-people-roof"></i> Fasalka</span>
-        <select name="academic_year_class_id" id="idcClass"><option value="">Dhammaan fasallada</option>{% for c in classes %}<option value="{{ c.id }}" data-level="{{ c.academic_year_level.name }}" {% if filters.academic_year_class_id==c.id %}selected{% endif %} {% if filters.level and filters.level != c.academic_year_level.name %}hidden disabled{% endif %}>{{ c.name }}</option>{% endfor %}</select>
+        <div class="idc-class-checkboxes" id="idcClassChoices" role="group" aria-describedby="idcClassHelp">
+          <label class="idc-class-choice idc-class-choice-all"><input type="checkbox" id="idcClassAll" {% if not filters.academic_year_class_id %}checked{% endif %}><span>Dhammaan fasallada</span></label>
+          {% for c in classes %}
+            <label class="idc-class-choice" data-level="{{ c.academic_year_level.name }}" data-year-id="{{ c.academic_year_level.academic_year_id }}">
+              <input type="checkbox" class="idc-class-option" name="academic_year_class_id" value="{{ c.id }}" {% if c.id in filters.academic_year_class_id %}checked{% endif %}>
+              <span>{{ c.name }}</span>
+            </label>
+          {% endfor %}
+        </div>
+        <small id="idcClassHelp">Calaamadee hal ama dhowr fasal; haddii aad dooran weydo, dhammaan fasallada ayaa la raadinayaa.</small>
       </label>
       <label class="idc-field">
         <span><i class="fa-solid fa-table-cells"></i> Qeybta</span>
@@ -116,7 +125,7 @@
       <input type="hidden" name="ssn_exam_id" value="{{ filters.ssn_exam_id or '' }}">
       <input type="hidden" name="q" value="{{ filters.q }}">
       <input type="hidden" name="level" value="{{ filters.level }}">
-      <input type="hidden" name="academic_year_class_id" value="{{ filters.academic_year_class_id or '' }}">
+      {% for class_id in filters.academic_year_class_id %}<input type="hidden" name="academic_year_class_id" value="{{ class_id }}">{% endfor %}
       <input type="hidden" name="section" value="{{ filters.section }}">
       <input type="hidden" name="sort" value="{{ sort_order }}">
 
