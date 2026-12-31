@@ -1633,6 +1633,55 @@ class TestTeacherResultEntry(unittest.TestCase):
         self.assertEqual(TeacherResultSubmission.query.filter_by(assignment_id=broken_assignment.id).one().status, "submitted")
         self.assertEqual(Result.query.count(), 2)
 
+    def test_bulk_approval_requires_confirmation_before_replacing_official_marks(self):
+        self._teacher_login()
+        self.client.post("/teacher/result-entry/save", data={
+            "assignment_id": self.assignment.id,
+            "action": "submit",
+            f"score_{self.students[0].id}": "49.5",
+            f"score_{self.students[1].id}": "40",
+        }, follow_redirects=True)
+
+        db.session.add(Result(
+            student_id=self.students[0].id,
+            exam_id=self.exam.id,
+            subject_id=self.subject.id,
+            score=38,
+            is_published=True,
+        ))
+        db.session.commit()
+
+        self.client.post("/teacher/logout")
+        self.client.post("/admin/login", data={
+            "username": "result-admin", "password": "AdminPass123"
+        })
+        blocked = self.client.post("/admin/teachers/result-entry", data={
+            "action": "bulk_approve",
+            "selected_assignment_ids": str(self.assignment.id),
+            "return_status": "review",
+            "return_academic_year_id": str(self.year.id),
+            "return_exam_id": str(self.exam.id),
+        }, follow_redirects=True)
+
+        self.assertEqual(blocked.status_code, 200)
+        self.assertIn("dhibco rasmi ah oo hore u jira".encode(), blocked.data)
+        self.assertEqual(TeacherResultSubmission.query.one().status, "submitted")
+        self.assertEqual(Result.query.count(), 1)
+
+        approved = self.client.post("/admin/teachers/result-entry", data={
+            "action": "bulk_approve",
+            "selected_assignment_ids": str(self.assignment.id),
+            "confirm_replace": "yes",
+            "return_status": "review",
+            "return_academic_year_id": str(self.year.id),
+            "return_exam_id": str(self.exam.id),
+        })
+
+        self.assertEqual(approved.status_code, 302)
+        self.assertEqual(TeacherResultSubmission.query.one().status, "approved")
+        self.assertEqual(Result.query.count(), 2)
+        self.assertEqual(float(Result.query.filter_by(student_id=self.students[0].id).one().score), 49.5)
+
     def test_admin_approval_rejects_a_scope_removed_after_teacher_submission(self):
         self._teacher_login()
         submitted = self.client.post("/teacher/result-entry/save", data={

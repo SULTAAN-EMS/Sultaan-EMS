@@ -186,7 +186,7 @@
         <article class="tra-assignment">
           <div class="tra-assignment-main">
             <div class="tra-assignment-identity">
-              {% if submission and submission.status == 'submitted' %}<label class="tra-bulk-item-select"><input type="checkbox" name="selected_assignment_ids" value="{{ assignment.id }}" form="tra-bulk-approval-form" data-bulk-approval-item><span><i class="fa-regular fa-square-check" aria-hidden="true"></i> U diya bulk approval</span></label>{% endif %}
+              {% if submission and submission.status == 'submitted' %}{% set has_existing_results = assignment.id in assignments_with_existing_results %}<label class="tra-bulk-item-select"><input type="checkbox" name="selected_assignment_ids" value="{{ assignment.id }}" form="tra-bulk-approval-form" data-bulk-approval-item data-existing-results="{{ 'true' if has_existing_results else 'false' }}"><span><i class="fa-regular fa-square-check" aria-hidden="true"></i> U diya bulk approval</span></label>{% endif %}
               <span class="tra-scope-label"><i class="fa-regular fa-calendar"></i> {{ assignment.academic_year.name }} <span>·</span> {{ assignment.exam.name }}</span>
               {% set scope = assignment_scope_details[assignment.id] %}
               <div class="tra-scope-path" aria-label="Heerka, fasalka iyo maaddada">
@@ -334,7 +334,8 @@
     <h2 id="tra-bulk-dialog-title">Ansixi natiijooyinka la xulay?</h2>
     <p>Xaashiyaha la xulay waxaa loo ansixinayaa isla xeerarkii caadiga ahaa, kadibna natiijooyinku waxay geli doonaan natiijooyinka rasmiga ah.</p>
     <label>Qoraal guud (ikhtiyaari)<textarea name="reviewer_note" rows="3" maxlength="500" placeholder="Qoraal kooban oo ku saabsan ansixinta jamaaciga ah"></textarea></label>
-    <label class="tra-bulk-confirm"><input type="checkbox" name="confirm_replace" value="yes"> Haddii natiijo rasmi ah hore u jirto, waan hubiyey oo waan oggolahay in la beddelo.</label>
+    <p class="tra-bulk-existing-warning" data-bulk-existing-warning role="alert" hidden><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Xaashiyaha aad xulatay waxay leeyihiin dhibco rasmi ah oo hore u jiray. Calaamadee sanduuqa hoose si dhibcaha cusub loogu beddelo.</p>
+    <label class="tra-bulk-confirm" data-bulk-confirm-row hidden><input type="checkbox" name="confirm_replace" value="yes"> Haddii natiijo rasmi ah hore u jirto, waan hubiyey oo waan oggolahay in la beddelo.</label>
     <div class="tra-bulk-dialog-actions"><button type="button" data-bulk-dialog-cancel>Ka laabo</button><button type="submit" class="approve"><i class="fa-solid fa-check-double" aria-hidden="true"></i> Haa, ansixi</button></div>
   </form>
 </dialog>
@@ -348,6 +349,17 @@
   const count = bulkForm.querySelector('[data-bulk-count]');
   const submit = bulkForm.querySelector('[data-bulk-submit]');
   const selectAll = bulkForm.querySelector('[data-bulk-select-all]');
+  const confirmInput = dialogForm.querySelector('[name="confirm_replace"]');
+  const confirmRow = dialogForm.querySelector('[data-bulk-confirm-row]');
+  const existingWarning = dialogForm.querySelector('[data-bulk-existing-warning]');
+  const syncExistingGuard = selected => {
+    const needsConfirmation = selected.some(item => item.dataset.existingResults === 'true');
+    confirmRow.hidden = !needsConfirmation;
+    existingWarning.hidden = !needsConfirmation;
+    confirmInput.required = needsConfirmation;
+    if (!needsConfirmation) confirmInput.checked = false;
+    return needsConfirmation;
+  };
   const update = () => {
     const selected = items().filter(item => item.checked);
     count.textContent = `${selected.length} la xulay`;
@@ -366,6 +378,7 @@
     event.preventDefault();
     const selected = items().filter(item => item.checked);
     if (!selected.length) return;
+    syncExistingGuard(selected);
     const ids = dialogForm.querySelector('[data-bulk-dialog-ids]');
     ids.replaceChildren(...selected.map(item => {
       const input = document.createElement('input');
@@ -379,7 +392,12 @@
   dialog.addEventListener('click', event => {
     if (event.target === dialog || event.target.closest('[data-bulk-dialog-cancel]')) dialog.close();
   });
-  dialogForm.addEventListener('submit', () => {
+  dialogForm.addEventListener('submit', event => {
+    if (confirmInput.required && !confirmInput.checked) {
+      event.preventDefault();
+      confirmInput.focus();
+      return;
+    }
     const button = dialogForm.querySelector('button[type="submit"]');
     button.disabled = true;
     button.setAttribute('aria-busy', 'true');

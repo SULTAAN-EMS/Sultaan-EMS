@@ -1402,6 +1402,41 @@ def result_entry_setup():
             }
             reviewer_note = (request.form.get("reviewer_note") or "").strip()
             confirm_replace = request.form.get("confirm_replace") == "yes"
+            # Do not partially approve a bulk selection when one of its sheets
+            # would overwrite official marks. The UI warns before submit, but
+            # this server-side guard is the final safety check.
+            if not confirm_replace:
+                existing_result_labels = []
+                for assignment_id in selected_ids:
+                    assignment = assignments_by_id.get(assignment_id)
+                    if not assignment:
+                        continue
+                    submission = TeacherResultSubmission.query.filter_by(
+                        assignment_id=assignment.id
+                    ).first()
+                    pending_ids = [
+                        mark.student_id
+                        for mark in (submission.marks if submission else [])
+                        if mark.status == "submitted" and mark.score is not None
+                    ]
+                    if pending_ids and Result.query.filter(
+                        Result.exam_id == assignment.exam_id,
+                        Result.subject_id == assignment.subject_id,
+                        Result.student_id.in_(pending_ids),
+                    ).first():
+                        existing_result_labels.append(
+                            f"{assignment.teacher.full_name} · {assignment.subject.name}"
+                        )
+                if existing_result_labels:
+                    preview = " | ".join(existing_result_labels[:3])
+                    suffix = " ..." if len(existing_result_labels) > 3 else ""
+                    flash(
+                        "Ansixinta lama bilaabin. Xaashiyaha la xulay waxay leeyihiin "
+                        "dhibco rasmi ah oo hore u jira; calaamadee oggolaanshaha beddelidda "
+                        f"natiijooyinkaas. {preview}{suffix}",
+                        "warning",
+                    )
+                    return redirect_to_assignment_list()
             approved_count = 0
             skipped = []
             total_marks = 0
