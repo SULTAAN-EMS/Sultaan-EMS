@@ -8,3 +8,11 @@
   text-align: center;
   overflow: visible;
 }
+
+.core-exam-login__logo-wrap {
+  overflow: hidden;
+}
+
+.core-exam-login__logo-wrap img {
+  transform: scale(1.16);
+}
