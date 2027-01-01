@@ -175,12 +175,12 @@ def html_report_to_pdf(html_text, base_url, fallback_pdf_factory=None):
     return _fallback_html_to_pdf(html_text)
 
 
-def html_report_to_png(html_text, base_url, fallback_pdf_factory=None):
+def html_report_to_png(html_text, base_url, fallback_pdf_factory=None, fallback_png_factory=None):
     """Render the canonical report sheet to a PNG with the print CSS intact.
 
     Client-side html2canvas can race the stylesheet load and produce a raw,
-    unstyled document. Use a real Chromium renderer on the server and capture
-    a fixed A4-sized viewport instead.
+    unstyled document. Use Chromium when the host already provides it; the
+    report route supplies a low-memory server renderer for production hosts.
     """
     html_text = _strip_server_pdf_scripts(html_text)
     chrome = _find_chrome_binary()
@@ -240,43 +240,19 @@ def html_report_to_png(html_text, base_url, fallback_pdf_factory=None):
                     type(exc).__name__,
                 )
 
-        # Render's production service uses the Playwright-managed Chromium
-        # binary installed by Procfile. It follows the same CSS layout as the
-        # browser print view and avoids the raw html2canvas fallback entirely.
-        try:
-            from playwright.sync_api import sync_playwright
-        except ImportError:
-            sync_playwright = None
-        if sync_playwright:
+        # Production deliberately uses a small server-side renderer here.
+        # Starting a second browser per image can exhaust a 512 MB Render
+        # instance under normal portal traffic.
+        if fallback_png_factory is not None:
             try:
-                with sync_playwright() as playwright:
-                    browser = playwright.chromium.launch(
-                        headless=True,
-                        args=["--no-sandbox", "--disable-dev-shm-usage"],
-                    )
-                    page = browser.new_page(
-                        viewport={"width": 764, "height": 1093},
-                        device_scale_factor=1,
-                    )
-                    page.goto(
-                        html_path.as_uri(),
-                        wait_until="networkidle",
-                        timeout=30_000,
-                    )
-                    page.screenshot(
-                        path=str(png_path),
-                        full_page=False,
-                        animations="disabled",
-                    )
-                    browser.close()
-                if not png_path.is_file() or png_path.stat().st_size < 1024:
-                    raise RuntimeError("Playwright did not produce a valid report PNG")
-                return png_path.read_bytes()
+                png_data = fallback_png_factory()
+                if png_data and len(png_data) > 1024:
+                    return png_data
             except Exception:
-                current_app.logger.exception("Playwright report PNG capture failed")
+                current_app.logger.exception("Server-side report PNG renderer failed")
 
-    # This is only a last-resort renderer for hosts where the managed browser
-    # could not be installed. It still returns a real PNG, never HTML content.
+    # This is only a last-resort renderer for report types without a dedicated
+    # PNG factory. It still returns a real PNG, never HTML content.
     try:
         import pymupdf
     except ImportError as exc:

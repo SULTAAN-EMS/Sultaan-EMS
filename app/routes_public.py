@@ -43,6 +43,7 @@ from .student_portal_access import (
 from .student_audit import begin_student_audit_request, finish_student_audit_request, record_student_gps
 from .seat_mixer_layout import seat_row_placement
 from .pdf_rendering import html_report_to_pdf, html_report_to_png
+from .report_card_png import render_report_card_png
 from .routes_invigilator import current_invigilator, invigilator_login_required
 from .student_results_portal import announcement_datetime_payload
 from .student_results_visibility import (
@@ -1815,6 +1816,14 @@ def download_report_image(student_code):
         png_data = html_report_to_png(
             rendered_report,
             request.url_root,
+            fallback_png_factory=lambda: render_report_card_png(
+                payload,
+                student,
+                exam,
+                settings,
+                result_scope,
+                student_photo_url=report_context["student_photo_url"],
+            ),
             fallback_pdf_factory=lambda: _report_card_pdf_fallback(
                 payload,
                 student,
