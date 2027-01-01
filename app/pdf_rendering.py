@@ -173,3 +173,67 @@ def html_report_to_pdf(html_text, base_url, fallback_pdf_factory=None):
             current_app.logger.exception("Deterministic PDF fallback failed")
 
     return _fallback_html_to_pdf(html_text)
+
+
+def html_report_to_png(html_text, base_url):
+    """Render the canonical report sheet to a PNG with the print CSS intact.
+
+    Client-side html2canvas can race the stylesheet load and produce a raw,
+    unstyled document. Chromium already renders this report for PDF output, so
+    use the same engine and capture a fixed A4-sized viewport instead.
+    """
+    html_text = _strip_server_pdf_scripts(html_text)
+    chrome = _find_chrome_binary()
+    if not chrome:
+        raise RuntimeError("A Chromium-compatible renderer is not installed")
+
+    html_text = _localize_static_assets(html_text)
+    # The report sheet is 202mm x 289mm. Pin the viewport to that sheet so the
+    # PNG contains the report only, without the page background or scrollbars.
+    capture_css = """
+    <style id="server-png-capture">
+      html, body { width: 202mm !important; height: 289mm !important; min-height: 0 !important; margin: 0 !important; overflow: hidden !important; background: #fff !important; }
+      .sheet { margin: 0 !important; }
+    </style>
+    """
+    html_text = html_text.replace("</head>", capture_css + "</head>", 1)
+
+    with TemporaryDirectory(prefix="sultaan-report-png-") as temp_dir:
+        html_path = Path(temp_dir) / "report.html"
+        png_path = Path(temp_dir) / "report.png"
+        profile_path = Path(temp_dir) / "chrome-profile"
+        html_path.write_text(
+            html_text.replace("<head>", f'<head><base href="{base_url}">', 1),
+            encoding="utf-8",
+        )
+        try:
+            subprocess.run(
+                [
+                    chrome,
+                    "--headless=new",
+                    "--disable-gpu",
+                    "--disable-dev-shm-usage",
+                    "--disable-background-networking",
+                    "--disable-component-update",
+                    "--disable-default-apps",
+                    "--disable-extensions",
+                    "--no-first-run",
+                    "--no-sandbox",
+                    "--hide-scrollbars",
+                    "--force-device-scale-factor=1",
+                    "--window-size=764,1093",
+                    "--virtual-time-budget=1200",
+                    f"--user-data-dir={profile_path}",
+                    f"--screenshot={png_path}",
+                    html_path.as_uri(),
+                ],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=30,
+            )
+            if not png_path.is_file() or png_path.stat().st_size < 1024:
+                raise RuntimeError("Chromium did not produce a valid report PNG")
+            return png_path.read_bytes()
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise RuntimeError("Chromium report PNG capture failed") from exc

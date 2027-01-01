@@ -42,7 +42,7 @@ from .student_portal_access import (
 )
 from .student_audit import begin_student_audit_request, finish_student_audit_request, record_student_gps
 from .seat_mixer_layout import seat_row_placement
-from .pdf_rendering import html_report_to_pdf
+from .pdf_rendering import html_report_to_pdf, html_report_to_png
 from .routes_invigilator import current_invigilator, invigilator_login_required
 from .student_results_portal import announcement_datetime_payload
 from .student_results_visibility import (
@@ -1486,6 +1486,18 @@ def _behavior_download_filename(student, exam):
     return f"{student_name} - Diiwaanka Hab-dhaqanka - ({year_name}).pdf"
 
 
+def _report_card_filename(student, exam, extension):
+    """Build one stable filename for the canonical report-card formats."""
+    name_parts = (student.full_name or "Student").split()[:2]
+    student_name = _safe_pdf_filename_part(" ".join(name_parts), "Student")
+    exam_name = _safe_pdf_filename_part(exam.name, "Exam")
+    year_name = _safe_pdf_filename_part(
+        exam.academic_year.name if exam.academic_year else None,
+        "Academic Year",
+    )
+    return f"{student_name} - {exam_name} ({year_name}).{extension.lstrip('.')}"
+
+
 def _html_report_to_pdf(html_text, base_url, fallback_pdf_factory=None):
     """Keep the historical helper name while using the shared renderer."""
     return html_report_to_pdf(
@@ -1687,11 +1699,7 @@ def download_report(student_code):
     result_scope = public_result_scope(student, exam)
     payload["verification"] = verification_payload(student, exam)
     payload["generated_at"] = datetime.now()
-    name_parts = (student.full_name or "Student").split()[:2]
-    student_name = _safe_pdf_filename_part(" ".join(name_parts), "Student")
-    exam_name = _safe_pdf_filename_part(exam.name, "Exam")
-    year_name = _safe_pdf_filename_part(exam.academic_year.name, "Academic Year")
-    filename = f"{student_name} - {exam_name} ({year_name}).pdf"
+    filename = _report_card_filename(student, exam, "pdf")
     rendered_report = render_template(
         "print_report.html",
         result=payload,
@@ -1718,6 +1726,75 @@ def download_report(student_code):
         mimetype="application/pdf",
         as_attachment=True,
         download_name=filename,
+        max_age=0,
+    )
+
+
+@public_bp.route("/image/<student_code>")
+def download_report_image(student_code):
+    """Render the canonical print sheet and download it as a PNG image."""
+    student_code = student_code.strip()
+    settings = get_settings()
+    requested_exam_id = request.args.get("exam_id", type=int)
+    student = find_student_by_code(student_code)
+    if not student:
+        abort(404)
+    if student.is_result_locked:
+        return render_template(
+            "locked_result.html",
+            settings=settings,
+            student=student,
+            locked_result=locked_result_context(student, settings, requested_exam_id),
+        ), 403
+
+    exam = _published_exam_for_student(student, requested_exam_id) or abort(404)
+    if access_code_required(student, settings, exam.academic_year_id) and not is_verified(student):
+        return render_template(
+            "portal.html",
+            settings=settings,
+            access_code_challenge={
+                "student_id": student.student_code,
+                "phone": "",
+                "year_id": exam.academic_year_id,
+                "exam_id": exam.id,
+                "student": student,
+            },
+        ), 403
+
+    payload = result_payload(student, exam=exam, public_only=True)
+    result_scope = public_result_scope(student, exam)
+    payload["verification"] = verification_payload(student, exam)
+    payload["generated_at"] = datetime.now()
+    report_context = dict(
+        result=payload,
+        student_photo_url=_protected_student_photo_data_uri(student),
+        result_scope=result_scope,
+        settings=settings,
+        feedback_token=feedback_access_token(student, exam),
+        download_mode=True,
+        image_mode=True,
+        server_png_mode=True,
+        download_filename=_report_card_filename(student, exam, "png"),
+    )
+    rendered_report = render_template(
+        "print_report.html",
+        **report_context,
+    )
+    try:
+        png_data = html_report_to_png(rendered_report, request.url_root)
+    except RuntimeError:
+        # Keep a browser fallback for hosts without Chromium. The normal
+        # deployment path returns a real PNG directly from the print sheet.
+        current_app.logger.exception("Report PNG server renderer unavailable")
+        return render_template(
+            "print_report.html",
+            **{**report_context, "server_png_mode": False},
+        )
+    return send_file(
+        BytesIO(png_data),
+        mimetype="image/png",
+        as_attachment=True,
+        download_name=report_context["download_filename"],
         max_age=0,
     )
 

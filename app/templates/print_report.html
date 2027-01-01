@@ -79,7 +79,7 @@
   </style>
   {% endif %}
 </head>
-<body class="{% if download_mode|default(false) %}pdf-download{% else %}print-preview{% endif %}"{% if not download_mode|default(false) %} onload="prepareReportPrint()"{% endif %}>
+<body class="{% if image_mode|default(false) %}image-download{% elif download_mode|default(false) %}pdf-download{% else %}print-preview{% endif %}"{% if not download_mode|default(false) %} onload="prepareReportPrint()"{% endif %}>
   {% from 'partials/critical_subject_badge.html' import critical_subject_badge %}
   {% from 'partials/behavior_diamond_icon.html' import behavior_diamond_icon %}
   {% from 'partials/missing_result_icon.html' import missing_result_icon %}
@@ -204,7 +204,147 @@
   </article>
   {% include "partials/mg_detail_modal.html" with context %}
   <script src="{{ url_for('static', filename='js/mg-detail-card.js') }}"></script>
-  {% if download_mode|default(false) and not server_pdf_mode|default(false) %}
+  {% if image_mode|default(false) and not server_png_mode|default(false) %}
+  <script src="{{ url_for('static', filename='vendor/html2canvas/html2canvas.min.js', v='1.4.1') }}"></script>
+  <script>
+    (() => {
+      const filename = {{ download_filename|tojson }};
+      const report = document.querySelector('.sheet');
+
+      function waitForImages(root) {
+        return Promise.all(Array.from(root.querySelectorAll('img')).map((image) => {
+          if (image.complete) return Promise.resolve();
+          return new Promise((resolve) => {
+            const timeout = window.setTimeout(resolve, 15000);
+            const finish = () => {
+              window.clearTimeout(timeout);
+              resolve();
+            };
+            image.addEventListener('load', finish, {once: true});
+            image.addEventListener('error', finish, {once: true});
+          });
+        }));
+      }
+
+      async function downloadReportImage() {
+        if (!report || typeof window.html2canvas !== 'function') {
+          throw new Error('PNG renderer is unavailable');
+        }
+        if (document.fonts && document.fonts.ready) await document.fonts.ready;
+        await waitForImages(report);
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const canvas = await window.html2canvas(report, {
+          scale: 2,
+          useCORS: true,
+          allowTaint: false,
+          backgroundColor: '#ffffff',
+          imageTimeout: 15000,
+          logging: false,
+          ignoreElements: (element) => {
+            if (element.classList.contains('tis-print-footer') || element.classList.contains('tis-print-watermark')) return true;
+            const rect = element.getBoundingClientRect();
+            return rect.width === 0 || rect.height === 0;
+          },
+          onclone: (clonedDocument) => {
+            clonedDocument.querySelectorAll('.mg-detail-modal, .critical-star-modal, .tis-print-footer, .tis-print-watermark').forEach((node) => node.remove());
+            clonedDocument.querySelectorAll('*').forEach((node) => {
+              const style = clonedDocument.defaultView.getComputedStyle(node);
+              const rect = node.getBoundingClientRect();
+              if ((rect.width === 0 || rect.height === 0) && style.backgroundImage && style.backgroundImage !== 'none') {
+                node.remove();
+              }
+            });
+          },
+        });
+        const blob = await new Promise((resolve, reject) => {
+          canvas.toBlob((value) => value ? resolve(value) : reject(new Error('PNG could not be created')), 'image/png');
+        });
+        return blob;
+      }
+
+      function triggerDownload(blob) {
+        const link = document.createElement('a');
+        const objectUrl = URL.createObjectURL(blob);
+        link.href = objectUrl;
+        link.download = filename;
+        link.hidden = true;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      }
+
+      function createDownloadButton() {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = 'PNG waa la diyaarinayaa...';
+        button.setAttribute('aria-label', 'Soo dejiso natiijada PNG ahaan');
+        button.disabled = true;
+        Object.assign(button.style, {
+          position: 'fixed',
+          top: '18px',
+          right: '18px',
+          zIndex: '9999',
+          border: '0',
+          borderRadius: '12px',
+          padding: '12px 18px',
+          background: '#166534',
+          color: '#ffffff',
+          font: '700 14px Plus Jakarta Sans, Arial, sans-serif',
+          boxShadow: '0 10px 24px rgba(15, 61, 34, .22)',
+          cursor: 'wait',
+          opacity: '.86',
+        });
+        document.body.appendChild(button);
+        return button;
+      }
+
+      function enableDownloadButton(button, blob) {
+        button.textContent = 'Soo dejiso PNG';
+        button.disabled = false;
+        button.style.cursor = 'pointer';
+        button.style.opacity = '1';
+        button.onclick = () => triggerDownload(blob);
+      }
+
+      function startDownload() {
+        const button = createDownloadButton();
+        downloadReportImage()
+          .then((blob) => {
+            triggerDownload(blob);
+            enableDownloadButton(button, blob);
+          })
+          .catch((error) => {
+            console.error('Result PNG download failed:', error);
+            document.body.dataset.pngDownloadError = 'true';
+            button.textContent = 'Mar kale isku day PNG';
+            button.disabled = false;
+            button.style.cursor = 'pointer';
+            button.style.opacity = '1';
+            button.onclick = () => {
+              button.textContent = 'PNG waa la diyaarinayaa...';
+              button.disabled = true;
+              downloadReportImage().then((blob) => {
+                document.body.dataset.pngDownloadError = '';
+                triggerDownload(blob);
+                enableDownloadButton(button, blob);
+              }).catch((retryError) => {
+                console.error('Result PNG retry failed:', retryError);
+                button.textContent = 'Mar kale isku day PNG';
+                button.disabled = false;
+              });
+            };
+          });
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', startDownload, {once: true});
+      } else {
+        startDownload();
+      }
+    })();
+  </script>
+  {% elif download_mode|default(false) and not server_pdf_mode|default(false) %}
   <script id="html2pdf-primary" src="{{ url_for('static', filename='vendor/html2pdf/html2pdf.bundle.min.js', v='0.10.1') }}"></script>
   <script>
     (() => {

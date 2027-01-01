@@ -32,6 +32,7 @@ STUDENT_AUDIT_ENDPOINTS = frozenset({
     "public.attendance_reading_view",
     "public.print_report",
     "public.download_report",
+    "public.download_report_image",
     "public.api_result",
     "public.api_top_students",
     "public.feedback_result_summary",
@@ -271,6 +272,7 @@ def begin_student_audit_request():
         "public.attendance_reading_view",
         "public.print_report",
         "public.download_report",
+        "public.download_report_image",
     }
     # When the global result portal is closed, the request will be rejected by
     # the visibility guard. Skip even the initial student lookup in that case;
@@ -374,6 +376,8 @@ def _event_descriptor():
         return "report_download", "Result report print view opened"
     if endpoint == "public.download_report":
         return "report_download", "Result PDF downloaded"
+    if endpoint == "public.download_report_image":
+        return "report_download", "Result PNG downloaded"
     if endpoint == "public.api_result":
         return "api_access", "Result data API accessed"
     if endpoint == "public.api_top_students":
