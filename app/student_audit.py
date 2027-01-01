@@ -45,6 +45,18 @@ STUDENT_AUDIT_ENDPOINTS = frozenset({
     "public.mark_feedback_replies_read",
 })
 
+_FEEDBACK_AUDIT_ENDPOINTS = frozenset({
+    "public.feedback_result_summary",
+    "public.feedback_mg_details",
+    "public.feedback_subjects",
+    "public.get_feedback_signature",
+    "public.save_feedback_signature",
+    "public.submit_feedback",
+    "public.submit_complaint",
+    "public.feedback_replies",
+    "public.mark_feedback_replies_read",
+})
+
 _AUDIT_TIMEZONE = ZoneInfo("Africa/Mogadishu")
 _UTC = ZoneInfo("UTC")
 _BROWSER_PATTERNS = (
@@ -195,6 +207,30 @@ def _scope_from_request(scope=None, student=None, resolve_objects=True):
 def _student_from_request():
     if not has_request_context():
         return None
+
+    # Feedback and complaint calls carry a signed result token. Resolve that
+    # token before falling back to the browser session so an iframe opened in
+    # a fresh tab, or after a session rotation, is still attributed to the
+    # correct student in the audit trail.
+    if request.endpoint in _FEEDBACK_AUDIT_ENDPOINTS:
+        try:
+            token = request.args.get("token")
+            if not token:
+                payload = request.get_json(silent=True) or {}
+                token = payload.get("token")
+            if token:
+                from .routes_public import _feedback_serializer
+
+                signed = _feedback_serializer().loads(str(token), max_age=60 * 60 * 4)
+                student_id = int(signed.get("student_id"))
+                student = db.session.get(Student, student_id)
+                if student:
+                    return student
+        except Exception:
+            # The route itself remains the authority for token validation. A
+            # malformed or expired token must never break audit logging.
+            pass
+
     view_args = request.view_args or {}
     code = (
         view_args.get("student_code")
@@ -342,15 +378,16 @@ def _event_descriptor():
         return "api_access", "Result data API accessed"
     if endpoint == "public.api_top_students":
         return "analytics_view", "Top students data viewed"
-    if endpoint.startswith("public.feedback_") or endpoint in {
-        "public.get_feedback_signature",
-        "public.save_feedback_signature",
-        "public.submit_feedback",
-        "public.submit_complaint",
-        "public.feedback_replies",
-        "public.mark_feedback_replies_read",
-    }:
-        return "feedback_action", "Student feedback action"
+    if endpoint == "public.submit_feedback":
+        return "feedback_action", "Student feedback submitted"
+    if endpoint == "public.submit_complaint":
+        return "feedback_action", "Student complaint submitted"
+    if endpoint == "public.save_feedback_signature":
+        return "feedback_action", "Student complaint signature saved"
+    if endpoint == "public.mark_feedback_replies_read":
+        return "feedback_action", "Student feedback replies marked read"
+    if endpoint.startswith("public.feedback_") or endpoint == "public.get_feedback_signature":
+        return "api_access", "Feedback widget data viewed"
     return "page_visit", "Student Portal activity"
 
 
@@ -377,6 +414,9 @@ def finish_student_audit_request(response):
         "exam_id": request.values.get("exam_id") or (request.view_args or {}).get("exam_id"),
         "download": request.args.get("download"),
     }
+    submission = getattr(g, "_student_audit_submission", None)
+    if submission:
+        details.update(submission)
     if not student and getattr(g, "_student_audit_lookup_code", ""):
         details["lookup_code"] = g._student_audit_lookup_code
     try:

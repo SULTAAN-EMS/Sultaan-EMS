@@ -2212,6 +2212,10 @@ def submit_feedback():
     )
     db.session.add(entry)
     db.session.commit()
+    g._student_audit_submission = {
+        "submission_type": "falcelin",
+        "submission_ref": entry.ref_number,
+    }
     return jsonify(ok=True, ref=entry.ref_number, date=_feedback_date(entry.created_at))
 
 
@@ -2257,6 +2261,10 @@ def submit_complaint():
     )
     db.session.add(entry)
     db.session.commit()
+    g._student_audit_submission = {
+        "submission_type": "cabasho",
+        "submission_ref": entry.ref_number,
+    }
     return jsonify(ok=True, ref=entry.ref_number, date=_feedback_date(entry.created_at))
 
 
