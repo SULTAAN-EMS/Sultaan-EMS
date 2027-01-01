@@ -55,7 +55,6 @@
   <form class="behavior-card card behavior-bulk-card" id="behaviorBulkForm" data-duplicate-check-url="{{ url_for('behavior.bulk_duplicate_check') }}" method="post" action="{{ url_for('behavior.bulk_events') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="year_id" value="{{ selected_year.id }}">
-    {% if selected_level %}<input type="hidden" name="level_id" value="{{ selected_level.id }}">{% endif %}
     <input type="hidden" name="config_id" value="{{ config.id }}">
     <input type="hidden" name="behavior_session_id" value="{{ selected_session.id }}">
     <input type="hidden" name="idempotency_key" value="{{ form_values.get('idempotency_key') or idempotency_key }}">

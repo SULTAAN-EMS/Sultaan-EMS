@@ -3611,21 +3611,20 @@ def bulk_events():
     )
     config = context["config"]
     selected_session = context["selected_session"]
-    selected_level_id = context["selected_level"].id if context["selected_level"] else None
+    # Bulk registration is configuration-wide.  A BehaviorConfiguration may
+    # belong to several levels, while the shared context intentionally picks
+    # one default level for other pages.  Restricting the roster to that
+    # default silently hid the remaining levels after a session was selected.
+    roster_level_ids = configuration_level_ids(config) if config else set()
     enrollments = (
         _behavior_enrollments(
             config,
-            academic_year_level_id=selected_level_id,
             session=selected_session,
         )
         if config and selected_session and not context["scope_invalid"]
         else []
     )
-    level_ids = (
-        {selected_level_id}
-        if selected_level_id
-        else configuration_level_ids(config) if config else set()
-    )
+    level_ids = roster_level_ids
     roster_levels = (
         AcademicYearLevel.query
         .filter(AcademicYearLevel.id.in_(level_ids))
