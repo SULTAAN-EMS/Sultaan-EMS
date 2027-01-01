@@ -313,32 +313,58 @@ def _form_options(teacher):
         Exam.is_active.is_(True),
         Exam.id.in_(assigned_exam_ids or {-1}),
     ).order_by(Exam.sort_order, Exam.name).all()
-    levels_by_id = {item.academic_level_id: item.academic_level for item in assignments if item.academic_level}
+    # The class is the authoritative bridge for the level. Older teacher
+    # assignments may retain a stale level id after a core class was repaired;
+    # never let that stale value put a class name into the Heerka selector.
+    canonical_levels = {
+        item.school_class.academic_level_id: item.school_class.academic_level
+        for item in assignments
+        if item.school_class and item.school_class.academic_level
+    }
     classes_by_id = {item.academic_class_id: item.school_class for item in assignments if item.school_class}
     subjects_by_id = {item.subject_id: item.subject for item in assignments if item.subject}
-    levels = sorted(levels_by_id.values(), key=lambda item: (item.sort_order, item.name))
+    levels = sorted(canonical_levels.values(), key=lambda item: (item.sort_order, item.name))
     classes = sorted(classes_by_id.values(), key=lambda item: (item.sort_order, item.name))
     subjects = sorted(subjects_by_id.values(), key=lambda item: (item.sort_order, item.name))
-    assignment_scopes = [
-        {
+    year_scope_names = {
+        (item.academic_year_id, item.legacy_level_id): item.name
+        for item in AcademicYearLevel.query.filter(
+            AcademicYearLevel.academic_year_id.in_({assignment.academic_year_id for assignment in assignments}),
+            AcademicYearLevel.is_active.is_(True),
+        ).all()
+        if item.legacy_level_id and item.name
+    }
+    assignment_scopes = []
+    for assignment in assignments:
+        school_class = assignment.school_class
+        canonical_level = school_class.academic_level if school_class else None
+        if not school_class or not canonical_level:
+            current_app.logger.warning(
+                "school_exam_assignment_missing_class_level assignment_id=%s class_id=%s",
+                assignment.id,
+                assignment.academic_class_id,
+            )
+            continue
+        assignment_scopes.append({
             "id": assignment.id,
             "year_id": assignment.academic_year_id,
             "exam_id": assignment.exam_id,
-            "level_id": assignment.academic_level_id,
+            "level_id": canonical_level.id,
             "class_id": assignment.academic_class_id,
             "subject_id": assignment.subject_id,
-            "level_name": assignment.academic_level.name if assignment.academic_level else "",
-            "class_name": assignment.school_class.name if assignment.school_class else "",
+            "level_name": year_scope_names.get(
+                (assignment.academic_year_id, canonical_level.id),
+                canonical_level.name,
+            ),
+            "class_name": school_class.name,
             "subject_name": assignment.subject.name if assignment.subject else "",
             "max_marks": _marking_limit_for_scope(
                 assignment.academic_year,
                 assignment.exam,
-                assignment.school_class,
+                school_class,
                 assignment.subject,
             ),
-        }
-        for assignment in assignments
-    ]
+        })
     return years, exams, levels, classes, subjects, assignment_scopes
 
 
@@ -378,7 +404,15 @@ def _selected_scope(teacher):
                 raise
             raise ValueError("Dooro heer iyo fasal sax ah.")
     if assignment.academic_level_id != school_class.academic_level_id:
-        raise ValueError("Xilsaarista heerkeedu kama waafaqsana fasalka la doortay.")
+        current_app.logger.warning(
+            "school_exam_assignment_level_repaired_on_use assignment_id=%s old_level_id=%s new_level_id=%s class_id=%s",
+            assignment.id,
+            assignment.academic_level_id,
+            school_class.academic_level_id,
+            school_class.id,
+        )
+        assignment.academic_level_id = school_class.academic_level_id
+        db.session.flush()
     return year, exam, school_class, subject
 
 
@@ -554,11 +588,16 @@ def _teacher_reviewer_rows(teacher):
         else:
             account_scopes = scopes_by_account.get(account.id, [])
             for assignment in assignments:
+                canonical_level_id = (
+                    assignment.school_class.academic_level_id
+                    if assignment.school_class and assignment.school_class.academic_level
+                    else assignment.academic_level_id
+                )
                 if any(
                     (scope.teacher_id is None or scope.teacher_id == teacher.id)
                     and (scope.academic_year_id is None or scope.academic_year_id == assignment.academic_year_id)
                     and (scope.exam_id is None or scope.exam_id == assignment.exam_id)
-                    and (scope.academic_level_id is None or scope.academic_level_id == assignment.academic_level_id)
+                    and (scope.academic_level_id is None or scope.academic_level_id == canonical_level_id)
                     and (scope.academic_class_id is None or scope.academic_class_id == assignment.academic_class_id)
                     and (scope.subject_id is None or scope.subject_id == assignment.subject_id)
                     for scope in account_scopes
@@ -1389,9 +1428,14 @@ def teacher_assignments():
     if edit_id:
         editing_assignment = db.session.get(SchoolExamTeacherAssignment, edit_id)
         if editing_assignment:
+            canonical_edit_level_id = (
+                editing_assignment.school_class.academic_level_id
+                if editing_assignment.school_class and editing_assignment.school_class.academic_level
+                else editing_assignment.academic_level_id
+            )
             edit_year_level = AcademicYearLevel.query.filter_by(
                 academic_year_id=editing_assignment.academic_year_id,
-                legacy_level_id=editing_assignment.academic_level_id,
+                legacy_level_id=canonical_edit_level_id,
                 is_active=True,
             ).first()
             edit_year_class = AcademicYearClass.query.filter_by(
@@ -1449,7 +1493,11 @@ def teacher_assignments():
                 not item.is_active,
                 (item.academic_year.name if item.academic_year else "").casefold(),
                 (item.exam.name if item.exam else "").casefold(),
-                (item.academic_level.name if item.academic_level else "").casefold(),
+                (
+                    item.school_class.academic_level.name
+                    if item.school_class and item.school_class.academic_level
+                    else item.academic_level.name if item.academic_level else ""
+                ).casefold(),
                 (item.school_class.name if item.school_class else "").casefold(),
                 (item.subject.name if item.subject else "").casefold(),
             )

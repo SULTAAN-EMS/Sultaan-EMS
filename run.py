@@ -20,6 +20,7 @@ from migrations.phase_77_school_exam_structure import upgrade as make_school_exa
 from migrations.phase_78_school_exam_scope_restrictions import upgrade as make_school_exam_scope_restrictions
 from migrations.phase_79_remove_core_exam_demo_classes import upgrade as remove_core_exam_demo_classes
 from migrations.phase_80_remove_year_exam_demo_classes import upgrade as remove_year_exam_demo_classes
+from migrations.phase_83_repair_school_exam_assignment_levels import upgrade as repair_school_exam_assignment_levels
 
 apply_teacher_result_report_migrations(os.getenv("DATABASE_URL"))
 # The local SQLite process does not use the production migration chain, but it
@@ -60,6 +61,9 @@ make_school_exam_scope_restrictions()
 # paper; this does not touch SSN or real teacher/student records.
 remove_core_exam_demo_classes()
 remove_year_exam_demo_classes()
+# Keep the teacher exam registry's level label canonical: a class such as
+# ``8aad B`` must never be exposed as the level after an old bridge mismatch.
+repair_school_exam_assignment_levels()
 
 app = create_app()
 
