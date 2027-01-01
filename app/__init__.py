@@ -138,7 +138,7 @@ def create_app(config_class=Config):
         }
         weekday = somali_weekdays[local_value.strftime("%A")]
         month = somali_months[local_value.strftime("%B")]
-        date_label = f"{weekday}, {month} {local_value.day}, {local_value.year}"
+        date_label = f"{weekday}, {month} {local_value.day:02d}, {local_value.year}"
         time_label = local_value.strftime("%I:%M %p").lstrip("0")
         return f"{date_label} · {time_label}"
 

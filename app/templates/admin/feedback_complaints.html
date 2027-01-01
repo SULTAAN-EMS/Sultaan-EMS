@@ -4,6 +4,38 @@
 {{ super() }}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/feedback_complaints.css') }}">
 <style>
+  .fc-thread-list{display:grid;gap:16px}.fc-student-card{overflow:hidden;border:1px solid #d8e3e8;border-radius:18px;background:#fff;box-shadow:0 10px 26px rgba(22,35,63,.06)}.fc-student-card-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 20px;background:linear-gradient(135deg,#eef8f5,#f8fbfc);border-bottom:1px solid #dce8e7}.fc-student-card-head .fc-entry-main{min-width:0}.fc-thread-counts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px}.fc-thread-counts span{padding:7px 10px;border-radius:999px;background:#fff;color:#2a4e68;font-size:11px;font-weight:700;white-space:nowrap}.fc-thread-counts span:first-child{color:#2b6f63}.fc-thread-counts span:last-child{color:#a94b43}.fc-thread-messages{display:grid;gap:12px;padding:14px 16px 16px;background:#fbfcfc}.fc-thread-message{position:relative;padding:14px 114px 16px 16px;border:1px solid #dce5e9;border-left:4px solid #2b6f63;border-radius:13px;background:#fff}.fc-thread-message.complaint{border-left-color:#b8574d}.fc-thread-message-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding-right:34px;color:#718096;font-size:12px}.fc-thread-message-head code{padding:3px 7px;border-radius:6px;background:#f0f4f6;color:#1f534f}.fc-thread-message-head time{white-space:nowrap}.fc-thread-kind{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:999px;background:#e6f4f1;color:#1f5349;font-size:11px;font-weight:800}.fc-thread-message.complaint .fc-thread-kind{background:#fcedea;color:#a94b43}.fc-thread-extra{display:flex;align-items:center;gap:8px;margin:10px 0 4px}.fc-thread-reaction{color:#68788d;font-size:12px;font-weight:700}.fc-thread-message .fc-student-message{margin:10px 0 0}.fc-reply-history{margin-top:12px;padding:10px 12px;border:1px solid #cfe5db;border-left:3px solid #2b6f63;border-radius:0 10px 10px 0;background:linear-gradient(135deg,#f0faf6,#fbfdfc)}.fc-reply-history>strong{display:block;margin-bottom:7px;color:#1f5349;font:700 10px 'IBM Plex Mono',monospace;letter-spacing:.06em;text-transform:uppercase}.fc-reply-history-item{padding:9px 0;border-top:1px dashed #cfe0d9}.fc-reply-history-item:first-of-type{border-top:0;padding-top:0}.fc-reply-history-item>div{display:flex;align-items:center;gap:6px;color:#1f5349;font-size:12px}.fc-reply-history-item>div span{color:#718096}.fc-reply-history-item time{margin-left:auto;color:#718096;font-size:11px;white-space:nowrap}.fc-reply-history-item p{margin:5px 0 0;color:#173b36;font-size:13px;line-height:1.55}.fc-thread-message .fc-reply{position:absolute;right:58px;bottom:15px;min-height:34px}.fc-thread-message .fc-delete{right:16px;top:15px}.fc-thread-message[data-entry-type="feedback"]:has(.fc-reply-history) .fc-thread-kind{background:#e5f6ee}.fc-thread-message[data-entry-type="complaint"]:has(.fc-reply-history) .fc-thread-kind{background:#f8e8e5}@media(max-width:720px){.fc-student-card-head{align-items:flex-start;flex-direction:column}.fc-thread-counts{justify-content:flex-start}.fc-thread-message{padding:14px 16px 60px}.fc-thread-message-head{padding-right:34px}.fc-thread-message .fc-reply{left:16px;right:auto;bottom:14px}.fc-thread-message .fc-delete{right:14px;top:14px}}
+</style>
+<style>
+  /* Keep the established inbox surface while grouping messages by student. */
+  .fc-student-card{position:relative;overflow:visible;border:1px solid #dce5e9;border-radius:14px;background:#fff;box-shadow:none}
+  .fc-student-card-head{padding:16px 17px 13px;background:#fff;border-bottom:1px solid #edf1f3;border-radius:14px 14px 0 0}
+  .fc-thread-messages{padding:10px 16px 16px;background:#fff;border-radius:0 0 14px 14px}
+  .fc-thread-message{padding:14px 114px 15px 17px;border-radius:14px;box-shadow:none}
+</style>
+<style>
+  .fc-student-thread-card{display:block;padding:0;overflow:hidden}
+  .fc-student-thread-card>.fc-entry-main,.fc-student-thread-card>.fc-entry-meta,.fc-student-thread-items{grid-column:1/-1}
+  .fc-student-thread-items{display:grid;gap:10px;margin-top:3px}
+  .fc-student-thread-item{position:relative;padding:11px 114px 14px 0;border-top:1px solid #edf1f3;min-height:74px}
+  .fc-student-thread-item .fc-entry-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+  .fc-student-thread-item .fc-student-message{margin-top:8px}
+  .fc-student-thread-item .fc-rating{margin-top:7px}
+  .fc-student-thread-item .fc-reply{right:58px;bottom:14px}
+  .fc-student-thread-item .fc-delete{right:16px;top:11px}
+  .fc-student-thread-item .fc-reply-slip{margin-top:8px}
+  .fc-student-thread-item .fc-signature{display:inline-flex;align-items:center;gap:7px;min-height:32px;margin-left:4px;padding:6px 10px;border:1px solid #b9d7ee;border-radius:10px;background:#f3f9ff;color:#23618c;font:700 12px 'IBM Plex Sans',sans-serif;box-shadow:none;vertical-align:middle}
+  .fc-student-thread-item .fc-signature:hover{border-color:#79b4dc;background:#e8f4ff;color:#174c73}
+  .fc-student-thread-item .fc-reply-slip{border-left:3px solid #2b6f63;background:#edf8f4;border-radius:0 10px 10px 0;padding:9px 12px;box-shadow:none}
+  .fc-student-thread-item .fc-reply-slip>div{display:flex;align-items:center;gap:8px;min-height:32px;color:#1f5349}
+  .fc-student-thread-item .fc-reply-slip-logo{width:29px;height:29px;flex:none;object-fit:contain;border-radius:8px;background:#fff;padding:4px;box-shadow:0 1px 4px rgba(31,83,73,.08)}
+  .fc-student-thread-item .fc-reply-slip-fallback{display:grid;place-items:center;width:29px;height:29px;flex:none;border-radius:8px;background:#fff;color:#2b6f63}
+  .fc-student-thread-item .fc-reply-slip strong{font:700 11px 'IBM Plex Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:#2b6f63}
+  .fc-student-thread-item .fc-reply-slip-actor{color:#6b857d;font-size:11px;white-space:nowrap}
+  .fc-student-thread-item .fc-reply-slip time{margin-left:auto;color:#718096;font-size:10px;white-space:nowrap}
+  @media(max-width:720px){.fc-student-thread-item{padding-right:0;padding-bottom:58px}.fc-student-thread-item .fc-reply{position:static;margin-top:10px}.fc-student-thread-item .fc-delete{right:0;top:11px}}
+</style>
+<style>
   .fc-admin-page{font-family:'IBM Plex Sans',sans-serif}.fc-admin-page h1,.fc-admin-page h2,.fc-stat strong{font-family:'Fraunces',serif}.fc-admin-page code,.fc-admin-page small,.fc-admin-page .fc-type{font-family:'IBM Plex Mono',monospace}
   .fc-stat-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:18px 0}.fc-stat{min-height:118px;padding:17px;border:1px solid transparent;border-radius:14px}.fc-stat.teal{background:linear-gradient(135deg,#E3EFEC,#F4FAF8);border-color:#BBDDD4}.fc-stat.steel{background:linear-gradient(135deg,#E4EEF3,#F4F8FA);border-color:#C5DCE8}.fc-stat.brass{background:linear-gradient(135deg,#F3EEDD,#FBF8F0);border-color:#E8D9AF}.fc-stat.answered{background:linear-gradient(135deg,#DCEEE8,#F2FAF7);border-color:#B4D9CB}.fc-stat-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;color:#fff}.fc-stat.teal .fc-stat-icon{background:#2B6F63}.fc-stat.steel .fc-stat-icon{background:#3D6B8C}.fc-stat.brass .fc-stat-icon{background:#A9812E}.fc-stat.answered .fc-stat-icon{background:#1F5349}.fc-stat strong{display:block;margin-top:12px;font-size:28px;line-height:1;color:#16233F}.fc-stat small{display:block;margin-top:5px;color:#4B5A72}.fc-avatar{overflow:hidden}.fc-avatar img{width:100%;height:100%;display:block;object-fit:cover;border-radius:inherit}.fc-list{position:relative;padding-left:22px}.fc-list:before{content:"";position:absolute;left:5px;top:4px;bottom:4px;border-left:1px dashed #CBD2D9}.fc-entry:before{content:"";position:absolute;left:-22px;top:24px;width:9px;height:9px;border-radius:50%;background:#A9812E;border:2px solid #F3EEDD;z-index:1}.fc-entry:has(.answered):before{background:#2B6F63;border-color:#E3EFEC}@media(max-width:900px){.fc-stat-cards{grid-template-columns:1fr 1fr}}@media(max-width:520px){.fc-stat-cards{grid-template-columns:1fr}}
   .fc-filters{box-shadow:0 5px 18px rgba(22,35,63,.06)}.fc-filters select{border:0;background:transparent;color:#2A4E68;border-radius:20px;font-weight:600}.fc-filter-control{display:flex;align-items:center;gap:7px;padding:2px 11px;border-radius:20px}.fc-filter-control i{font-size:13px}.fc-filter-control.class{background:#E4EEF3;color:#2A4E68}.fc-filter-control.type{background:#F3EEDD;color:#7C5E20}.fc-filter-control.sort{background:#E3EFEC;color:#1F5349}.fc-filters button{background:#16233F}.fc-modal{align-items:end;padding:0}.fc-modal-card{width:min(100%,560px);border-radius:18px 18px 0 0;padding:28px 30px 30px;animation:fc-sheet-in .24s ease-out}@keyframes fc-sheet-in{from{transform:translateY(20px);opacity:0}to{transform:translateY(0);opacity:1}}
@@ -103,36 +135,42 @@
   </form>
 
   <section class="fc-section">
-    <div class="fc-section-title"><span class="fc-section-icon teal"><i class="fa-solid fa-heart"></i></span><div><h2>Falcelinta Ardayda</h2><p>Xiddigaha, reactions-ka, iyo faallooyinka natiijada.</p></div><b id="fcFeedbackSectionCount">{{ feedback_rows|length }}</b></div>
+    <div class="fc-section-title"><span class="fc-section-icon teal"><i class="fa-solid fa-heart"></i></span><div><h2>Falcelin iyo Cabashooyinka</h2><p>Fariimaha arday kasta hal meel ayaa lagu wada hayaa.</p></div><b id="fcThreadCount">{{ student_thread_count }}</b></div>
     <div class="fc-list">
-      {% for row in feedback_rows %}
-      <article class="fc-entry" data-entry-type="feedback" data-entry-id="{{ row.id }}" data-delivery-status="{{ 'read' if row.read_at else 'delivered' if row.delivered_at else 'sent' }}">
-        <div class="fc-entry-main"><span class="fc-avatar">{% if row.student.photo_path %}<img src="{{ asset_url(row.student.photo_path) }}" alt="{{ row.student.full_name }}">{% else %}{{ row.student.full_name[:1] }}{% endif %}</span><div><strong>{{ row.student.full_name }}</strong><small>{{ (row._display_placement or {}).get('class_name') or (row.student.academic_class.name if row.student.academic_class else row.student.level or 'Fasal lama diiwaangelin') }} · {{ row.student.student_code }}</small></div></div>
-        <div class="fc-rating" aria-label="{{ row.reaction|title }}; {{ row.rating }} out of 5 stars"><span class="fc-reaction-sticker {{ row.reaction if row.reaction in ['like','love','care','wow'] else 'like' }}" title="{{ row.reaction|title }}">{% if row.reaction == 'love' %}<svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="17" fill="#F4325C"/><path d="M18 27S8 21 8 14.5C8 10 13.5 8 18 13c4.5-5 10-3 10 1.5C28 21 18 27 18 27Z" fill="#fff"/></svg>{% elif row.reaction == 'care' %}<svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="17" fill="#FFC531"/><path d="M11 17c1.5-3 4-3 7 0 3-3 5.5-3 7 0" fill="none" stroke="#8A5A12" stroke-width="2" stroke-linecap="round"/><path d="M18 28s-5-3-5-6c0-2 2.5-3 5 0 2.5-3 5-2 5 0 0 3-5 6-5 6Z" fill="#F02D55"/></svg>{% elif row.reaction == 'wow' %}<svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="17" fill="#F2994A"/><circle cx="12" cy="14" r="2" fill="#7C3F08"/><circle cx="24" cy="14" r="2" fill="#7C3F08"/><ellipse cx="18" cy="24" rx="3.5" ry="5" fill="#7C3F08"/></svg>{% else %}<svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="17" fill="#2E86F0"/><path d="M10 16h6v13h-6zM16 16l3-10c.6-2 3.5-1.5 3.2.7L21 13h6c1.5 0 2.5 1.4 2 2.8l-2.5 9.5c-.3 1-1.2 1.7-2.3 1.7H16Z" fill="#fff"/></svg>{% endif %}</span><span class="fc-stars">{{ '★' * row.rating }}<em>{{ '★' * (5 - row.rating) }}</em></span></div>
-        <div class="fc-student-message"><strong><i class="fa-solid fa-message"></i> Fariinta ardayga ka timid</strong>{{ row.comment }}</div>
-        <div class="fc-entry-meta"><code>{{ row.ref_number }}</code><span>{{ row.reaction|title }} · {{ row.created_at.strftime('%d %b %Y, %H:%M') }}</span>{% if row.replies %}<em class="answered">Laga Jawaabay</em>{% else %}<em class="pending">Lasoo diray</em>{% endif %}</div>
-        {% if row.replies %}<div class="fc-reply-slip"><div>{% if ui_settings.logo_path %}<img class="fc-reply-slip-logo" src="{{ asset_url(ui_settings.logo_path) }}" alt="Logo">{% else %}<i class="fa-solid fa-circle-check"></i>{% endif %}<strong>XAFIISKA IMTIXAANNADA</strong><time>{{ row.replies[-1].created_at.strftime('%d %b %Y') }}</time></div><p>{{ row.replies[-1].message }}</p></div>{% endif %}
-        <button type="button" class="fc-reply" data-type="feedback" data-id="{{ row.id }}" data-student="{{ row.student.full_name|e }}" data-ref="{{ row.ref_number }}"><i class="fa-solid fa-reply"></i> Reply</button>
-        <button type="button" class="fc-delete" data-type="feedback" data-has-replies="{{ '1' if row.replies else '0' }}" data-id="{{ row.id }}" data-ref="{{ row.ref_number }}" aria-label="Tirtir falcelinta"><i class="fa-solid fa-trash-can"></i></button>
-      </article>
-      {% else %}<div class="fc-empty"><i class="fa-regular fa-message"></i> Weli falcelin lama helin.</div>{% endfor %}
-    </div>
-  </section>
-
-  <section class="fc-section">
-    <div class="fc-section-title"><span class="fc-section-icon brick"><i class="fa-solid fa-flag"></i></span><div><h2>Cabashooyinka</h2><p>Cabashooyinka saxeexan iyo xaaladdooda.</p></div><b id="fcComplaintSectionCount">{{ complaint_rows|length }}</b></div>
-    <div class="fc-list">
-      {% for row in complaint_rows %}
-      <article class="fc-entry complaint" data-entry-type="complaint" data-entry-id="{{ row.id }}" data-delivery-status="{{ 'read' if row.read_at else 'delivered' if row.delivered_at else 'sent' }}">
-        <div class="fc-entry-main"><span class="fc-avatar brick-avatar">{% if row.student.photo_path %}<img src="{{ asset_url(row.student.photo_path) }}" alt="{{ row.student.full_name }}">{% else %}{{ row.student.full_name[:1] }}{% endif %}</span><div><strong>{{ row.student.full_name }}</strong><small>{{ (row._display_placement or {}).get('class_name') or (row.student.academic_class.name if row.student.academic_class else row.student.level or 'Fasal lama diiwaangelin') }} · {{ row.student.student_code }}</small></div></div>
-        <span class="fc-type">{{ row.complaint_type }}{% if row.subject_name %} · {{ row.subject_name }}{% endif %}</span>
-        <div class="fc-student-message"><strong><i class="fa-solid fa-message"></i> Fariinta ardayga ka timid</strong>{{ row.details }}</div>
-        <div class="fc-entry-meta"><code>{{ row.ref_number }}</code><span>{{ row.created_at.strftime('%d %b %Y, %H:%M') }}</span><em class="{{ 'answered' if row.replies else 'pending' }}">{{ 'Laga Jawaabay' if row.replies else 'Sugaya jawaab' }}</em>{% if row.signature_data %}<button class="fc-signature" type="button" data-signature="{{ row.signature_data|e }}"><i class="fa-solid fa-signature"></i> Saxeex</button>{% endif %}</div>
-        {% if row.replies %}<div class="fc-reply-slip"><div>{% if ui_settings.logo_path %}<img class="fc-reply-slip-logo" src="{{ asset_url(ui_settings.logo_path) }}" alt="Logo">{% else %}<i class="fa-solid fa-circle-check"></i>{% endif %}<strong>XAFIISKA IMTIXAANNADA</strong><time>{{ row.replies[-1].created_at.strftime('%d %b %Y') }}</time></div><p>{{ row.replies[-1].message }}</p></div>{% endif %}
-        <button type="button" class="fc-reply" data-type="complaint" data-id="{{ row.id }}" data-student="{{ row.student.full_name|e }}" data-ref="{{ row.ref_number }}"><i class="fa-solid fa-reply"></i> Reply</button>
-        <button type="button" class="fc-delete" data-type="complaint" data-has-replies="{{ '1' if row.replies else '0' }}" data-id="{{ row.id }}" data-ref="{{ row.ref_number }}" aria-label="Tirtir cabashada"><i class="fa-solid fa-trash-can"></i></button>
-      </article>
-      {% else %}<div class="fc-empty"><i class="fa-regular fa-flag"></i> Weli cabasho lama helin.</div>{% endfor %}
+      {% for thread in student_threads %}
+      {% set student = thread.student %}
+      <details class="fc-entry fc-student-thread-card" data-thread-id="{{ student.id }}">
+        <summary class="fc-student-thread-summary">
+          <span class="fc-entry-main"><span class="fc-avatar">{% if student.photo_path %}<img src="{{ asset_url(student.photo_path) }}" alt="{{ student.full_name }}">{% else %}{{ student.full_name[:1] }}{% endif %}</span><span><strong>{{ student.full_name }}</strong><small>{{ (thread.placement or {}).get('class_name') or (student.academic_class.name if student.academic_class else student.level or 'Fasal lama diiwaangelin') }} · {{ student.student_code }}</small></span></span>
+          <span class="fc-thread-counts"><span><i class="fa-solid fa-heart"></i> {{ thread.entries|selectattr('entry_type','equalto','feedback')|list|length }} Falcelin</span><span><i class="fa-solid fa-flag"></i> {{ thread.entries|selectattr('entry_type','equalto','complaint')|list|length }} Cabasho</span></span>
+          <span class="fc-thread-toggle" aria-hidden="true"><i class="fa-solid fa-chevron-down"></i></span>
+        </summary>
+        <div class="fc-student-thread-content">
+        <div class="fc-student-thread-items">
+          {% for group_key, group_label, group_icon in [('feedback', 'Falcelin', 'fa-heart'), ('complaint', 'Cabasho', 'fa-flag')] %}
+          {% set group_entries = thread.entries|selectattr('entry_type', 'equalto', group_key)|list %}
+          <section class="fc-thread-group fc-thread-group--{{ group_key }}" aria-label="{{ group_label }}da ardayga">
+            <header class="fc-thread-group-head"><span><i class="fa-solid {{ group_icon }}"></i> {{ group_label }}</span><b>{{ group_entries|length }}</b></header>
+            <div class="fc-thread-group-items">
+          {% for item in group_entries %}
+          {% set row = item.row %}
+          <article class="fc-student-thread-item {{ item.entry_type }}" data-entry-type="{{ item.entry_type }}" data-entry-id="{{ row.id }}" data-delivery-status="{{ 'read' if row.read_at else 'delivered' if row.delivered_at else 'sent' }}">
+            <div class="fc-entry-meta"><span class="fc-type"><i class="fa-solid {{ 'fa-heart' if item.entry_type == 'feedback' else 'fa-flag' }}"></i> {{ item.label }}</span><code>{{ row.ref_number }}</code><time class="fc-entry-time">{{ row.created_at|ssn_somalia_datetime }}</time><em class="{{ 'answered' if row.replies else 'pending' }}">{{ 'Laga Jawaabay' if row.replies else 'Sugaya jawaab' }}</em></div>
+            {% if item.entry_type == 'feedback' %}<div class="fc-rating" aria-label="{{ row.reaction|title }}; {{ row.rating }} out of 5 stars"><span class="fc-reaction-sticker {{ row.reaction if row.reaction in ['like','love','care','wow'] else 'like' }}" title="{{ row.reaction|title }}">{% if row.reaction == 'love' %}<svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="17" fill="#F4325C"/><path d="M18 27S8 21 8 14.5C8 10 13.5 8 18 13c4.5-5 10-3 10 1.5C28 21 18 27 18 27Z" fill="#fff"/></svg>{% elif row.reaction == 'care' %}<svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="17" fill="#FFC531"/><path d="M11 17c1.5-3 4-3 7 0 3-3 5.5-3 7 0" fill="none" stroke="#8A5A12" stroke-width="2" stroke-linecap="round"/><path d="M18 28s-5-3-5-6c0-2 2.5-3 5 0 2.5-3 5-2 5 0 0 3-5 6-5 6Z" fill="#F02D55"/></svg>{% elif row.reaction == 'wow' %}<svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="17" fill="#F2994A"/><circle cx="12" cy="14" r="2" fill="#7C3F08"/><circle cx="24" cy="14" r="2" fill="#7C3F08"/><ellipse cx="18" cy="24" rx="3.5" ry="5" fill="#7C3F08"/></svg>{% else %}<svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="17" fill="#2E86F0"/><path d="M10 16h6v13h-6zM16 16l3-10c.6-2 3.5-1.5 3.2.7L21 13h6c1.5 0 2.5 1.4 2 2.8l-2.5 9.5c-.3 1-1.2 1.7-2.3 1.7H16Z" fill="#fff"/></svg>{% endif %}</span><span class="fc-stars">{{ '★' * row.rating }}<em>{{ '★' * (5 - row.rating) }}</em></span></div>{% else %}<span class="fc-type">{{ row.complaint_type }}{% if row.subject_name %} · {{ row.subject_name }}{% endif %}</span>{% if row.signature_data %}<button class="fc-signature" type="button" data-signature="{{ row.signature_data|e }}"><i class="fa-solid fa-signature"></i> Saxeex</button>{% endif %}{% endif %}
+            <div class="fc-student-message"><strong><i class="fa-solid fa-message"></i> Fariinta ardayga</strong>{{ row.comment if item.entry_type == 'feedback' else row.details }}</div>
+            {% for reply in row.replies %}<div class="fc-reply-slip"><div>{% if ui_settings.logo_path %}<img class="fc-reply-slip-logo" src="{{ asset_url(ui_settings.logo_path) }}" alt="Logo-ga xafiiska">{% else %}<span class="fc-reply-slip-fallback"><i class="fa-solid fa-building-columns"></i></span>{% endif %}<strong>{{ reply.office_name or 'Xafiiska Waxbarashada' }}</strong>{% if reply.admin %}<span class="fc-reply-slip-actor">· {{ reply.admin.full_name }}</span>{% endif %}<time>{{ reply.created_at|ssn_somalia_datetime }}</time></div><p>{{ reply.message }}</p></div>{% endfor %}
+            <button type="button" class="fc-reply" data-type="{{ item.entry_type }}" data-id="{{ row.id }}" data-student="{{ student.full_name|e }}" data-ref="{{ row.ref_number }}"><i class="fa-solid fa-reply"></i> Reply</button>
+            <button type="button" class="fc-delete" data-type="{{ item.entry_type }}" data-has-replies="{{ '1' if row.replies else '0' }}" data-id="{{ row.id }}" data-ref="{{ row.ref_number }}" aria-label="Tirtir {{ item.label|lower }}"><i class="fa-solid fa-trash-can"></i></button>
+          </article>
+          {% else %}<p class="fc-thread-group-empty">Weli {{ group_label|lower }} lagama helin ardaygan.</p>
+          {% endfor %}
+            </div>
+          </section>
+          {% endfor %}
+        </div>
+        </div>
+      </details>
+      {% else %}<div class="fc-empty"><i class="fa-regular fa-message"></i> Weli Falcelin ama Cabasho lama helin.</div>{% endfor %}
     </div>
   </section>
 </main>
@@ -148,11 +186,28 @@
   const replyModal = document.getElementById('fcReplyModal');
   const signatureModal = document.getElementById('fcSignatureModal');
   let replyTarget = null;
+  const replyRestoreKey = 'fc-feedback-reply-restore';
+
+  // Keep the conversation open and return to the same viewport after the reply reload.
+  const restoreReplyView = () => {
+    let restore;
+    try { restore = JSON.parse(sessionStorage.getItem(replyRestoreKey) || ''); } catch (_) { restore = null; }
+    if (!restore) return;
+    sessionStorage.removeItem(replyRestoreKey);
+    const card = [...document.querySelectorAll('.fc-student-thread-card')]
+      .find(item => item.dataset.threadId === String(restore.threadId));
+    if (card) card.open = true;
+    const scrollY = Number(restore.scrollY);
+    if (Number.isFinite(scrollY)) {
+      requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'auto' })));
+    }
+  };
+  restoreReplyView();
   const close = modal => { modal.hidden = true; replyTarget = null; };
   document.querySelectorAll('.fc-close').forEach(button => button.addEventListener('click', () => close(button.closest('.fc-modal'))));
   document.querySelectorAll('.fc-modal').forEach(modal => modal.addEventListener('click', event => { if (event.target === modal) close(modal); }));
   document.querySelectorAll('.fc-reply').forEach(button => button.addEventListener('click', () => {
-    replyTarget = button.dataset;
+    replyTarget = { ...button.dataset, threadId: button.closest('.fc-student-thread-card')?.dataset.threadId || '' };
     document.getElementById('fcReplyTitle').textContent = `Jawaab u dir ${replyTarget.student}`;
     document.getElementById('fcReplyContext').textContent = `Tixraac: ${replyTarget.ref}`;
     document.getElementById('fcReplyMessage').value = '';
@@ -177,9 +232,15 @@
       const response = await fetch(`/admin/falcelin-cabasho/${button.dataset.type}/${button.dataset.id}/delete`, {method:'POST', headers:{'X-CSRFToken':'{{ csrf_token() }}'}});
       const data = await response.json();
       if (!response.ok || !data.ok) throw new Error(data.message || 'Tirtiristu way fashilantay.');
-      deleteModal.hidden = true; button.closest('.fc-entry').remove(); deleteTarget = null;
+      const messageCard = button.closest('.fc-student-thread-item');
+      const studentCard = button.closest('.fc-student-thread-card');
+      if (messageCard) messageCard.remove();
+      const studentCardRemoved = studentCard && !studentCard.querySelector('.fc-student-thread-item');
+      if (studentCardRemoved) studentCard.remove();
+      deleteModal.hidden = true; deleteTarget = null;
       const dec = id => { const el = document.getElementById(id); if (el) el.textContent = Math.max(0, Number(el.textContent || 0) - 1); };
-      dec('fcVisibleCount'); dec(button.dataset.type === 'feedback' ? 'fcFeedbackCount' : 'fcComplaintCount'); dec(button.dataset.type === 'feedback' ? 'fcFeedbackSectionCount' : 'fcComplaintSectionCount');
+      dec('fcVisibleCount'); dec(button.dataset.type === 'feedback' ? 'fcFeedbackCount' : 'fcComplaintCount');
+      if (studentCardRemoved) dec('fcThreadCount');
       dec(button.dataset.hasReplies === '1' ? 'fcAnsweredCount' : 'fcPendingCount');
       deleteSuccess.hidden = false; setTimeout(() => { deleteSuccess.hidden = true; }, 3200);
     } catch (error) { confirmButton.disabled = false; confirmButton.innerHTML = '<i class="fa-solid fa-trash-can"></i> Tirtir'; document.getElementById('fcDeleteContext').textContent = error.message; deleteModal.hidden = false; }
@@ -195,6 +256,7 @@
       replyModal.hidden = true;
       const success = document.getElementById('fcReplySuccess');
       success.hidden = false;
+      try { sessionStorage.setItem(replyRestoreKey, JSON.stringify({ threadId: replyTarget.threadId, scrollY: window.scrollY })); } catch (_) {}
       window.setTimeout(() => window.location.reload(), 1500);
     } catch (error) { button.disabled = false; button.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Dir Jawaabta'; alert(error.message); }
   });
@@ -213,7 +275,7 @@
         readObserver.unobserve(observed.target);
       }
     }), { threshold:[.65] });
-    document.querySelectorAll('.fc-entry[data-entry-id]').forEach(entry => readObserver.observe(entry));
+    document.querySelectorAll('.fc-student-thread-item[data-entry-id]').forEach(entry => readObserver.observe(entry));
   }
   if (window.__fcOfficeHeartbeat) window.clearInterval(window.__fcOfficeHeartbeat);
   const keepOfficeOnline = () => (window.__rawFetch || window.fetch)('/admin/falcelin-cabasho/delivered', { method:'POST', headers:{'X-CSRFToken':'{{ csrf_token() }}', 'X-No-Loader':'1'} }).catch(() => {});

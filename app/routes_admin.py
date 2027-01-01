@@ -2138,6 +2138,43 @@ def feedback_complaints():
     if delivered_changed:
         db.session.commit()
 
+    # Keep one durable inbox card per student. A student can submit several
+    # feedback items and complaints over time; grouping prevents a newer
+    # message from hiding the older conversation from the office view while
+    # preserving the existing filters and per-message actions.
+    ordered_entries = sorted(
+        [*feedback_rows, *complaint_rows],
+        key=lambda entry: entry.created_at or datetime.min,
+        reverse=sort_order != "oldest",
+    )
+    student_threads_by_id = {}
+    for entry in ordered_entries:
+        thread = student_threads_by_id.setdefault(
+            entry.student_id,
+            {
+                "student": entry.student,
+                "placement": entry._display_placement or {},
+                "entries": [],
+                "latest_at": entry.created_at,
+            },
+        )
+        if not thread["placement"]:
+            thread["placement"] = entry._display_placement or {}
+        thread["entries"].append(
+            {
+                "row": entry,
+                "entry_type": "complaint" if isinstance(entry, StudentComplaint) else "feedback",
+                "label": "Cabasho" if isinstance(entry, StudentComplaint) else "Falcelin",
+            }
+        )
+        if not thread["latest_at"] or (entry.created_at and entry.created_at > thread["latest_at"]):
+            thread["latest_at"] = entry.created_at
+    student_threads = list(student_threads_by_id.values())
+    student_threads.sort(
+        key=lambda thread: thread["latest_at"] or datetime.min,
+        reverse=sort_order != "oldest",
+    )
+
     classes = sorted(
         class_options_by_id.values(),
         key=lambda item: (
@@ -2152,6 +2189,8 @@ def feedback_complaints():
         "admin/feedback_complaints.html",
         feedback_rows=feedback_rows,
         complaint_rows=complaint_rows,
+        student_threads=student_threads,
+        student_thread_count=len(student_threads),
         classes=classes,
         filters={"q": query, "class_id": class_id, "status": status, "type": complaint_type, "sort": sort_order},
     )
