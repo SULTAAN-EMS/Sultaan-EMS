@@ -1519,11 +1519,42 @@ def _report_card_pdf_fallback(payload, student, exam, settings):
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import mm
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
     from xml.sax.saxutils import escape
 
+    body_font = "Helvetica"
+    body_bold_font = "Helvetica-Bold"
+    font_root = Path(current_app.static_folder) / "fonts"
+    regular_font_path = font_root / "NotoSansArabic-Regular.ttf"
+    bold_font_path = font_root / "NotoSansArabic-Bold.ttf"
+    if regular_font_path.is_file() and bold_font_path.is_file():
+        try:
+            pdfmetrics.registerFont(TTFont("NotoSansArabic", str(regular_font_path)))
+            pdfmetrics.registerFont(TTFont("NotoSansArabic-Bold", str(bold_font_path)))
+            body_font = "NotoSansArabic"
+            body_bold_font = "NotoSansArabic-Bold"
+        except Exception:
+            current_app.logger.warning("Report fallback Arabic font could not be registered", exc_info=True)
+
+    try:
+        import arabic_reshaper
+        from bidi.algorithm import get_display
+    except ImportError:
+        arabic_reshaper = None
+        get_display = None
+
+    def shape_rtl(value):
+        if not value or not arabic_reshaper or not get_display:
+            return value
+        value = str(value)
+        if not any("\u0600" <= character <= "\u06ff" for character in value):
+            return value
+        return get_display(arabic_reshaper.reshape(value))
+
     def text(value, fallback="-"):
-        value = str(value or "").strip()
+        value = shape_rtl(str(value or "").strip())
         return escape(value or fallback)
 
     def number(value):
@@ -1537,7 +1568,7 @@ def _report_card_pdf_fallback(payload, student, exam, settings):
     school_style = ParagraphStyle(
         "fallback-school",
         parent=styles["Title"],
-        fontName="Helvetica-Bold",
+        fontName=body_bold_font,
         fontSize=16,
         leading=19,
         textColor=colors.HexColor("#102A5C"),
@@ -1547,7 +1578,7 @@ def _report_card_pdf_fallback(payload, student, exam, settings):
     title_style = ParagraphStyle(
         "fallback-title",
         parent=styles["Heading2"],
-        fontName="Helvetica-Bold",
+        fontName=body_bold_font,
         fontSize=12,
         leading=15,
         textColor=colors.HexColor("#102A5C"),
@@ -1557,7 +1588,7 @@ def _report_card_pdf_fallback(payload, student, exam, settings):
     body_style = ParagraphStyle(
         "fallback-body",
         parent=styles["BodyText"],
-        fontName="Helvetica",
+        fontName=body_font,
         fontSize=8.5,
         leading=11,
         textColor=colors.HexColor("#1E293B"),
@@ -1565,7 +1596,7 @@ def _report_card_pdf_fallback(payload, student, exam, settings):
     header_style = ParagraphStyle(
         "fallback-header",
         parent=body_style,
-        fontName="Helvetica-Bold",
+        fontName=body_bold_font,
         textColor=colors.white,
         alignment=TA_CENTER,
     )

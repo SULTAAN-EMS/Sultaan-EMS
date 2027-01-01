@@ -179,29 +179,11 @@ def html_report_to_png(html_text, base_url, fallback_pdf_factory=None):
     """Render the canonical report sheet to a PNG with the print CSS intact.
 
     Client-side html2canvas can race the stylesheet load and produce a raw,
-    unstyled document. Chromium already renders this report for PDF output, so
-    use the same engine and capture a fixed A4-sized viewport instead.
+    unstyled document. Use a real Chromium renderer on the server and capture
+    a fixed A4-sized viewport instead.
     """
     html_text = _strip_server_pdf_scripts(html_text)
     chrome = _find_chrome_binary()
-    if not chrome:
-        # Render's Python service does not ship with Chromium. Rasterize the
-        # same deterministic PDF fallback used by the PDF download instead of
-        # returning the HTML document with a .png-looking URL.
-        try:
-            import pymupdf
-        except ImportError as exc:
-            raise RuntimeError("A PNG renderer is not installed") from exc
-        pdf_data = html_report_to_pdf(
-            html_text,
-            base_url,
-            fallback_pdf_factory=fallback_pdf_factory,
-        )
-        with pymupdf.open(stream=pdf_data, filetype="pdf") as document:
-            if not document.page_count:
-                raise RuntimeError("The report PDF has no pages")
-            page = document.load_page(0)
-            return page.get_pixmap(matrix=pymupdf.Matrix(2, 2), alpha=False).tobytes("png")
 
     html_text = _localize_static_assets(html_text)
     # The report sheet is 202mm x 289mm. Pin the viewport to that sheet so the
@@ -222,34 +204,90 @@ def html_report_to_png(html_text, base_url, fallback_pdf_factory=None):
             html_text.replace("<head>", f'<head><base href="{base_url}">', 1),
             encoding="utf-8",
         )
+        if chrome:
+            try:
+                subprocess.run(
+                    [
+                        chrome,
+                        "--headless=new",
+                        "--disable-gpu",
+                        "--disable-dev-shm-usage",
+                        "--disable-background-networking",
+                        "--disable-component-update",
+                        "--disable-default-apps",
+                        "--disable-extensions",
+                        "--no-first-run",
+                        "--no-sandbox",
+                        "--hide-scrollbars",
+                        "--force-device-scale-factor=1",
+                        "--window-size=764,1093",
+                        "--virtual-time-budget=1200",
+                        f"--user-data-dir={profile_path}",
+                        f"--screenshot={png_path}",
+                        html_path.as_uri(),
+                    ],
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=30,
+                )
+                if not png_path.is_file() or png_path.stat().st_size < 1024:
+                    raise RuntimeError("Chromium did not produce a valid report PNG")
+                return png_path.read_bytes()
+            except (OSError, subprocess.SubprocessError) as exc:
+                current_app.logger.warning(
+                    "System Chromium report PNG capture failed: %s",
+                    type(exc).__name__,
+                )
+
+        # Render's production service uses the Playwright-managed Chromium
+        # binary installed by Procfile. It follows the same CSS layout as the
+        # browser print view and avoids the raw html2canvas fallback entirely.
         try:
-            subprocess.run(
-                [
-                    chrome,
-                    "--headless=new",
-                    "--disable-gpu",
-                    "--disable-dev-shm-usage",
-                    "--disable-background-networking",
-                    "--disable-component-update",
-                    "--disable-default-apps",
-                    "--disable-extensions",
-                    "--no-first-run",
-                    "--no-sandbox",
-                    "--hide-scrollbars",
-                    "--force-device-scale-factor=1",
-                    "--window-size=764,1093",
-                    "--virtual-time-budget=1200",
-                    f"--user-data-dir={profile_path}",
-                    f"--screenshot={png_path}",
-                    html_path.as_uri(),
-                ],
-                check=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=30,
-            )
-            if not png_path.is_file() or png_path.stat().st_size < 1024:
-                raise RuntimeError("Chromium did not produce a valid report PNG")
-            return png_path.read_bytes()
-        except (OSError, subprocess.SubprocessError) as exc:
-            raise RuntimeError("Chromium report PNG capture failed") from exc
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            sync_playwright = None
+        if sync_playwright:
+            try:
+                with sync_playwright() as playwright:
+                    browser = playwright.chromium.launch(
+                        headless=True,
+                        args=["--no-sandbox", "--disable-dev-shm-usage"],
+                    )
+                    page = browser.new_page(
+                        viewport={"width": 764, "height": 1093},
+                        device_scale_factor=1,
+                    )
+                    page.goto(
+                        html_path.as_uri(),
+                        wait_until="networkidle",
+                        timeout=30_000,
+                    )
+                    page.screenshot(
+                        path=str(png_path),
+                        full_page=False,
+                        animations="disabled",
+                    )
+                    browser.close()
+                if not png_path.is_file() or png_path.stat().st_size < 1024:
+                    raise RuntimeError("Playwright did not produce a valid report PNG")
+                return png_path.read_bytes()
+            except Exception:
+                current_app.logger.exception("Playwright report PNG capture failed")
+
+    # This is only a last-resort renderer for hosts where the managed browser
+    # could not be installed. It still returns a real PNG, never HTML content.
+    try:
+        import pymupdf
+    except ImportError as exc:
+        raise RuntimeError("A PNG renderer is not installed") from exc
+    pdf_data = html_report_to_pdf(
+        html_text,
+        base_url,
+        fallback_pdf_factory=fallback_pdf_factory,
+    )
+    with pymupdf.open(stream=pdf_data, filetype="pdf") as document:
+        if not document.page_count:
+            raise RuntimeError("The report PDF has no pages")
+        page = document.load_page(0)
+        return page.get_pixmap(matrix=pymupdf.Matrix(2, 2), alpha=False).tobytes("png")

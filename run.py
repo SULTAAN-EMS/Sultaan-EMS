@@ -1,4 +1,7 @@
 import os
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 os.environ.setdefault("SENDFILE", "0")
@@ -64,6 +67,57 @@ remove_year_exam_demo_classes()
 # Keep the teacher exam registry's level label canonical: a class such as
 # ``8aad B`` must never be exposed as the level after an old bridge mismatch.
 repair_school_exam_assignment_levels()
+
+
+def _ensure_playwright_chromium():
+    """Install the managed browser used for pixel-accurate report captures.
+
+    Render's Python image does not include a system Chrome binary. The marker
+    and lock keep two Gunicorn workers from downloading the same browser at
+    the same time during a restart.
+    """
+    try:
+        import importlib.util
+        if importlib.util.find_spec("playwright") is None:
+            return
+    except Exception:
+        return
+
+    cache_dir = Path(os.getenv("PLAYWRIGHT_BROWSERS_PATH") or Path.home() / ".cache" / "ms-playwright")
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    marker = cache_dir / ".sultaan-chromium-ready"
+    lock = cache_dir / ".sultaan-chromium-installing"
+    if marker.exists():
+        return
+
+    acquired = False
+    try:
+        lock.touch(exist_ok=False)
+        acquired = True
+    except FileExistsError:
+        deadline = time.monotonic() + 180
+        while time.monotonic() < deadline and not marker.exists() and lock.exists():
+            time.sleep(1)
+        return
+
+    try:
+        subprocess.run(
+            [sys.executable, "-m", "playwright", "install", "chromium"],
+            check=True,
+            timeout=180,
+        )
+        marker.touch()
+    except Exception:
+        print("WARNING: Playwright Chromium could not be installed; report PNG fallback remains available.", flush=True)
+    finally:
+        if acquired:
+            try:
+                lock.unlink()
+            except FileNotFoundError:
+                pass
+
+
+_ensure_playwright_chromium()
 
 app = create_app()
 
