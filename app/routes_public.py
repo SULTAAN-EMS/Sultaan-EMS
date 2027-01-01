@@ -1781,15 +1781,19 @@ def download_report_image(student_code):
         **report_context,
     )
     try:
-        png_data = html_report_to_png(rendered_report, request.url_root)
-    except RuntimeError:
-        # Keep a browser fallback for hosts without Chromium. The normal
-        # deployment path returns a real PNG directly from the print sheet.
-        current_app.logger.exception("Report PNG server renderer unavailable")
-        return render_template(
-            "print_report.html",
-            **{**report_context, "server_png_mode": False},
+        png_data = html_report_to_png(
+            rendered_report,
+            request.url_root,
+            fallback_pdf_factory=lambda: _report_card_pdf_fallback(
+                payload,
+                student,
+                exam,
+                settings,
+            ),
         )
+    except RuntimeError:
+        current_app.logger.exception("Report PNG server renderer unavailable")
+        abort(503, description="PNG-ga warbixinta lama abuuri karin hadda.")
     return send_file(
         BytesIO(png_data),
         mimetype="image/png",

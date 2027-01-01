@@ -175,7 +175,7 @@ def html_report_to_pdf(html_text, base_url, fallback_pdf_factory=None):
     return _fallback_html_to_pdf(html_text)
 
 
-def html_report_to_png(html_text, base_url):
+def html_report_to_png(html_text, base_url, fallback_pdf_factory=None):
     """Render the canonical report sheet to a PNG with the print CSS intact.
 
     Client-side html2canvas can race the stylesheet load and produce a raw,
@@ -185,7 +185,23 @@ def html_report_to_png(html_text, base_url):
     html_text = _strip_server_pdf_scripts(html_text)
     chrome = _find_chrome_binary()
     if not chrome:
-        raise RuntimeError("A Chromium-compatible renderer is not installed")
+        # Render's Python service does not ship with Chromium. Rasterize the
+        # same deterministic PDF fallback used by the PDF download instead of
+        # returning the HTML document with a .png-looking URL.
+        try:
+            import pymupdf
+        except ImportError as exc:
+            raise RuntimeError("A PNG renderer is not installed") from exc
+        pdf_data = html_report_to_pdf(
+            html_text,
+            base_url,
+            fallback_pdf_factory=fallback_pdf_factory,
+        )
+        with pymupdf.open(stream=pdf_data, filetype="pdf") as document:
+            if not document.page_count:
+                raise RuntimeError("The report PDF has no pages")
+            page = document.load_page(0)
+            return page.get_pixmap(matrix=pymupdf.Matrix(2, 2), alpha=False).tobytes("png")
 
     html_text = _localize_static_assets(html_text)
     # The report sheet is 202mm x 289mm. Pin the viewport to that sheet so the
