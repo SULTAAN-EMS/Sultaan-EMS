@@ -68,6 +68,28 @@
     }));
   }
 
+  const ssnClassChoices = document.getElementById('idcSsnClassChoices');
+  const ssnClassAllToggle = document.getElementById('idcSsnClassAll');
+  const ssnClassInputs = ssnClassChoices
+    ? Array.from(ssnClassChoices.querySelectorAll('.idc-ssn-class-option'))
+    : [];
+  if (ssnClassChoices && ssnClassAllToggle) {
+    const syncSsnClasses = () => {
+      const selected = ssnClassInputs.filter((input) => input.checked).length;
+      ssnClassAllToggle.checked = selected === 0;
+      ssnClassChoices.classList.toggle('has-selection', selected > 0);
+    };
+    ssnClassAllToggle.addEventListener('change', () => {
+      if (ssnClassAllToggle.checked) ssnClassInputs.forEach((input) => { input.checked = false; });
+      syncSsnClasses();
+    });
+    ssnClassInputs.forEach((input) => input.addEventListener('change', () => {
+      if (input.checked) ssnClassAllToggle.checked = false;
+      syncSsnClasses();
+    }));
+    syncSsnClasses();
+  }
+
   const validityInput = document.getElementById('idcValidityMonths');
   const validitySummary = document.getElementById('idcValiditySummary');
   const validityMode = document.getElementById('idcValidityMode');

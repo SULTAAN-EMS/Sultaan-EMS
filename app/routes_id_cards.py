@@ -24,6 +24,7 @@ from .enrollment_service import EnrollmentValidationError, resolve_student_place
 from .services import get_settings
 from .verification import id_card_qr_payload, temporary_card_qr_payload
 from .ssn_exam_models import SsnCandidateCoreMap, SsnCoreIntegration, SsnExamCandidate, SsnJointExam, SsnSchool
+from .ssn_exam_service import default_ssn_exam_with_integration
 from .workspace_context import WORKSPACE_SSN, current_workspace
 
 id_cards_bp = Blueprint("admin_id_cards", __name__)
@@ -314,10 +315,23 @@ def dashboard():
         sort_order = "name_asc"
     if selected_exam and not (ssn_scope and not ssn_scope.get("valid")):
         scope_filters["year_id"] = selected_exam.academic_year_id
+        if ssn_scope and ssn_scope.get("valid") and filters.get("ssn_class_ids"):
+            scope_filters["academic_year_class_id"] = filters["ssn_class_ids"]
         option_filters["year_id"] = selected_exam.academic_year_id
-        student_query = filter_students_for_exam(filtered_students(scope_filters), selected_exam)
+        student_query = filter_students_for_exam(
+            filtered_students(
+                scope_filters,
+                include_ssn_mapped=bool(ssn_scope and ssn_scope.get("valid")),
+            ),
+            selected_exam,
+        )
         if ssn_scope and ssn_scope.get("valid"):
-            student_query = student_query.filter(Student.id.in_(ssn_scope["student_ids"]))
+            scoped_student_ids = set(ssn_scope["student_ids"])
+            if filters.get("ssn_school_id"):
+                scoped_student_ids &= set(
+                    ssn_scope.get("school_student_ids", {}).get(str(filters["ssn_school_id"]), ())
+                )
+            student_query = student_query.filter(Student.id.in_(scoped_student_ids))
         students = student_query.order_by(Student.full_name, Student.id).limit(500).all()
     else:
         students = []
@@ -425,6 +439,7 @@ def dashboard():
         sort_order=sort_order,
         ssn_scope=ssn_scope,
         ssn_exam=ssn_scope.get("ssn_exam") if ssn_scope else None,
+        ssn_schools=ssn_scope.get("schools", []) if ssn_scope and ssn_scope.get("valid") else [],
         ssn_candidate_by_student=ssn_scope.get("candidate_by_student", {}) if ssn_scope else {},
     )
 
@@ -735,14 +750,24 @@ def bulk_generate():
     scope_filters = {
         "q": request.form.get("q", "").strip(),
         "class_id": None,
-        "academic_year_class_id": int_list(request.form.getlist("academic_year_class_id")),
+        "academic_year_class_id": int_list(
+            request.form.getlist("ssn_class_id") if ssn_scope and ssn_scope.get("valid")
+            else request.form.getlist("academic_year_class_id")
+        ),
         "year_id": academic_year_id,
         "level": request.form.get("level", "").strip(),
         "section": request.form.get("section", "").strip(),
     }
-    eligible_query = filter_students_for_exam(filtered_students(scope_filters), exam)
+    eligible_query = filter_students_for_exam(
+        filtered_students(scope_filters, include_ssn_mapped=bool(ssn_scope and ssn_scope.get("valid"))),
+        exam,
+    )
     if ssn_scope:
-        eligible_query = eligible_query.filter(Student.id.in_(ssn_scope["student_ids"]))
+        scoped_student_ids = set(ssn_scope["student_ids"])
+        ssn_school_id = int_or_none(request.form.get("ssn_school_id"))
+        if ssn_school_id:
+            scoped_student_ids &= set(ssn_scope.get("school_student_ids", {}).get(str(ssn_school_id), ()))
+        eligible_query = eligible_query.filter(Student.id.in_(scoped_student_ids))
 
     if single_student_id:
         ids = [single_student_id] if eligible_query.filter(Student.id == single_student_id).first() else []
@@ -1155,7 +1180,11 @@ def get_or_create_issue(student, academic_year_id=None, exam_id=None):
     if exam.academic_year_id != year_id or not exam.is_active:
         raise EnrollmentValidationError("Exam Type-ka la doortay kuma xirna sannadka ardayga.")
     if not student.is_active or not filter_students_for_exam(
-        student_enrollment_scope_query(year_id), exam
+        student_enrollment_scope_query(
+            year_id,
+            include_ssn_mapped=current_workspace() == WORKSPACE_SSN,
+        ),
+        exam,
     ).filter(Student.id == student.id).first():
         raise EnrollmentValidationError("Ardaygani kuma jiro baaxadda Exam Type-ka la doortay.")
     issue = IdCardIssue.query.filter_by(
@@ -1542,13 +1571,19 @@ def card_filters():
     if raw_year_id is None:
         current_year = AcademicYear.query.filter_by(is_current=True).first()
         year_id = current_year.id if current_year else None
+    ssn_exam_id = int_or_none(request.args.get("ssn_exam_id"))
+    if ssn_exam_id is None and current_workspace() == WORKSPACE_SSN:
+        default_exam = default_ssn_exam_with_integration()
+        ssn_exam_id = default_exam.id if default_exam else None
     return {
         "q": request.args.get("q", "").strip(),
         "class_id": int_or_none(request.args.get("class_id")),
         "academic_year_class_id": int_list(request.args.getlist("academic_year_class_id")),
         "year_id": year_id,
         "exam_id": int_or_none(request.args.get("exam_id")),
-        "ssn_exam_id": int_or_none(request.args.get("ssn_exam_id")),
+        "ssn_exam_id": ssn_exam_id,
+        "ssn_school_id": int_or_none(request.args.get("ssn_school_id")),
+        "ssn_class_ids": int_list(request.args.getlist("ssn_class_id")),
         "level": request.args.get("level", "").strip(),
         "section": request.args.get("section", "").strip(),
     }
@@ -1605,6 +1640,15 @@ def resolve_ssn_id_card_scope(filters, strict=False):
         student_id: {"candidate": candidate, "school": school}
         for student_id, candidate, school in rows
     }
+    school_student_ids = {}
+    schools_by_id = {}
+    for student_id, _candidate, school in rows:
+        school_student_ids.setdefault(str(school.id), set()).add(student_id)
+        schools_by_id[school.id] = {
+            "id": school.id,
+            "code": school.code or "",
+            "name": school.name,
+        }
     return {
         "valid": True,
         "ssn_exam": ssn_exam,
@@ -1612,11 +1656,13 @@ def resolve_ssn_id_card_scope(filters, strict=False):
         "core_exam": integration.core_exam,
         "student_ids": set(candidate_by_student),
         "candidate_by_student": candidate_by_student,
+        "school_student_ids": school_student_ids,
+        "schools": sorted(schools_by_id.values(), key=lambda item: (item["name"].casefold(), item["id"])),
         "mapped_count": len(candidate_by_student),
     }
 
 
-def filtered_students(filters):
+def filtered_students(filters, *, include_ssn_mapped=False):
     query = Student.query.filter(Student.is_active.is_(True))
     # An academic-year class ID is only meaningful inside its year-aware
     # hierarchy. Reject crafted requests that try to combine it with the
@@ -1662,11 +1708,20 @@ def filtered_students(filters):
                         Student.academic_year_id == filters["year_id"],
                         or_(*legacy_filters),
                     ))
-                query = student_enrollment_scope_query(filters["year_id"]).filter(or_(*class_scope_filters))
+                query = student_enrollment_scope_query(
+                    filters["year_id"],
+                    include_ssn_mapped=include_ssn_mapped,
+                ).filter(or_(*class_scope_filters))
             except EnrollmentValidationError:
-                query = student_enrollment_scope_query(filters["year_id"]).filter(Student.id == -1)
+                query = student_enrollment_scope_query(
+                    filters["year_id"],
+                    include_ssn_mapped=include_ssn_mapped,
+                ).filter(Student.id == -1)
         else:
-            query = student_enrollment_scope_query(filters["year_id"])
+            query = student_enrollment_scope_query(
+                filters["year_id"],
+                include_ssn_mapped=include_ssn_mapped,
+            )
     if filters["q"]:
         q = f"%{filters['q']}%"
         query = query.filter(or_(Student.student_code.like(q), Student.full_name.like(q), Student.mother_name.like(q)))

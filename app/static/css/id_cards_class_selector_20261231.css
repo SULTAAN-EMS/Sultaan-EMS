@@ -22,3 +22,100 @@
 .idc-filters > .idc-field:has(select[name="section"]) > span {
   min-height: 19px;
 }
+
+.idc-ssn-roster-filter {
+  grid-column: 1 / -1;
+  padding: 15px;
+  border: 1px solid #b8e3d8;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #f4fffb 0%, #ffffff 72%);
+  box-shadow: 0 12px 28px rgba(15, 118, 110, .08);
+}
+
+.idc-ssn-filter-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  margin-bottom: 13px;
+}
+
+.idc-ssn-filter-icon {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 12px;
+  color: #fff;
+  background: linear-gradient(135deg, #0f766e, #159b86);
+  box-shadow: 0 8px 16px rgba(15, 118, 110, .2);
+}
+
+.idc-ssn-filter-head strong,
+.idc-ssn-filter-head small { display: block; }
+.idc-ssn-filter-head strong { color: #0b514c; font-size: .9rem; }
+.idc-ssn-filter-head small { margin-top: 2px; color: #63847e; font-size: .75rem; }
+.idc-ssn-filter-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 7px 10px;
+  border: 1px solid #c9eee2;
+  border-radius: 999px;
+  color: #0f766e;
+  background: #e9faf4;
+  font-size: .74rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.idc-ssn-filter-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, .8fr) minmax(0, 1.6fr);
+  gap: 14px;
+  align-items: start;
+}
+.idc-ssn-school-field,
+.idc-ssn-class-field {
+  min-width: 0;
+}
+.idc-ssn-class-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  min-height: 42px;
+}
+.idc-ssn-class-choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 28px 8px 10px;
+  border: 1px solid #d5ebe4;
+  border-radius: 11px;
+  color: #285b54;
+  background: #fff;
+  font-size: .8rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: border-color .16s ease, background .16s ease, transform .16s ease;
+}
+.idc-ssn-class-choice:hover { border-color: #82cdbb; transform: translateY(-1px); }
+.idc-ssn-class-choice:has(input:checked) { border-color: #0f8b78; color: #075e54; background: #e9faf3; box-shadow: 0 5px 12px rgba(15, 118, 110, .1); }
+.idc-ssn-class-choice input { width: 17px; height: 17px; margin: 0; accent-color: #0f766e; flex: 0 0 auto; }
+.idc-ssn-class-choice i { position: absolute; right: 10px; color: #0f8b78; opacity: 0; font-size: .72rem; }
+.idc-ssn-class-choice:has(input:checked) i { opacity: 1; }
+.idc-ssn-class-choice-all { border-style: dashed; background: #f8fffd; }
+.idc-ssn-class-field small { display: block; margin-top: 6px; color: #6c8d87; font-size: .72rem; }
+
+@media (max-width: 760px) {
+  .idc-ssn-filter-head { align-items: flex-start; flex-wrap: wrap; }
+  .idc-ssn-filter-count { margin-left: 49px; }
+  .idc-ssn-filter-grid { grid-template-columns: 1fr; gap: 10px; }
+  .idc-ssn-class-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .idc-ssn-class-choice-all { grid-column: 1 / -1; }
+}

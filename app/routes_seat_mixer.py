@@ -59,7 +59,7 @@ from .ssn_exam_models import (
     SsnJointExam,
     SsnSchool,
 )
-from .ssn_exam_service import ensure_candidate_reference_code
+from .ssn_exam_service import default_ssn_exam_with_integration, ensure_candidate_reference_code
 from .workspace_context import WORKSPACE_SSN, current_workspace
 
 seat_mixer_bp = Blueprint("seat_mixer", __name__)
@@ -362,14 +362,17 @@ def seat_mixer_scope_error(hall, *, academic_year_id=None, exam_id=None, require
     return None
 
 
-def validate_seat_mixer_students(student_ids, academic_year_id):
+def validate_seat_mixer_students(student_ids, academic_year_id, *, include_ssn_mapped=False):
     """Reject saved seats that are not students in the selected year's roster."""
     student_ids = {int(student_id) for student_id in student_ids}
     if not student_ids:
         return
     eligible_ids = {
         student_id
-        for (student_id,) in student_enrollment_legacy_scope_query(academic_year_id)
+        for (student_id,) in student_enrollment_legacy_scope_query(
+            academic_year_id,
+            include_ssn_mapped=include_ssn_mapped,
+        )
         .filter(Student.id.in_(student_ids), Student.is_active.is_(True))
         .with_entities(Student.id)
         .all()
@@ -437,7 +440,10 @@ def seat_mixer_levels_for_ssn_scope(academic_year_id, ssn_scope):
         if not school_student_ids:
             continue
         class_rows = (
-            student_enrollment_legacy_scope_query(academic_year_id)
+            student_enrollment_legacy_scope_query(
+                academic_year_id,
+                include_ssn_mapped=True,
+            )
             .filter(
                 Student.id.in_(school_student_ids),
                 Student.is_active.is_(True),
@@ -473,7 +479,7 @@ def seat_mixer_levels_for_ssn_scope(academic_year_id, ssn_scope):
     return result
 
 
-def students_for_current_classes(current_year, class_ids):
+def students_for_current_classes(current_year, class_ids, *, include_ssn_mapped=False):
     """Resolve Seat Mixer candidates through the selected year's enrollments."""
     student_ids = set()
     for class_id in class_ids:
@@ -483,6 +489,7 @@ def students_for_current_classes(current_year, class_ids):
                 for student in student_enrollment_legacy_scope_query(
                     current_year.id,
                     legacy_class_id=class_id,
+                    include_ssn_mapped=include_ssn_mapped,
                 ).filter(Student.is_active.is_(True)).all()
             )
         except EnrollmentValidationError:
@@ -965,7 +972,11 @@ def seat_mixer_attendance_plan(version):
     if not student_ids:
         raise ValueError("Qorshaha la kaydiyey kuma jiraan arday. Xulo arday oo mar kale kaydi.")
 
-    validate_seat_mixer_students(student_ids, year_id)
+    validate_seat_mixer_students(
+        student_ids,
+        year_id,
+        include_ssn_mapped=current_workspace() == WORKSPACE_SSN,
+    )
     students = Student.query.filter(Student.id.in_(student_ids)).all()
     students_by_id = {student.id: student for student in students}
     placements = resolve_student_placements((student, year_id) for student in students)
@@ -1206,6 +1217,9 @@ def index():
 
     requested_exam_scope = request.args.get("exam_id")
     requested_ssn_exam_id = request.args.get("ssn_exam_id", type=int)
+    if requested_ssn_exam_id is None and current_workspace() == WORKSPACE_SSN:
+        default_exam = default_ssn_exam_with_integration()
+        requested_ssn_exam_id = default_exam.id if default_exam else None
     ssn_scope = None
     if requested_ssn_exam_id:
         ssn_exam = db.session.get(SsnJointExam, requested_ssn_exam_id)
@@ -1223,7 +1237,8 @@ def index():
     if unassigned_exam_scope:
         selected_exam = None
     elif requested_exam_scope:
-        selected_exam = db.session.get(Exam, request.args.get("exam_id", type=int))
+        selected_exam_id = int(requested_exam_scope) if str(requested_exam_scope).isdigit() else None
+        selected_exam = db.session.get(Exam, selected_exam_id) if selected_exam_id else None
         if not selected_exam or not selected_year or selected_exam.academic_year_id != selected_year.id:
             abort(404)
     else:
@@ -1806,7 +1821,11 @@ def api_students():
             return jsonify({"error": "Select a scheduled sitting belonging to the selected exam type."}), 400
 
     # Single query with eager loading — no N+1
-    students = students_for_current_classes(current_year, class_ids)
+    students = students_for_current_classes(
+        current_year,
+        class_ids,
+        include_ssn_mapped=ssn_scope is not None,
+    )
     if ssn_scope is not None:
         if requested_school_id:
             school_student_ids = set(
@@ -1954,6 +1973,7 @@ def api_version_data(version_id):
             [item["student_id"] for item in assignment_rows]
             + [student_id for student_ids in selected_students.values() for student_id in student_ids],
             academic_year_id,
+            include_ssn_mapped=ssn_scope is not None,
         )
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 422
@@ -2130,6 +2150,7 @@ def api_save():
             [item["student_id"] for item in normalized_rows]
             + [student_id for student_ids in selected_students.values() for student_id in student_ids],
             academic_year_id,
+            include_ssn_mapped=ssn_scope is not None,
         )
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 422
@@ -2433,6 +2454,7 @@ def api_history_snapshot(version_id, snapshot_id):
             [item["student_id"] for item in layout["assignments"]]
             + [student_id for student_ids in layout["selected_students"].values() for student_id in student_ids],
             seat_mixer_hall_year_id(version.hall),
+            include_ssn_mapped=bool(request.args.get("ssn_exam_id", type=int)),
         )
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 422
@@ -2484,6 +2506,7 @@ def api_restore_history_snapshot(version_id, snapshot_id):
             [item["student_id"] for item in restorable_rows]
             + [student_id for student_ids in layout["selected_students"].values() for student_id in student_ids],
             seat_mixer_hall_year_id(version.hall),
+            include_ssn_mapped=bool(request.args.get("ssn_exam_id", type=int)),
         )
         restore_student_ids = {
             item["student_id"] for item in restorable_rows
@@ -2607,7 +2630,11 @@ def api_class_students():
     ssn_scope, ssn_scope_error = resolve_ssn_scope(requested_ssn_exam_id, hall.exam_id if hall and hall.exam_id else 0, current_year.id)
     if ssn_scope_error:
         return jsonify({"error": ssn_scope_error}), 409
-    students = students_for_current_classes(current_year, [class_id])
+    students = students_for_current_classes(
+        current_year,
+        [class_id],
+        include_ssn_mapped=ssn_scope is not None,
+    )
     if ssn_scope is not None:
         if requested_school_id:
             school_student_ids = set(

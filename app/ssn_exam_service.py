@@ -36,6 +36,23 @@ REFERENCE_CODE_ALPHABETS = {
 }
 
 
+def default_ssn_exam_with_integration():
+    """Return the most recently updated SSN exam that has a core bridge.
+
+    SSN workspace links such as ID Cards and Seat Mixer may be opened from a
+    general admin shortcut without an ``ssn_exam_id`` query parameter.  The
+    workspace still needs one explicit, mapped exam scope; choosing the latest
+    bridged exam keeps those shortcuts usable without widening the roster.
+    """
+    return (
+        SsnJointExam.query
+        .join(SsnCoreIntegration, SsnCoreIntegration.ssn_exam_id == SsnJointExam.id)
+        .filter(SsnJointExam.status != "archived")
+        .order_by(SsnJointExam.updated_at.desc(), SsnJointExam.id.desc())
+        .first()
+    )
+
+
 def _ssn_request_cache(bucket):
     """Return a request-local cache for read-heavy SSN service lookups."""
     if not has_request_context():
