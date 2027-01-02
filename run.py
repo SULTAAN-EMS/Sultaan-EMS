@@ -21,6 +21,10 @@ from migrations.phase_78_school_exam_scope_restrictions import upgrade as make_s
 from migrations.phase_79_remove_core_exam_demo_classes import upgrade as remove_core_exam_demo_classes
 from migrations.phase_80_remove_year_exam_demo_classes import upgrade as remove_year_exam_demo_classes
 from migrations.phase_83_repair_school_exam_assignment_levels import upgrade as repair_school_exam_assignment_levels
+from migrations.phase_84_student_portal_accounts import upgrade as make_student_portal_accounts
+from migrations.phase_85_student_portal_visitor_scope import upgrade as make_student_portal_visitor_scope
+from migrations.phase_86_student_portal_account_photo import upgrade as make_student_portal_account_photo
+from migrations.phase_87_student_portal_password_history import upgrade as make_student_portal_password_history
 
 apply_teacher_result_report_migrations(os.getenv("DATABASE_URL"))
 # The local SQLite process does not use the production migration chain, but it
@@ -64,6 +68,10 @@ remove_year_exam_demo_classes()
 # Keep the teacher exam registry's level label canonical: a class such as
 # ``8aad B`` must never be exposed as the level after an old bridge mismatch.
 repair_school_exam_assignment_levels()
+make_student_portal_accounts()
+make_student_portal_visitor_scope()
+make_student_portal_account_photo()
+make_student_portal_password_history()
 
 
 app = create_app()

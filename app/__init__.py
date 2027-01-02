@@ -554,6 +554,25 @@ def create_app(config_class=Config):
         except Exception:
             app.logger.exception("Student portal access-code schema check failed during production startup.")
         try:
+            # The admin-to-student portal handoff is a small feature table and
+            # must also be present when production skips the full bootstrap.
+            from .models import StudentPortalStaffAccess
+
+            with app.app_context():
+                StudentPortalStaffAccess.__table__.create(bind=db.engine, checkfirst=True)
+        except Exception:
+            app.logger.exception("Student portal staff-access schema check failed during production startup.")
+        try:
+            # Dedicated student credentials are independent from admin and
+            # public access-code sessions, so make the small feature table
+            # available even when production starts without the migration CLI.
+            from .models import StudentPortalAccount
+
+            with app.app_context():
+                StudentPortalAccount.__table__.create(bind=db.engine, checkfirst=True)
+        except Exception:
+            app.logger.exception("Student portal account schema check failed during production startup.")
+        try:
             from .schema_compat import ensure_grade_scale_comment_color
 
             with app.app_context():

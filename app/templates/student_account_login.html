@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Portalka Ardayga{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/exam-registry-portal.css', v='student-account-login-reference-v2') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/student-account-portal.css', v='student-account-portal-v2') }}">
+{% endblock %}
+{% block body_class %}student-account-login-body{% endblock %}
+{% block content %}
+{% set school_logo = ui_settings.logo_path or ui_settings.admin_logo_path or url_for('static', filename='images/taysiir-school-icon-1922.png') %}
+{% set school_name_ar = ui_settings.school_name_ar or 'مدارس تيسير العالمية' %}
+{% set school_name = ui_settings.school_name or 'Taysiir International Schools' %}
+<main class="student-account-login" id="studentAccountLogin">
+  <section class="student-account-login__app" aria-labelledby="studentAccountLoginTitle">
+    <div class="student-account-login__hero">
+      <img class="student-account-login__logo" src="{{ asset_url(school_logo) }}" alt="{{ school_name }}" width="90" height="90" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/taysiir-school-icon-1922.png') }}';">
+      <div class="student-account-login__school student-account-login__school--arabic" lang="ar" dir="rtl">{{ school_name_ar }}</div>
+      <div class="student-account-login__school student-account-login__school--latin" lang="en">{{ school_name }}</div>
+      <h1 id="studentAccountLoginTitle">Portalka Ardayga</h1>
+    </div>
+    <form id="studentAccountLoginForm" method="post" autocomplete="on">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ next_url }}">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+          <div class="student-account-login__alert student-account-login__alert--{{ category }}" role="alert">
+            <i class="fa-solid {{ 'fa-circle-check' if category == 'success' else 'fa-circle-exclamation' }}" aria-hidden="true"></i>
+            <span>{{ message }}</span>
+          </div>
+        {% endfor %}
+      {% endwith %}
+      <label for="studentAccountUsername">Magaca isticmaalaha<input id="studentAccountUsername" name="username" type="text" required autocomplete="username"></label>
+      <label for="studentAccountPassword">Password-ka<input id="studentAccountPassword" name="password" type="password" required autocomplete="current-password"></label>
+      <label class="student-account-login__check"><input type="checkbox" id="studentAccountShowPassword"><span>Muuji password-ka</span></label>
+      <button type="submit" class="student-account-login__submit">Gal portalka <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+    </form>
+  </section>
+</main>
+<style>
+  .student-account-login{min-height:100dvh;background:#b8431f radial-gradient(circle at 100% 0,transparent 105px,#d88a28 106px 134px,transparent 135px);color:#3a1c10}
+  .student-account-login__app{width:min(440px,100%);min-height:100dvh;margin:0 auto;display:flex;flex-direction:column}
+  .student-account-login__hero{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:30px;color:#fff;text-align:center}
+  .student-account-login__logo{width:90px;height:90px;padding:6px;border-radius:18px;background:#fff;object-fit:contain}
+  .student-account-login__school{font-size:15px;font-weight:700}
+  .student-account-login__hero h1{margin:0;color:#fff;font-size:32px;line-height:1.15}
+  .student-account-login__app>form{display:flex;flex-direction:column;gap:16px;padding:30px 26px 38px;border-radius:36px 36px 0 0;background:#fff9f2}
+  .student-account-login__app>form label:not(.student-account-login__check){display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:700}
+  .student-account-login__app>form input[type=text],.student-account-login__app>form input[type=password]{width:100%;height:52px;padding:0 16px;border:1.5px solid #e4c9b8;border-radius:16px;background:#fff;color:#3a1c10;font:inherit;outline:0}
+  .student-account-login__app>form input:focus{border-color:#b8431f;box-shadow:0 0 0 3px #b8431f22}
+  .student-account-login__check{display:flex;flex-direction:row!important;align-items:center;gap:10px;min-height:44px;font-size:14px;font-weight:600!important}
+  .student-account-login__check input{width:22px;height:22px;accent-color:#8a2e12}
+  .student-account-login__submit{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 18px;border:0;border-radius:16px;background:linear-gradient(135deg,#b8431f,#8a2e12);color:#fff;font:inherit;font-weight:700;box-shadow:0 8px 18px #8a2e1250;cursor:pointer}
+  .student-account-login__submit:hover{filter:brightness(1.05);transform:translateY(-1px)}
+  .student-account-login__alert{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border:1px solid #e4c9b8;border-radius:14px;background:#fff;color:#8a2e12;font-size:.8rem;line-height:1.4}
+  .student-account-login__alert--danger,.student-account-login__alert--error{border-color:#f1b6aa;background:#fff1ed;color:#a52d18}
+  .student-account-login__alert--success{border-color:#b9dcc5;background:#f1fbf2;color:#166534}
+  @media(max-width:600px){.student-account-login.typing .student-account-login__hero{flex:none;flex-direction:row;padding:12px 16px}.student-account-login.typing .student-account-login__logo{width:44px;height:44px}.student-account-login.typing .student-account-login__school{display:none}.student-account-login.typing .student-account-login__hero h1{font-size:20px}.student-account-login__app>form{padding-bottom:45vh}}
+</style>
+<script>
+(() => {
+  const page = document.getElementById('studentAccountLogin');
+  const form = document.getElementById('studentAccountLoginForm');
+  const password = document.getElementById('studentAccountPassword');
+  const showPassword = document.getElementById('studentAccountShowPassword');
+  if (showPassword && password) showPassword.addEventListener('change', () => { password.type = showPassword.checked ? 'text' : 'password'; });
+  if (form && page) form.addEventListener('focusin', event => { if (!event.target.matches('input:not([type=checkbox])')) return; page.classList.add('typing'); window.setTimeout(() => event.target.scrollIntoView({ block: 'center' }), 300); });
+})();
+</script>
+{% endblock %}

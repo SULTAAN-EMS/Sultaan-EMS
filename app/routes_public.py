@@ -14,6 +14,7 @@ from urllib.request import Request as UrlRequest, urlopen
 
 from flask import Blueprint, abort, current_app, flash, g, get_flashed_messages, jsonify, make_response, redirect, render_template, request, send_file, session, url_for
 from flask_login import current_user, login_required
+from sqlalchemy import or_
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import joinedload
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
@@ -21,13 +22,14 @@ from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from . import csrf, db
 from .academic_hierarchy import year_subjects, year_subjects_for_class_scope
 from .i18n import language_redirect
-from .models import AcademicLevel, AcademicYear, AcademicYearSubject, Exam, ExamHall, ExamHallVersion, ExamInvigilator, IdCardIssue, IncidentAction, IncidentCategory, IncidentReport, IncidentReportCategory, ReportVerification, Result, SeatMixerAssignment, SeverityLevel, StaffIdCard, Student, StudentComplaint, StudentComplaintReply, StudentFeedback, StudentFeedbackReply, StudentEnrollment, Subject, Teacher, TeacherResultAssignment
+from .models import AcademicLevel, AcademicYear, AcademicYearSubject, AuditLog, Exam, ExamHall, ExamHallVersion, ExamInvigilator, IdCardIssue, IncidentAction, IncidentCategory, IncidentReport, IncidentReportCategory, ReportVerification, Result, SeatMixerAssignment, SeverityLevel, StaffIdCard, Student, StudentComplaint, StudentComplaintReply, StudentFeedback, StudentFeedbackReply, StudentEnrollment, Subject, Teacher, TeacherResultAssignment
 from .services import attendance_uf_record, get_settings, grade_for, result_payload, result_success_overlay_config, scoped_legacy_subjects, top_students_for_class
 from .attendance_rules import normalize_attendance_status
 from .enrollment_service import (
     enrollment_placement_for_student,
     get_enrollment_for_student_year,
     resolve_student_academic_context,
+    student_enrollment_scope_query,
 )
 from .verification import decode_temporary_card_qr, verification_payload
 from .import_wizard import normalize_student_phone
@@ -39,6 +41,22 @@ from .student_portal_access import (
     mark_verified,
     normalize_access_code,
     verify_code,
+)
+from .student_staff_access import (
+    consume_staff_access,
+    current_staff_portal_access,
+    end_staff_portal_session,
+    staff_access_for_student,
+    start_staff_portal_session,
+)
+from .models import AcademicYearClass, AcademicYearLevel, StudentPortalAccount
+from .student_portal_account import (
+    current_student_portal_account,
+    end_student_account_session,
+    select_student_for_account,
+    selected_student_for_account,
+    start_student_account_session,
+    student_account_for_student,
 )
 from .student_audit import begin_student_audit_request, finish_student_audit_request, record_student_gps
 from .seat_mixer_layout import seat_row_placement
@@ -55,6 +73,27 @@ from .ssn_exam_models import SsnCandidateCoreMap, SsnCandidateResult, SsnCoreInt
 from .ssn_exam_service import ssn_grade_details
 
 public_bp = Blueprint("public", __name__)
+
+
+@public_bp.context_processor
+def inject_staff_portal_access():
+    return {
+        "staff_portal_access": current_staff_portal_access(),
+        "student_portal_account": current_student_portal_account(),
+        "student_portal_account_student": selected_student_for_account(),
+    }
+
+
+def portal_access_is_authorized(student):
+    """Allow normal verification, an admin view, or the assigned account."""
+    return bool(
+        student
+        and (
+            staff_access_for_student(student)
+            or student_account_for_student(student)
+            or is_verified(student)
+        )
+    )
 
 
 def _resolve_ssn_card_context(issue):
@@ -248,6 +287,11 @@ STUDENT_RESULTS_CLOSED_MESSAGE = (
 
 def _student_result_portal_is_enabled(student=None, exam=None, settings=None):
     settings = settings or get_settings()
+    # An authenticated administrator opening the portal through the controlled
+    # staff bridge may inspect the same student even when public visibility is
+    # closed. The staff session is student-bound and short-lived.
+    if student and staff_access_for_student(student):
+        return True
     cache = getattr(g, "_student_result_visibility_cache", None)
     if cache is None:
         cache = {}
@@ -490,6 +534,29 @@ def student_photo(token):
 
 
 @public_bp.before_request
+def enforce_student_account_scope():
+    """Keep a dedicated account bound to its assigned student."""
+    if not _student_result_portal_endpoint(request.endpoint):
+        return None
+    account = current_student_portal_account()
+    if not account:
+        return None
+    requested_student_id = (
+        request.args.get("student_id")
+        or request.form.get("student_id")
+        or (request.view_args or {}).get("student_code")
+        or ""
+    ).strip()
+    if not requested_student_id:
+        return None
+    student = find_student_by_code(requested_student_id)
+    if student and not student_account_for_student(student):
+        flash("Marka hore ka dooro ardayga portalka visitor-ka.", "warning")
+        return redirect(url_for("public.student_account_select"))
+    return None
+
+
+@public_bp.before_request
 def enforce_student_results_portal_visibility():
     begin_student_audit_request()
     if request.endpoint in {"public.result", "public.result_view", "public.api_result"}:
@@ -713,8 +780,208 @@ def incident_subjects_for_student(student, academic_year_id=None, placement=None
     )
 
 
+@public_bp.post("/student-portal/access/exit")
+@csrf.exempt
+def exit_staff_student_portal():
+    """End the public-cookie view and return to the already-authenticated admin."""
+    marker = end_staff_portal_session()
+    if marker:
+        db.session.add(AuditLog(
+            username=str(marker.get("actor_name") or "admin")[:80],
+            ip_address=request.remote_addr,
+            action="Student Portal Staff Access Ended",
+            details=f"Closed student portal view for {marker.get('student_name', 'student')} ({marker.get('student_code', '-')})",
+        ))
+        db.session.commit()
+    return redirect(url_for("admin.student_portal_access"))
+
+
+def _student_account_safe_next(value):
+    value = (value or "").strip()
+    return value if value.startswith("/") and not value.startswith("//") else None
+
+
+@public_bp.route("/student-account/login", methods=["GET", "POST"])
+def student_account_login():
+    """Sign in to the dedicated visitor account portal."""
+    account = current_student_portal_account()
+    if account:
+        return redirect(url_for("public.student_account_select"))
+
+    next_url = _student_account_safe_next(request.form.get("next") or request.args.get("next"))
+    if request.method == "POST":
+        username = (request.form.get("username") or "").strip().lower()
+        password = request.form.get("password") or ""
+        account = StudentPortalAccount.query.filter_by(username=username).first()
+        if account and account.is_valid() and account.check_password(password):
+            account.failed_attempts = 0
+            account.last_login_at = datetime.utcnow()
+            start_student_account_session(account)
+            db.session.add(AuditLog(
+                username=account.username[:80],
+                ip_address=request.remote_addr,
+                action="Student Portal Account Login",
+                details=f"Visitor account opened the student portal selector: {account.username}",
+            ))
+            db.session.commit()
+            return redirect(next_url or url_for("public.student_account_select"))
+        if account and account.status == "active":
+            account.failed_attempts = int(account.failed_attempts or 0) + 1
+            if account.failed_attempts >= 8:
+                account.status = "locked"
+            db.session.commit()
+        flash("Username-ka ama password-ku waa khalad, ama account-ku ma shaqaynayo.", "danger")
+    return render_template(
+        "student_account_login.html",
+        next_url=next_url or "",
+    )
+
+
+@public_bp.route("/student-account/select", methods=["GET", "POST"])
+def student_account_select():
+    """Let an authenticated visitor choose the student portal to inspect."""
+    account = current_student_portal_account()
+    if not account:
+        return redirect(url_for("public.student_account_login", next=request.full_path.rstrip("?")))
+
+    current_year = AcademicYear.query.filter_by(is_current=True).order_by(AcademicYear.id.desc()).first()
+    selected_level_id = request.args.get("level_id", type=int) or request.form.get("level_id", type=int)
+    selected_class_id = request.args.get("class_id", type=int) or request.form.get("class_id", type=int)
+    search = (request.args.get("q") or request.form.get("q") or "").strip()
+    levels = (
+        AcademicYearLevel.query.filter_by(academic_year_id=current_year.id, is_active=True)
+        .order_by(AcademicYearLevel.sort_order, AcademicYearLevel.name)
+        .all()
+        if current_year else []
+    )
+    selected_level = db.session.get(AcademicYearLevel, selected_level_id) if selected_level_id else None
+    if selected_level and (not current_year or selected_level.academic_year_id != current_year.id):
+        selected_level = None
+        selected_level_id = None
+    classes_query = (
+        AcademicYearClass.query
+        .join(AcademicYearLevel, AcademicYearLevel.id == AcademicYearClass.academic_year_level_id)
+        .filter(AcademicYearLevel.academic_year_id == current_year.id, AcademicYearClass.is_active.is_(True))
+        if current_year else AcademicYearClass.query.filter(db.false())
+    )
+    if selected_level:
+        classes_query = classes_query.filter(AcademicYearClass.academic_year_level_id == selected_level.id)
+    classes = classes_query.order_by(AcademicYearClass.sort_order, AcademicYearClass.name).all()
+    selected_class = db.session.get(AcademicYearClass, selected_class_id) if selected_class_id else None
+    if selected_class and (
+        not current_year
+        or not selected_class.academic_year_level
+        or selected_class.academic_year_level.academic_year_id != current_year.id
+        or (selected_level_id and selected_class.academic_year_level_id != selected_level_id)
+    ):
+        selected_class = None
+        selected_class_id = None
+
+    if current_year:
+        query = student_enrollment_scope_query(
+            current_year.id,
+            academic_year_level_id=selected_level.id if selected_level else None,
+            academic_year_class_id=selected_class.id if selected_class else None,
+        ).filter(Student.is_active.is_(True))
+    else:
+        query = Student.query.filter(Student.is_active.is_(True))
+    if search:
+        term = f"%{search}%"
+        query = query.filter(or_(Student.full_name.ilike(term), Student.student_code.ilike(term)))
+
+    if request.method == "POST":
+        student_id = request.form.get("student_id", type=int)
+        student = query.filter(Student.id == student_id).first() if student_id else None
+        if not student:
+            flash("Dooro arday ku jira Heerka iyo Fasalka la doortay.", "danger")
+        else:
+            select_student_for_account(student)
+            db.session.add(AuditLog(
+                username=account.username[:80],
+                ip_address=request.remote_addr,
+                action="Student Portal Account Student Selected",
+                details=f"Selected {student.full_name} ({student.student_code}) from the visitor portal selector",
+            ))
+            db.session.commit()
+            return redirect(url_for("public.result", student_id=student.student_code))
+
+    students = query.distinct().order_by(Student.full_name.asc(), Student.student_code.asc()).limit(300).all()
+    rows = []
+    for student in students:
+        placement = enrollment_placement_for_student(student, current_year.id) if current_year else None
+        placement = placement or {}
+        scoped_class = None
+        enrollment = placement.get("enrollment")
+        if enrollment and enrollment.academic_year_class:
+            scoped_class = enrollment.academic_year_class
+        elif placement.get("academic_year_class_id"):
+            scoped_class = db.session.get(AcademicYearClass, placement["academic_year_class_id"])
+        shift_labels = {"morning": "Subax", "afternoon": "Galab"}
+        rows.append({
+            "student": student,
+            "level_name": placement.get("level_name") or student.level or "-",
+            "class_name": placement.get("class_name") or "-",
+            "mother_name": student.mother_name or "-",
+            "shift_name": shift_labels.get((scoped_class.school_shift if scoped_class else "") or "", "-")
+                if scoped_class else "-",
+        })
+    return render_template(
+        "student_account_select.html",
+        account=account,
+        current_year=current_year,
+        rows=rows,
+        levels=levels,
+        classes=classes,
+        search=search,
+        selected_level_id=selected_level_id,
+        selected_class_id=selected_class_id,
+    )
+
+
+@public_bp.post("/student-account/logout")
+def student_account_logout():
+    account = current_student_portal_account()
+    marker = end_student_account_session()
+    if account:
+        account.last_logout_at = datetime.utcnow()
+        db.session.add(AuditLog(
+            username=account.username[:80],
+            ip_address=request.remote_addr,
+            action="Student Portal Account Logout",
+            details=f"Visitor account closed the student portal: {account.username}",
+        ))
+        db.session.commit()
+    elif marker:
+        db.session.commit()
+    return redirect(url_for("public.student_account_login"))
+
+
+@public_bp.get("/student-portal/access/<string:token>")
+def student_staff_portal_bridge(token):
+    """Consume the one-time admin handoff and enter the existing student portal."""
+    record = consume_staff_access(token)
+    if not record or not record.student or not record.student.is_active:
+        abort(403, description="Xiriirka gelitaanka maamulka wuu dhacay ama hore ayaa loo isticmaalay.")
+    student = start_staff_portal_session(record)
+    if not student:
+        abort(403)
+    actor_name = record.granted_by.full_name if record.granted_by else "Maamulka"
+    actor_username = record.granted_by.username if record.granted_by else actor_name
+    db.session.add(AuditLog(
+        username=str(actor_username)[:80],
+        ip_address=request.remote_addr,
+        action="Student Portal Staff Access Started",
+        details=f"Opened student portal for {student.full_name} ({student.student_code}) as {actor_name}",
+    ))
+    db.session.commit()
+    return redirect(url_for("public.result", student_id=student.student_code))
+
+
 @public_bp.route("/")
 def portal():
+    account = current_student_portal_account()
+    if account:
+        return redirect(url_for("public.student_account_select"))
     return render_template(
         "portal.html",
         settings=get_settings(),
@@ -922,7 +1189,7 @@ def result():
         )
         if requested_exam:
             required_year_id = requested_exam.academic_year_id
-    if access_code_required(student, settings, required_year_id) and not is_verified(student):
+    if access_code_required(student, settings, required_year_id) and not portal_access_is_authorized(student):
         session.pop("student_portal_notification_student_id", None)
         return render_template(
             "portal.html",
@@ -1134,7 +1401,7 @@ def result_view(student_code, exam_id):
         ), 403
 
     exam = _published_exam_for_student(student, exam_id) or abort(404)
-    if access_code_required(student, settings, exam.academic_year_id) and not is_verified(student):
+    if access_code_required(student, settings, exam.academic_year_id) and not portal_access_is_authorized(student):
         return render_template(
             "portal.html",
             settings=settings,
@@ -1265,7 +1532,7 @@ def _render_portal_behavior_report(
     if student.is_result_locked:
         abort(403)
     exam = _published_exam_for_student(student, exam_id) or abort(404)
-    if access_code_required(student, get_settings(), exam.academic_year_id) and not is_verified(student):
+    if access_code_required(student, get_settings(), exam.academic_year_id) and not portal_access_is_authorized(student):
         abort(403)
     enrollment, report = _portal_behavior_report_scope(student, exam, config_id, session_id)
 
@@ -1424,7 +1691,7 @@ def print_report(student_code):
         ), 403
 
     exam = _published_exam_for_student(student, requested_exam_id) or abort(404)
-    if access_code_required(student, settings, exam.academic_year_id) and not is_verified(student):
+    if access_code_required(student, settings, exam.academic_year_id) and not portal_access_is_authorized(student):
         return render_template(
             "portal.html",
             settings=settings,
@@ -1721,7 +1988,7 @@ def download_report(student_code):
         ), 403
 
     exam = _published_exam_for_student(student, requested_exam_id) or abort(404)
-    if access_code_required(student, settings, exam.academic_year_id) and not is_verified(student):
+    if access_code_required(student, settings, exam.academic_year_id) and not portal_access_is_authorized(student):
         return render_template(
             "portal.html",
             settings=settings,
@@ -1780,7 +2047,7 @@ def download_report_image(student_code):
         ), 403
 
     exam = _published_exam_for_student(student, requested_exam_id) or abort(404)
-    if access_code_required(student, settings, exam.academic_year_id) and not is_verified(student):
+    if access_code_required(student, settings, exam.academic_year_id) and not portal_access_is_authorized(student):
         return render_template(
             "portal.html",
             settings=settings,
@@ -1869,7 +2136,7 @@ def api_result(student_code):
         return jsonify({"ok": False, "message": "No published result."}), 404
 
     settings = get_settings()
-    if access_code_required(student, settings, exam.academic_year_id) and not is_verified(student):
+    if access_code_required(student, settings, exam.academic_year_id) and not portal_access_is_authorized(student):
         return jsonify({"ok": False, "message": "Student access verification is required."}), 403
 
     payload = result_payload(student, exam=exam, public_only=True)
@@ -1980,7 +2247,9 @@ def _feedback_context_from_request():
     # still required; only an authenticated admin may inspect that context.
     if not has_published_result and not current_user.is_authenticated:
         return None, None, (jsonify(ok=False, message="Natiijadan looma heli karo Falcelin."), 404)
-    if student and exam and access_code_required(student, get_settings(), exam.academic_year_id) and not is_verified(student):
+    if student and staff_access_for_student(student) and request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        return None, None, (jsonify(ok=False, message="Aragtida maamulka waa akhris-keliya."), 403)
+    if student and exam and access_code_required(student, get_settings(), exam.academic_year_id) and not portal_access_is_authorized(student):
         return None, None, (jsonify(ok=False, message="Marka hore xaqiiji lambarka sireed ee ardayga."), 403)
     return student, exam, None
 
@@ -2437,7 +2706,7 @@ def api_top_students(student_code):
         return jsonify(ok=False, message="Published examination not found."), 404
 
     settings = get_settings()
-    if access_code_required(student, settings, exam.academic_year_id) and not is_verified(student):
+    if access_code_required(student, settings, exam.academic_year_id) and not portal_access_is_authorized(student):
         return jsonify(ok=False, message="Student access verification is required."), 403
 
     placement = resolve_student_academic_context(student, exam.academic_year_id)

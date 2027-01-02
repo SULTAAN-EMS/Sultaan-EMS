@@ -1733,8 +1733,7 @@ class StudentPortalAccessCode(TimestampMixin, db.Model):
     student_id = db.Column(
         db.Integer,
         db.ForeignKey("students.id", ondelete="CASCADE"),
-        nullable=False,
-        unique=True,
+        nullable=True,
         index=True,
     )
     code_value = db.Column(db.String(4), nullable=False, unique=True, index=True)
@@ -1798,6 +1797,115 @@ class StudentPortalAccessPolicy(TimestampMixin, db.Model):
     academic_year_class = db.relationship("AcademicYearClass")
     created_by = db.relationship("User", foreign_keys=[created_by_id])
     updated_by = db.relationship("User", foreign_keys=[updated_by_id])
+
+
+class StudentPortalStaffAccess(TimestampMixin, db.Model):
+    """One short-lived, single-use bridge from an authenticated admin to a student portal."""
+
+    __tablename__ = "student_portal_staff_access"
+
+    id = db.Column(db.Integer, primary_key=True)
+    token_hash = db.Column(db.String(64), nullable=False, unique=True, index=True)
+    student_id = db.Column(
+        db.Integer,
+        db.ForeignKey("students.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    granted_by_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    expires_at = db.Column(db.DateTime, nullable=False, index=True)
+    used_at = db.Column(db.DateTime, nullable=True, index=True)
+    revoked_at = db.Column(db.DateTime, nullable=True, index=True)
+    source_ip = db.Column(db.String(80), nullable=True)
+
+    student = db.relationship("Student")
+    granted_by = db.relationship("User")
+
+    __table_args__ = (
+        db.Index(
+            "idx_student_portal_staff_access_student_time",
+            "student_id",
+            "created_at",
+        ),
+    )
+
+
+class StudentPortalAccount(TimestampMixin, db.Model):
+    """Credentials for a visitor account that selects a student per visit."""
+
+    __tablename__ = "student_portal_accounts"
+
+    STATUS_VALUES = ("active", "inactive", "locked")
+
+    id = db.Column(db.Integer, primary_key=True)
+    username = db.Column(db.String(80), unique=True, nullable=False, index=True)
+    password_hash = db.Column(db.String(255), nullable=False)
+    full_name = db.Column(db.String(180), nullable=False)
+    photo_path = db.Column(db.String(500), nullable=True)
+    student_id = db.Column(
+        db.Integer,
+        db.ForeignKey("students.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    status = db.Column(db.String(20), nullable=False, default="active", index=True)
+    last_login_at = db.Column(db.DateTime, nullable=True)
+    last_logout_at = db.Column(db.DateTime, nullable=True)
+    failed_attempts = db.Column(db.Integer, nullable=False, default=0)
+    created_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+    student = db.relationship(
+        "Student",
+        backref=db.backref("student_portal_accounts", lazy="dynamic"),
+        passive_deletes=True,
+    )
+    created_by = db.relationship("User", foreign_keys=[created_by_id])
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('active', 'inactive', 'locked')",
+            name="ck_student_portal_account_status",
+        ),
+    )
+
+    def set_password(self, password):
+        self.password_hash = generate_password_hash(password)
+
+    def check_password(self, password):
+        return bool(self.password_hash) and check_password_hash(self.password_hash, password)
+
+    def is_valid(self):
+        return self.status == "active"
+
+
+class StudentPortalPasswordHistory(TimestampMixin, db.Model):
+    """Previously used password hashes for one dedicated portal account."""
+
+    __tablename__ = "student_portal_password_history"
+
+    id = db.Column(db.Integer, primary_key=True)
+    account_id = db.Column(
+        db.Integer,
+        db.ForeignKey("student_portal_accounts.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    password_hash = db.Column(db.String(255), nullable=False)
+
+    account = db.relationship(
+        "StudentPortalAccount",
+        backref=db.backref(
+            "password_history",
+            lazy="select",
+            cascade="all, delete-orphan",
+            order_by="StudentPortalPasswordHistory.created_at",
+        ),
+    )
 
 
 class StudentResultsVisibilityRule(TimestampMixin, db.Model):

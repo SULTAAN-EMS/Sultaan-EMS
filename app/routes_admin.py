@@ -10,6 +10,7 @@ from openpyxl import Workbook
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import joinedload
+from werkzeug.security import check_password_hash
 from werkzeug.utils import secure_filename
 
 from . import db
@@ -61,6 +62,8 @@ from .promotion_service import (
     verify_promotion_rule_persistence,
 )
 from .student_results_portal import result_portal_shift_states
+from .student_staff_access import issue_staff_access
+from .models import StudentPortalAccount, StudentPortalPasswordHistory
 from .workspace_context import WORKSPACE_SSN, current_workspace, set_current_workspace
 
 admin_bp = Blueprint("admin", __name__)
@@ -192,6 +195,342 @@ def require_login():
     if current_workspace() == WORKSPACE_SSN and request.endpoint != "admin.switch_workspace":
         return redirect(url_for("ssn_exam.index"))
     enforce_endpoint_permission()
+
+
+@admin_bp.route("/student-portal-access")
+def student_portal_access():
+    """Choose one active student and open the existing portal as a read-only admin view."""
+    search = request.args.get("q", "").strip()
+    selected_level_id = request.args.get("level_id", type=int)
+    selected_class_id = request.args.get("class_id", type=int)
+    current_year = AcademicYear.query.filter_by(is_current=True).order_by(AcademicYear.id.desc()).first()
+    levels = (
+        AcademicYearLevel.query.filter_by(academic_year_id=current_year.id, is_active=True)
+        .order_by(AcademicYearLevel.sort_order, AcademicYearLevel.name)
+        .all()
+        if current_year else []
+    )
+    selected_level = db.session.get(AcademicYearLevel, selected_level_id) if selected_level_id else None
+    if selected_level and (not current_year or selected_level.academic_year_id != current_year.id):
+        selected_level = None
+        selected_level_id = None
+    classes_query = (
+        AcademicYearClass.query
+        .join(AcademicYearLevel, AcademicYearLevel.id == AcademicYearClass.academic_year_level_id)
+        .filter(AcademicYearLevel.academic_year_id == current_year.id, AcademicYearClass.is_active.is_(True))
+        if current_year else AcademicYearClass.query.filter(db.false())
+    )
+    if selected_level:
+        classes_query = classes_query.filter(AcademicYearClass.academic_year_level_id == selected_level.id)
+    classes = classes_query.order_by(AcademicYearClass.sort_order, AcademicYearClass.name).all()
+    selected_class = db.session.get(AcademicYearClass, selected_class_id) if selected_class_id else None
+    if selected_class and (
+        not current_year
+        or not selected_class.academic_year_level
+        or selected_class.academic_year_level.academic_year_id != current_year.id
+        or (selected_level_id and selected_class.academic_year_level_id != selected_level_id)
+    ):
+        selected_class = None
+        selected_class_id = None
+
+    if current_year:
+        query = student_enrollment_scope_query(
+            current_year.id,
+            academic_year_level_id=selected_level.id if selected_level else None,
+            academic_year_class_id=selected_class.id if selected_class else None,
+        ).filter(Student.is_active.is_(True))
+    else:
+        query = Student.query.filter(Student.is_active.is_(True))
+    if search:
+        term = f"%{search}%"
+        query = query.filter(
+            or_(
+                Student.full_name.ilike(term),
+                Student.student_code.ilike(term),
+                Student.mother_name.ilike(term),
+            )
+        )
+    total = query.distinct().count()
+    students = (
+        query.distinct()
+        .order_by(Student.full_name.asc(), Student.student_code.asc())
+        .limit(200)
+        .all()
+    )
+    rows = []
+    for student in students:
+        placement = enrollment_placement_for_student(student, current_year.id) if current_year else None
+        rows.append({
+            "student": student,
+            "level_name": (placement or {}).get("level_name") or student.level or "-",
+            "class_name": (placement or {}).get("class_name") or "-",
+        })
+    return render_template(
+        "admin/student_portal_access.html",
+        rows=rows,
+        total=total,
+        search=search,
+        current_year=current_year,
+        levels=levels,
+        classes=classes,
+        selected_level_id=selected_level_id,
+        selected_class_id=selected_class_id,
+    )
+
+
+@admin_bp.post("/student-portal-access/<int:student_id>/open")
+def open_student_portal_access(student_id):
+    """Issue a short-lived one-time handoff to the existing student portal."""
+    student = db.session.get(Student, student_id)
+    if not student or not student.is_active:
+        abort(404)
+    raw_token, _record = issue_staff_access(
+        student_id=student.id,
+        granted_by_id=current_user.id,
+        source_ip=request.remote_addr,
+    )
+    audit(
+        "Student Portal Staff Access Issued",
+        f"Admin {current_user.username} opened student portal for {student.full_name} ({student.student_code})",
+    )
+    db.session.commit()
+    return redirect(url_for(
+        "public.student_staff_portal_bridge",
+        token=raw_token,
+    ))
+
+
+def _student_portal_account_password_error(password):
+    password = str(password or "")
+    if len(password) < 4:
+        return "Password-ku waa inuu ka kooban yahay ugu yaraan 4 xaraf ama tiro."
+    if not password.isalnum():
+        return "Password-ku wuxuu isticmaali karaa xarfo iyo tirooyin oo keliya."
+    return None
+
+
+def _student_portal_password_was_used(account, password):
+    if not password:
+        return False
+    if account and account.check_password(password):
+        return True
+    return any(
+        check_password_hash(history.password_hash, password)
+        for history in StudentPortalPasswordHistory.query.all()
+    )
+
+
+def _student_portal_account_rows(search=""):
+    query = StudentPortalAccount.query.options(joinedload(StudentPortalAccount.student))
+    if search:
+        term = f"%{search}%"
+        query = query.outerjoin(Student).filter(
+            or_(
+                StudentPortalAccount.username.ilike(term),
+                StudentPortalAccount.full_name.ilike(term),
+                Student.full_name.ilike(term),
+                Student.student_code.ilike(term),
+            )
+        )
+    return query.order_by(StudentPortalAccount.created_at.desc()).all()
+
+
+@admin_bp.route("/student-portal-accounts", methods=["GET", "POST"])
+def student_portal_accounts():
+    """Manage visitor credentials for the student portal selector."""
+    password_reveal = None
+    search = request.args.get("q", "").strip()
+    if request.method == "POST":
+        username = (request.form.get("username") or "").strip().lower()
+        account_name = (request.form.get("account_name") or "").strip()
+        password = request.form.get("password") or ""
+        password_confirm = request.form.get("password_confirm") or ""
+        account_photo = request.files.get("account_photo")
+        password_error = _student_portal_account_password_error(password)
+        photo_error = None
+        if account_photo and account_photo.filename and not allowed_file(account_photo.filename, ALLOWED_PHOTOS):
+            photo_error = "Sawirka waa inuu noqdaa JPG, JPEG, PNG ama WEBP."
+        if len(username) < 3 or not username.replace("_", "").replace("-", "").isalnum():
+            flash("Username-ku waa inuu ka kooban yahay ugu yaraan 3 xaraf ama tiro.", "danger")
+        elif password_error:
+            flash(password_error, "danger")
+        elif password != password_confirm:
+            flash("Labada password waa inay isku mid noqdaan.", "danger")
+        elif _student_portal_password_was_used(None, password):
+            flash("Password-kan hore ayaa loogu isticmaalay account kale. Dooro password cusub.", "danger")
+        elif photo_error:
+            flash(photo_error, "danger")
+        elif StudentPortalAccount.query.filter_by(username=username).first():
+            flash("Username-kan hore ayaa loogu isticmaalay student portal account.", "danger")
+        elif User.query.filter_by(username=username).first():
+            flash("Username-kan wuxuu hore ugu jiraa accounts-ka maamulka.", "danger")
+        else:
+            photo_path = None
+            if account_photo and account_photo.filename:
+                try:
+                    photo_path = upload_image(account_photo, "school/student-portal-accounts")
+                except Exception:
+                    current_app.logger.exception("Student portal account photo upload failed")
+                    flash("Sawirka lama kaydin karin. Fadlan mar kale isku day.", "danger")
+                    return redirect(url_for("admin.student_portal_accounts", q=search))
+            account = StudentPortalAccount(
+                username=username,
+                full_name=account_name or "Visitor Portal Account",
+                photo_path=photo_path,
+                status="active",
+                created_by_id=current_user.id,
+            )
+            account.set_password(password)
+            db.session.add(account)
+            db.session.flush()
+            db.session.add(StudentPortalPasswordHistory(
+                account_id=account.id,
+                password_hash=account.password_hash,
+            ))
+            db.session.add(AuditLog(
+                username=current_user.username[:80],
+                ip_address=request.remote_addr,
+                action="Student Portal Account Created",
+                details=f"Created global visitor account {username} for the student portal",
+            ))
+            db.session.commit()
+            password_reveal = {
+                "username": username,
+                "password": password,
+                "account_name": account.full_name,
+            }
+            flash("Student portal account waa la sameeyey.", "success")
+
+    return render_template(
+        "admin/student_portal_accounts.html",
+        accounts=_student_portal_account_rows(search),
+        search=search,
+        password_reveal=password_reveal,
+    )
+
+
+@admin_bp.post("/student-portal-accounts/<int:account_id>/edit")
+def edit_student_portal_account(account_id):
+    account = db.session.get(StudentPortalAccount, account_id) or abort(404)
+    full_name = (request.form.get("full_name") or "").strip()
+    username = (request.form.get("username") or "").strip().lower()
+    account_photo = request.files.get("account_photo")
+
+    photo_error = None
+    if account_photo and account_photo.filename and not allowed_file(account_photo.filename, ALLOWED_PHOTOS):
+        photo_error = "Sawirka waa inuu noqdaa JPG, JPEG, PNG ama WEBP."
+    if not full_name:
+        flash("Magaca qofka waa lama huraan.", "danger")
+    elif len(username) < 3 or not username.replace("_", "").replace("-", "").isalnum():
+        flash("Username-ku waa inuu ka kooban yahay ugu yaraan 3 xaraf ama tiro.", "danger")
+    elif StudentPortalAccount.query.filter(
+        StudentPortalAccount.username == username,
+        StudentPortalAccount.id != account.id,
+    ).first():
+        flash("Username-kan hore ayaa loogu isticmaalay student portal account.", "danger")
+    elif User.query.filter_by(username=username).first():
+        flash("Username-kan wuxuu hore ugu jiraa accounts-ka maamulka.", "danger")
+    elif photo_error:
+        flash(photo_error, "danger")
+    else:
+        photo_path = account.photo_path
+        if account_photo and account_photo.filename:
+            try:
+                photo_path = upload_image(account_photo, "school/student-portal-accounts")
+            except Exception:
+                current_app.logger.exception("Student portal account photo update failed")
+                flash("Sawirka lama kaydin karin. Fadlan mar kale isku day.", "danger")
+                return redirect(url_for("admin.student_portal_accounts"))
+        old_username = account.username
+        account.full_name = full_name
+        account.username = username
+        account.photo_path = photo_path
+        db.session.add(AuditLog(
+            username=current_user.username[:80],
+            ip_address=request.remote_addr,
+            action="Student Portal Account Updated",
+            details=f"Updated visitor account {old_username} to {username}",
+        ))
+        db.session.commit()
+        flash("Xogta account-ka waa la cusbooneysiiyey.", "success")
+    return redirect(url_for("admin.student_portal_accounts"))
+
+
+@admin_bp.post("/student-portal-accounts/<int:account_id>/password")
+def reset_student_portal_account_password(account_id):
+    account = db.session.get(StudentPortalAccount, account_id) or abort(404)
+    password = request.form.get("password") or ""
+    password_confirm = request.form.get("password_confirm") or ""
+    error = _student_portal_account_password_error(password)
+    if error:
+        flash(error, "danger")
+    elif password != password_confirm:
+        flash("Labada password waa inay isku mid noqdaan.", "danger")
+    elif _student_portal_password_was_used(account, password):
+        flash("Password-kan account-kan hore ayaa loogu isticmaalay. Dooro password cusub.", "danger")
+    else:
+        account.set_password(password)
+        account.failed_attempts = 0
+        account.status = "active"
+        db.session.add(StudentPortalPasswordHistory(
+            account_id=account.id,
+            password_hash=account.password_hash,
+        ))
+        db.session.add(AuditLog(
+            username=current_user.username[:80],
+            ip_address=request.remote_addr,
+            action="Student Portal Account Password Reset",
+            details=f"Reset password for visitor account {account.username}",
+        ))
+        db.session.commit()
+        flash("Password-ka account-ka waa la cusbooneysiiyey.", "success")
+    return redirect(url_for("admin.student_portal_accounts"))
+
+
+@admin_bp.post("/student-portal-accounts/<int:account_id>/password-availability")
+def student_portal_account_password_availability(account_id):
+    account = db.session.get(StudentPortalAccount, account_id) or abort(404)
+    password = request.form.get("password") or ""
+    error = _student_portal_account_password_error(password)
+    if error:
+        return jsonify({"available": False, "message": error})
+    if _student_portal_password_was_used(account, password):
+        return jsonify({
+            "available": False,
+            "message": "Password-kan hore ayaa loogu isticmaalay account-kan.",
+        })
+    return jsonify({"available": True, "message": "Password-kan waa diyaar."})
+
+
+@admin_bp.post("/student-portal-accounts/password-availability")
+def student_portal_new_password_availability():
+    password = request.form.get("password") or ""
+    error = _student_portal_account_password_error(password)
+    if error:
+        return jsonify({"available": False, "message": error})
+    if _student_portal_password_was_used(None, password):
+        return jsonify({
+            "available": False,
+            "message": "Password-kan hore ayaa loogu isticmaalay account kale.",
+        })
+    return jsonify({"available": True, "message": "Password-kan waa diyaar."})
+
+
+@admin_bp.post("/student-portal-accounts/<int:account_id>/status")
+def toggle_student_portal_account_status(account_id):
+    account = db.session.get(StudentPortalAccount, account_id) or abort(404)
+    account.status = "inactive" if account.status == "active" else "active"
+    if account.status == "active":
+        account.failed_attempts = 0
+    db.session.add(AuditLog(
+        username=current_user.username[:80],
+        ip_address=request.remote_addr,
+        action="Student Portal Account Status Changed",
+        details=f"Set {account.username} status to {account.status}",
+    ))
+    db.session.commit()
+    flash("Xaaladda account-ka waa la cusbooneysiiyey.", "success")
+    return redirect(url_for("admin.student_portal_accounts"))
 
 
 @admin_bp.post("/workspace/switch")

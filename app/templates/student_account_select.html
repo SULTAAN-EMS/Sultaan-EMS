@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Portalka Ardayga{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/student-account-portal.css', v='student-account-portal-v9') }}">
+{% endblock %}
+{% block body_class %}student-account-selector-body{% endblock %}
+{% block content %}
+{% set school_logo = ui_settings.logo_path or ui_settings.admin_logo_path or url_for('static', filename='images/taysiir-school-icon-1922.png') %}
+{% set school_name_ar = ui_settings.school_name_ar or 'مدارس تيسير العالمية' %}
+{% set school_name_so = ui_settings.school_name_so or ui_settings.school_name or 'Dugsiyada Caalamiga ah ee Taysiir' %}
+{% set school_name_en = ui_settings.school_name or 'Taysiir International Schools' %}
+{% set counts = namespace(male=0, female=0) %}
+{% for row in rows %}
+  {% set gender = (row.student.gender or '')|lower|trim %}
+  {% if gender in ['m', 'male', 'lab', 'wiil'] %}{% set counts.male = counts.male + 1 %}{% elif gender in ['f', 'female', 'dhedig', 'gabar'] %}{% set counts.female = counts.female + 1 %}{% endif %}
+{% endfor %}
+<main class="student-account-selector">
+  <header class="student-account-selector__top">
+    <img class="student-account-selector__logo" src="{{ asset_url(school_logo) }}" alt="{{ school_name_en }}" width="48" height="48" onerror="this.onerror=null;this.src='{{ url_for('static', filename='images/taysiir-school-icon-1922.png') }}';">
+    <div class="student-account-selector__school">
+      <strong class="student-account-selector__school-arabic" lang="ar" dir="rtl">{{ school_name_ar }}</strong>
+      <span lang="so">{{ school_name_so }}</span>
+      <span lang="en">{{ school_name_en }}</span>
+    </div>
+    <form method="post" action="{{ url_for('public.student_account_logout') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="student-account-selector__logout" aria-label="Ka bax" title="Ka bax"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i></button>
+    </form>
+  </header>
+  <h1 class="student-account-selector__title"><i class="fa-solid fa-link" aria-hidden="true"></i><span>WAAXDA KU XIDHIDDA TOOSKA AH EE WEBSITE-KA ARDEYGA</span></h1>
+  {% set account_photo = account.photo_path or (account.student.photo_path if account.student and account.student.photo_path else '') %}
+  <article class="student-account-selector__viewer">
+    <span class="student-account-selector__viewer-avatar">
+      {% if account_photo %}
+        <img src="{{ asset_url(account_photo) }}" alt="{{ account.full_name }}" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+        <span hidden>{{ account.full_name[:1]|upper }}</span>
+      {% else %}
+        <span>{{ account.full_name[:1]|upper }}</span>
+      {% endif %}
+    </span>
+    <div class="student-account-selector__viewer-copy">
+      <strong class="student-account-selector__welcome"><i class="fa-solid fa-hand-wave" aria-hidden="true"></i><span class="student-account-selector__welcome-typewriter">Soo dhawoow, <b class="student-account-selector__welcome-name">{{ account.full_name }}</b></span></strong>
+    </div>
+    <i class="fa-solid fa-shield-halved student-account-selector__viewer-mark" aria-hidden="true"></i>
+  </article>
+  <form class="student-account-selector__filters" method="get" action="{{ url_for('public.student_account_select') }}">
+    <label class="student-account-selector__search"><span class="sr-only">Raadi arday</span><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" name="q" value="{{ search }}" placeholder="Magaca ama student ID" aria-label="Raadi arday"></label>
+    <div class="student-account-selector__two">
+      <label><span class="sr-only">Heerka</span><select name="level_id" aria-label="Heerka" onchange="this.form.submit()"><option value="">Dhammaan heerarka</option>{% for level in levels %}<option value="{{ level.id }}" {% if selected_level_id == level.id %}selected{% endif %}>{{ level.name }}</option>{% endfor %}</select></label>
+      <label><span class="sr-only">Fasalka</span><select name="class_id" aria-label="Fasalka" onchange="this.form.submit()"><option value="">Dhammaan fasallada</option>{% for school_class in classes %}<option value="{{ school_class.id }}" {% if selected_class_id == school_class.id %}selected{% endif %}>{{ school_class.name }}{% if school_class.academic_year_level %} · {{ school_class.academic_year_level.name }}{% endif %}</option>{% endfor %}</select></label>
+    </div>
+    <button type="submit" class="student-account-selector__hidden-submit">Shaandhee</button>
+  </form>
+  <div class="student-account-selector__count" aria-live="polite">
+    <span><i class="fa-solid fa-users" aria-hidden="true"></i> Guud: <b>{{ rows|length }}</b></span>
+    <span><i class="fa-solid fa-person" aria-hidden="true"></i> Lab: <b>{{ counts.male }}</b></span>
+    <span><i class="fa-solid fa-person-dress" aria-hidden="true"></i> Dhedig: <b>{{ counts.female }}</b></span>
+  </div>
+  <div class="student-account-selector__list">
+    {% for row in rows %}
+      <article class="student-account-selector__student">
+        <div class="student-account-selector__row">
+          <span class="student-account-selector__avatar">{% if row.student.photo_path %}<img src="{{ asset_url(row.student.photo_path) }}" alt="{{ row.student.full_name }}" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><i class="fa-solid fa-camera" aria-hidden="true" hidden></i>{% else %}<i class="fa-solid fa-camera" aria-hidden="true"></i><small>Sawir</small>{% endif %}</span>
+          <div class="student-account-selector__info">
+            <div class="student-account-selector__name"><span class="student-account-selector__number">{{ loop.index }}</span><strong>{{ row.student.full_name }}</strong></div>
+            <div class="student-account-selector__tags"><span><i class="fa-solid fa-person" aria-hidden="true"></i>Hooyo: {{ row.mother_name }}</span></div>
+            <div class="student-account-selector__tags student-account-selector__tags--one"><span><i class="fa-solid fa-id-card" aria-hidden="true"></i>ID: {{ row.student.student_code }}</span><span><i class="fa-solid fa-clock" aria-hidden="true"></i>Gelinka: {{ row.shift_name }}</span></div>
+            <div class="student-account-selector__tags student-account-selector__tags--meta"><span><i class="fa-solid fa-layer-group" aria-hidden="true"></i>Heerka: {{ row.level_name }}</span><span><i class="fa-solid fa-chalkboard" aria-hidden="true"></i>Fasalka: {{ row.class_name if row.class_name and row.class_name != '-' else '...' }}</span></div>
+          </div>
+        </div>
+        <form method="post" action="{{ url_for('public.student_account_select') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="student_id" value="{{ row.student.id }}">
+          <input type="hidden" name="level_id" value="{{ selected_level_id or '' }}">
+          <input type="hidden" name="class_id" value="{{ selected_class_id or '' }}">
+          <input type="hidden" name="q" value="{{ search }}">
+          <button type="submit" class="student-account-selector__open"><span>Fur portalka</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+        </form>
+      </article>
+    {% else %}
+      <div class="student-account-selector__empty"><i class="fa-solid fa-user-slash" aria-hidden="true"></i><strong>Arday lama helin</strong><span>Dooro heer ama fasal kale, ama beddel raadinta.</span></div>
+    {% endfor %}
+  </div>
+</main>
+<style>
+  .student-account-selector{width:min(440px,100%);min-height:100dvh;margin:0 auto;padding:18px 16px 34px;background:#fff8ee;color:#3a1c10}
+  .student-account-selector__top{display:flex;align-items:center;gap:12px;font-size:13px}.student-account-selector__top>form{margin-left:auto}.student-account-selector__logo{flex:0 0 48px;width:48px;height:48px;padding:5px;border-radius:18px;background:#fff;object-fit:contain;box-shadow:0 4px 12px #8a2e1214}.student-account-selector__school{display:flex;flex:1;min-width:0;flex-direction:column;gap:2px;line-height:1.3}.student-account-selector__school strong,.student-account-selector__school span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.student-account-selector__school strong{font-size:.82rem}.student-account-selector__school span{color:#8a2e12;font-size:.7rem;font-weight:600}
+  .student-account-selector__logout{display:grid;place-items:center;width:42px;height:42px;border:0;border-radius:14px;background:linear-gradient(135deg,#b8431f,#8a2e12);color:#fff;box-shadow:0 8px 18px #8a2e1238;cursor:pointer}.student-account-selector>h1{margin:16px 0 2px;font-size:27px;line-height:1.15}.student-account-selector__year{font-size:13px;color:#8a2e12;font-weight:700}
+  .student-account-selector__filters{display:grid;gap:10px;margin-top:16px}.student-account-selector__search{display:flex;align-items:center;gap:9px;height:52px;padding:0 16px;border:1.5px solid #e4c9b8;border-radius:16px;background:#fff}.student-account-selector__search>i{color:#b8431f}.student-account-selector__search input{width:100%;min-width:0;height:100%;border:0;outline:0;background:transparent;color:#3a1c10;font:inherit}.student-account-selector__two{display:flex;gap:10px}.student-account-selector__two label{flex:1;min-width:0}.student-account-selector__two select{width:100%;height:52px;padding:0 12px;border:1.5px solid #e4c9b8;border-radius:16px;background:#fff;color:#3a1c10;font:inherit;outline:0}.student-account-selector__two select:focus,.student-account-selector__search:focus-within{border-color:#b8431f;box-shadow:0 0 0 3px #b8431f22}.student-account-selector__hidden-submit{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  .student-account-selector__count{display:flex;gap:6px;margin-top:12px}.student-account-selector__count span{display:flex;flex:1;align-items:center;justify-content:center;gap:5px;min-width:0;padding:10px 4px;border:1px solid #ead8c6;border-radius:12px;background:#fff;font-size:12px;white-space:nowrap}.student-account-selector__count span:nth-child(2) i{color:#1d5fd1}.student-account-selector__count span:nth-child(3) i{color:#a8235a}
+  .student-account-selector__list{display:flex;flex-direction:column;gap:12px;margin-top:12px}.student-account-selector__student{display:flex;flex-direction:column;gap:12px;padding:14px;border:1px solid #ead8c6;border-left:6px solid #8a2e12;border-radius:16px;background:#fff}.student-account-selector__row{display:flex;align-items:center;gap:10px}.student-account-selector__avatar{display:flex;flex:0 0 64px;align-items:center;justify-content:center;width:64px;height:64px;overflow:hidden;position:relative;flex-direction:column;border:2px dashed #b8431f;border-radius:18px;background:#fff0e2;color:#8a2e12;font-size:11px}.student-account-selector__avatar img{width:100%;height:100%;object-fit:cover}.student-account-selector__avatar i{font-size:18px}.student-account-selector__avatar small{margin-top:3px}.student-account-selector__info{display:flex;flex:1;min-width:0;flex-direction:column;gap:6px}.student-account-selector__name{display:flex;align-items:center;gap:6px;min-width:0}.student-account-selector__name strong{min-width:0;overflow-wrap:anywhere;font-size:.88rem}.student-account-selector__number{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 6px;border-radius:99px;background:#8a2e12;color:#fff;font-size:12px;font-weight:700}.student-account-selector__tags{display:flex;flex-wrap:wrap;gap:6px}.student-account-selector__tags span{display:inline-flex;align-items:center;gap:5px;min-width:0;padding:4px 10px;border-radius:99px;background:#fff0e2;color:#8a2e12;font-size:12px}.student-account-selector__tags span:first-child{overflow-wrap:anywhere}.student-account-selector__tags i{font-size:11px}.student-account-selector__tags--one{flex-wrap:nowrap;gap:4px}.student-account-selector__tags--one span{white-space:nowrap;font-size:11px;padding:4px 7px;gap:3px}.student-account-selector__tags--meta span{background:#fff0e2;color:#6b4737;font-size:11px;padding:4px 7px}.student-account-selector__tags--meta i{color:#b8431f}.student-account-selector__student form{margin:0}.student-account-selector__open{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;padding:0 18px;border:0;border-radius:16px;background:linear-gradient(135deg,#b8431f,#8a2e12);color:#fff;font:inherit;font-weight:700;box-shadow:0 8px 18px #8a2e1250;cursor:pointer}.student-account-selector__open:hover{filter:brightness(1.05);transform:translateY(-1px)}.student-account-selector__empty{padding:34px;border:1px dashed #e4c9b8;border-radius:16px;color:#8a6c5c;text-align:center;background:#fff}.student-account-selector__empty i{display:block;margin-bottom:9px;color:#b8431f;font-size:1.7rem}.student-account-selector__empty strong,.student-account-selector__empty span{display:block}.student-account-selector__empty span{margin-top:4px;font-size:.8rem}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  @media(max-width:360px){.student-account-selector{padding-left:12px;padding-right:12px}.student-account-selector>h1{font-size:24px}.student-account-selector__two{gap:7px}.student-account-selector__two select{padding:0 8px;font-size:14px}.student-account-selector__count span{font-size:11px}.student-account-selector__student{padding:12px}.student-account-selector__avatar{flex-basis:58px;width:58px;height:58px}.student-account-selector__name strong{font-size:.82rem}}
+</style>
+{% endblock %}
