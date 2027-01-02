@@ -649,8 +649,13 @@ document.addEventListener('keydown', function (event) {
 var _deleteStudentBaseUrl = "{{ url_for('admin_advanced_results.students_management') }}".replace(/\/students-management.*/, '');
 var _deleteStudentConfirmation = document.getElementById('deleteStudentConfirmation');
 var _deleteStudentSubmit = document.getElementById('deleteStudentSubmit');
+var _deleteStudentForm = document.getElementById('deleteStudentForm');
+function _normalizeDeleteStudentConfirmation(value) {
+  return String(value || '').trim().replace(/\s+/g, ' ').toUpperCase();
+}
 function _syncDeleteStudentConfirmation() {
-  var confirmed = _deleteStudentConfirmation && _deleteStudentConfirmation.value.trim() === 'TIRTIR ARDEYGAN';
+  var confirmed = _deleteStudentConfirmation
+    && _normalizeDeleteStudentConfirmation(_deleteStudentConfirmation.value) === 'TIRTIR ARDEYGAN';
   if (_deleteStudentSubmit) {
     _deleteStudentSubmit.disabled = !confirmed;
     _deleteStudentSubmit.style.cursor = confirmed ? 'pointer' : 'not-allowed';
@@ -678,6 +683,15 @@ function openDeleteStudentModal(studentId, studentName, studentCode) {
 
 if (_deleteStudentConfirmation) {
   _deleteStudentConfirmation.addEventListener('input', _syncDeleteStudentConfirmation);
+}
+
+if (_deleteStudentForm) {
+  _deleteStudentForm.addEventListener('submit', function () {
+    if (!_deleteStudentSubmit || _deleteStudentSubmit.disabled) return;
+    _deleteStudentSubmit.disabled = true;
+    _deleteStudentSubmit.style.cursor = 'wait';
+    _deleteStudentSubmit.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="margin-right: 6px;"></i> Waa la tirtirayaa...';
+  });
 }
 
 document.addEventListener('click', function (event) {

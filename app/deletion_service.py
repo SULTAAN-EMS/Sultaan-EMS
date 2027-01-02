@@ -69,6 +69,11 @@ _STUDENT_PURGE_LINK_COLUMNS = (
 )
 
 
+def _normalize_student_delete_confirmation(value):
+    """Compare the destructive confirmation consistently across browsers."""
+    return " ".join(str(value or "").split()).casefold()
+
+
 def _student_purge_unknown_dependencies(student_id):
     """Find direct student FKs that are not represented in the ORM metadata."""
     inspector = inspect(db.engine)
@@ -266,7 +271,9 @@ def scan_student_purge(student_id):
 
 def purge_student(student_id, confirmation):
     """Permanently delete one Student and every related non-audit record."""
-    if confirmation != STUDENT_DELETE_CONFIRMATION:
+    if _normalize_student_delete_confirmation(confirmation) != _normalize_student_delete_confirmation(
+        STUDENT_DELETE_CONFIRMATION
+    ):
         raise PurgeValidationError(f"Type {STUDENT_DELETE_CONFIRMATION} exactly to continue.")
     student = db.session.get(Student, student_id, with_for_update=True)
     if not student:
