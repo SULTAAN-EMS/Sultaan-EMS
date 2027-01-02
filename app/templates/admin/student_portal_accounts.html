@@ -1,0 +1,215 @@
+{% extends "admin/base.html" %}
+{% block title %}Student Portal Accounts · SULTAAN EMS{% endblock %}
+{% block admin_content %}
+<style>
+  .spa-page{max-width:1240px;margin:0 auto;padding:24px 22px 52px;color:#153b4d}
+  .spa-hero{display:flex;align-items:center;justify-content:space-between;gap:22px;padding:24px 26px;border:1px solid #b9d9d1;border-radius:22px;background:#103f45;color:#fff;box-shadow:0 18px 38px rgba(16,63,69,.16)}
+  .spa-hero__copy{min-width:0}.spa-eyebrow{display:flex;align-items:center;gap:8px;color:#a9f0d6;font-size:.68rem;font-weight:900;letter-spacing:.12em;text-transform:uppercase}.spa-hero h1{margin:8px 0 0;font-size:clamp(1.45rem,3vw,2.05rem);line-height:1.15}.spa-hero__tools{display:flex;align-items:center;gap:10px;flex:0 0 auto}.spa-count{display:grid;min-width:74px;padding:8px 12px;border:1px solid rgba(255,255,255,.2);border-radius:13px;background:rgba(255,255,255,.1);text-align:center}.spa-count strong{font-size:1.25rem;line-height:1}.spa-count span{margin-top:4px;color:#c7ebe1;font-size:.65rem;font-weight:800}.spa-link{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;padding:11px 14px;border:1px solid #a9e6d1;border-radius:12px;background:#e7fff3;color:#116b55;font:inherit;font-size:.75rem;font-weight:900;text-decoration:none}.spa-link:hover{background:#fff;color:#0d5b48}
+  .spa-notice{display:flex;align-items:flex-start;gap:12px;margin-top:16px;padding:14px 16px;border:1px solid #a9e6d1;border-radius:16px;background:#effcf6;color:#12694f;box-shadow:0 10px 24px rgba(30,100,80,.07)}.spa-notice>i{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:#c9f2df;color:#0c8a63}.spa-notice strong,.spa-notice span{display:block}.spa-notice strong{font-size:.78rem}.spa-notice span{margin-top:4px;font-size:.72rem}.spa-notice code{padding:3px 6px;border-radius:6px;background:#fff;color:#12694f;font-weight:900}
+  .spa-layout{display:grid;grid-template-columns:minmax(300px,360px) minmax(0,1fr);gap:16px;margin-top:16px}.spa-panel{min-width:0;padding:20px;border:1px solid #d6e5e2;border-radius:18px;background:#fff;box-shadow:0 12px 28px rgba(23,67,78,.06)}.spa-panel__head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:17px}.spa-panel__title{display:flex;align-items:center;gap:10px;min-width:0}.spa-panel__title>i{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:#e3f7f0;color:#0b8066}.spa-panel h2{margin:0;color:#143e4d;font-size:1rem}.spa-panel__count{display:inline-flex;align-items:center;justify-content:center;min-width:29px;height:27px;padding:0 8px;border-radius:999px;background:#eef7f5;color:#0b8066;font-size:.72rem;font-weight:900}
+  .spa-form{display:grid;gap:8px}.spa-form label{margin-top:3px;color:#315b6a;font-size:.72rem;font-weight:900}.spa-form input[type=text],.spa-form input[type=password],.spa-form input[type=file]{width:100%;box-sizing:border-box;border:1px solid #cfe0dc;border-radius:11px;background:#f8fcfb;color:#153b4d;font:inherit;outline:0}.spa-form input[type=text],.spa-form input[type=password]{padding:11px 12px}.spa-form input[type=file]{padding:9px 10px;font-size:.72rem}.spa-form input:focus{border-color:#159273;box-shadow:0 0 0 3px rgba(21,146,115,.12)}.spa-form small{margin:-3px 0 3px;color:#78909a;font-size:.68rem}.spa-primary{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;margin-top:7px;border:0;border-radius:11px;background:#117755;color:#fff;font:inherit;font-size:.76rem;font-weight:900;cursor:pointer;box-shadow:0 10px 18px rgba(17,119,85,.16)}.spa-primary:hover{background:#0b6145;transform:translateY(-1px)}
+  .spa-list-panel{padding-bottom:14px}.spa-list-tools{display:flex;gap:8px;margin-bottom:13px}.spa-search{display:flex;align-items:center;gap:8px;flex:1;min-width:0;padding:0 12px;border:1px solid #cfe0dc;border-radius:11px;background:#f8fcfb}.spa-search i{color:#13876c}.spa-search input{width:100%;height:42px;min-width:0;border:0;outline:0;background:transparent;color:#153b4d;font:inherit;font-size:.76rem}.spa-search-button{display:grid;place-items:center;width:42px;height:42px;border:0;border-radius:11px;background:#117755;color:#fff;cursor:pointer}.spa-search-button:hover{background:#0b6145}.spa-list{display:grid;gap:9px}.spa-account{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:11px;padding:12px;border:1px solid #dceae7;border-radius:14px;background:#fcfefd;transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}.spa-account:hover{border-color:#a9d8cb;box-shadow:0 10px 20px rgba(23,91,76,.08);transform:translateY(-1px)}.spa-account__icon{display:grid;place-items:center;width:48px;height:48px;overflow:hidden;border:2px solid #c8eddf;border-radius:14px;background:#e8f8f1;color:#0a8166;font-size:1.05rem}.spa-account__icon img{width:100%;height:100%;object-fit:cover}.spa-account__copy{min-width:0}.spa-account h3{margin:0;overflow:hidden;color:#153d4d;font-size:.86rem;text-overflow:ellipsis;white-space:nowrap}.spa-account p{margin:3px 0 0;overflow:hidden;color:#718992;font-size:.7rem;text-overflow:ellipsis;white-space:nowrap}.spa-account__meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}.spa-pill{display:inline-flex;align-items:center;gap:5px;padding:4px 7px;border-radius:999px;background:#eef5f4;color:#58727c;font-size:.62rem;font-weight:900}.spa-pill--active{background:#e4f8ee;color:#117755}.spa-pill--inactive,.spa-pill--locked{background:#fff0ef;color:#b33232}.spa-account__actions{display:flex;align-items:center;gap:6px}.spa-account__actions form{display:flex;align-items:center;gap:5px}.spa-account__actions input{width:86px;padding:8px 8px;border:1px solid #cfe0dc;border-radius:8px;background:#fff;color:#153b4d;font:inherit;font-size:.66rem}.spa-icon-button,.spa-text-button{display:grid;place-items:center;width:35px;height:35px;border:1px solid #cfe0dc;border-radius:9px;background:#fff;color:#22708a;cursor:pointer}.spa-icon-button:hover{border-color:#8ccdb8;background:#eafaf3;color:#0b8066}.spa-text-button{color:#b33c3c}.spa-text-button:hover{border-color:#f0b6b3;background:#fff2f1}.spa-empty{padding:36px 20px;border:1px dashed #c7deda;border-radius:14px;color:#78909a;text-align:center}.spa-empty i{display:block;margin-bottom:8px;color:#0b8066;font-size:1.6rem}
+  @media(max-width:980px){.spa-layout{grid-template-columns:1fr}.spa-create-panel{max-width:none}.spa-hero{align-items:flex-start;flex-direction:column}.spa-hero__tools{width:100%;justify-content:flex-end}}
+  @media(max-width:680px){.spa-page{padding:16px 12px 38px}.spa-hero{padding:20px}.spa-hero__tools{justify-content:space-between}.spa-count{min-width:66px}.spa-link{flex:1;justify-content:center}.spa-panel{padding:16px}.spa-account{grid-template-columns:auto minmax(0,1fr)}.spa-account__actions{grid-column:1/-1;justify-content:flex-end;padding-top:5px;border-top:1px solid #edf4f2}.spa-account__actions input{flex:1;width:auto}.spa-account__actions form:first-child{flex:1}.spa-account__actions form:first-child button{flex:0 0 35px}}
+</style>
+<style>
+  .spa-password-field{display:flex;align-items:center;min-width:0;border:1px solid #cfe0dc;border-radius:11px;background:#f8fcfb;overflow:hidden}.spa-password-field:focus-within{border-color:#159273;box-shadow:0 0 0 3px rgba(21,146,115,.12)}.spa-password-field input{min-width:0!important;border:0!important;background:transparent!important;box-shadow:none!important}.spa-password-toggle{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border:0;background:transparent;color:#4b7780;cursor:pointer}.spa-password-toggle:hover{color:#0b8066;background:#e7f8f1}.spa-account__password-form{display:grid!important;grid-template-columns:minmax(0,1fr) 35px;gap:5px;align-items:center}.spa-account__password-form .spa-password-field{min-width:0;border-radius:8px;background:#fff}.spa-account__password-form .spa-password-field input{width:100%;padding:8px!important;font-size:.66rem}.spa-account__password-form>.spa-icon-button{grid-column:2;grid-row:1 / span 2}.spa-password-status{display:block;grid-column:1/-1;min-height:14px;margin:-2px 0 1px;font-size:.66rem;font-weight:800}.spa-password-status.is-ready{color:#117755}.spa-password-status.is-unavailable{color:#b33232}.spa-password-status.is-checking{color:#8a6a17}
+</style>
+<style>
+  .spa-password-toggle {
+    display: grid !important;
+    place-items: center !important;
+    flex: 0 0 30px !important;
+    width: 30px !important;
+    height: 30px !important;
+    min-width: 30px !important;
+    min-height: 30px !important;
+    max-width: 30px !important;
+    max-height: 30px !important;
+    margin: 2px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 8px !important;
+    background: #eef7f5 !important;
+    color: #3e7781 !important;
+    box-shadow: none !important;
+    transform: none !important;
+    line-height: 1 !important;
+  }
+  .spa-password-toggle i { font-size: .76rem !important; line-height: 1 !important; }
+  .spa-password-toggle:hover,
+  .spa-password-toggle:focus-visible {
+    background: #dcefe9 !important;
+    color: #0b8066 !important;
+    box-shadow: none !important;
+    transform: none !important;
+  }
+</style>
+<style>
+  .spa-edit-button{width:38px!important;height:38px!important;min-width:38px!important;min-height:38px!important;padding:0!important;border:1px solid #b9ddd3!important;border-radius:11px!important;background:#effaf6!important;color:#117755!important;box-shadow:none!important;transform:none!important}
+  .spa-edit-button:hover,.spa-edit-button:focus-visible{background:#dff5ec!important;color:#0b6145!important;box-shadow:0 7px 16px rgba(17,119,85,.14)!important;transform:translateY(-1px)!important}
+  .spa-account-dialog{width:min(92vw,430px);max-height:calc(100vh - 24px);padding:0;border:1px solid #cfe5df;border-radius:20px;background:#fff;color:#153b4d;box-shadow:0 26px 70px rgba(10,53,55,.25);overflow:hidden}
+  .spa-account-dialog::backdrop{background:rgba(9,38,44,.48);backdrop-filter:blur(4px)}
+  .spa-dialog__head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;background:linear-gradient(135deg,#effaf6,#e2f5ee);border-bottom:1px solid #d2e9e1}
+  .spa-dialog__identity{display:flex;align-items:center;gap:10px;min-width:0}.spa-dialog__identity strong,.spa-dialog__identity small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.spa-dialog__identity strong{font-size:.86rem}.spa-dialog__identity small{margin-top:3px;color:#6e8990;font-size:.68rem}.spa-dialog__avatar{display:grid;place-items:center;width:42px;height:42px;flex:0 0 42px;overflow:hidden;border:2px solid #bde5d7;border-radius:12px;background:#fff;color:#0b8066}.spa-dialog__avatar img{width:100%;height:100%;object-fit:cover}.spa-dialog__close{display:grid!important;place-items:center!important;width:31px!important;height:31px!important;min-width:31px!important;min-height:31px!important;padding:0!important;border:1px solid #c8ded8!important;border-radius:9px!important;background:#fff!important;color:#52747a!important;box-shadow:none!important;transform:none!important}.spa-dialog__close:hover{background:#fceeed!important;color:#b33232!important;transform:none!important;box-shadow:none!important}
+  .spa-dialog__body{display:grid;gap:13px;max-height:calc(100vh - 112px);padding:18px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#9bcfc0 transparent}.spa-dialog__profile-form,.spa-dialog__password-form{display:grid;gap:7px}.spa-dialog__profile-form{padding-bottom:13px;border-bottom:1px solid #e6f0ed}.spa-dialog__section-title{display:flex;align-items:center;gap:8px;margin-bottom:1px;color:#116b55;font-size:.78rem;font-weight:900}.spa-dialog__section-title i{display:grid;place-items:center;width:27px;height:27px;border-radius:8px;background:#e5f7f0;color:#0b8066}.spa-dialog__profile-form label,.spa-dialog__password-form label{margin-top:3px;color:#315b6a;font-size:.7rem;font-weight:900}.spa-dialog__profile-form input[type=text],.spa-dialog__profile-form input[type=file]{width:100%;box-sizing:border-box;padding:10px 11px;border:1px solid #cfe0dc;border-radius:10px;background:#f8fcfb;color:#153b4d;font:inherit;font-size:.74rem;outline:0}.spa-dialog__profile-form input:focus{border-color:#159273;box-shadow:0 0 0 3px rgba(21,146,115,.12)}.spa-dialog__profile-form small{margin:-2px 0 2px;color:#78909a;font-size:.65rem}.spa-dialog__password-form .spa-password-field{min-height:42px}.spa-dialog__password-form .spa-password-field input{padding:10px 11px!important;font-size:.74rem}.spa-dialog__profile-form .spa-primary,.spa-dialog__password-form .spa-primary{margin-top:4px}.spa-dialog__status-form{padding-top:13px;border-top:1px solid #e6f0ed}.spa-dialog__status-button{width:100%;min-height:40px;padding:9px 12px!important;border:1px solid transparent!important;border-radius:10px!important;font:inherit;font-size:.73rem;font-weight:900;box-shadow:none!important;transform:none!important}.spa-dialog__status-button.is-lock{background:#fff2f1!important;color:#b33232!important;border-color:#f2c9c6!important}.spa-dialog__status-button.is-unlock{background:#eaf9f1!important;color:#117755!important;border-color:#bfe5d4!important}.spa-dialog__status-button:hover{transform:none!important;box-shadow:none!important;filter:brightness(.98)}
+  @media(max-width:680px){.spa-account-dialog{width:calc(100vw - 24px);max-height:calc(100dvh - 16px);border-radius:17px}.spa-dialog__head{padding:14px}.spa-dialog__body{max-height:calc(100dvh - 94px);padding:15px}}
+</style>
+<main class="spa-page">
+  <section class="spa-hero">
+    <div class="spa-hero__copy"><div class="spa-eyebrow"><i class="fa-solid fa-user-lock" aria-hidden="true"></i> PORTALKA ARDAYGA</div><h1>Accounts-ka Portalka Ardayga</h1></div>
+    <div class="spa-hero__tools"><div class="spa-count"><strong>{{ accounts|length }}</strong><span>Accounts</span></div><a class="spa-link" href="{{ url_for('public.student_account_login') }}" target="_blank" rel="noopener" title="Fur login-ka portalka"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> Fur portalka</a></div>
+  </section>
+  {% if password_reveal %}<div class="spa-notice" role="status"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><div><strong>Account-ka waa la sameeyey</strong><span>{{ password_reveal.account_name }} · {{ password_reveal.username }} · Password: <code>{{ password_reveal.password }}</code></span></div></div>{% endif %}
+  <div class="spa-layout">
+    <section class="spa-panel spa-create-panel">
+      <div class="spa-panel__head"><div class="spa-panel__title"><i class="fa-solid fa-user-plus" aria-hidden="true"></i><h2>Account cusub</h2></div></div>
+      <form class="spa-form" method="post" action="{{ url_for('admin.student_portal_accounts') }}" enctype="multipart/form-data" data-password-availability data-availability-url="{{ url_for('admin.student_portal_new_password_availability') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label for="accountName">Magaca qofka</label>
+        <input id="accountName" name="account_name" required placeholder="Tusaale: Kormeeraha Portalka">
+        <label for="accountPhoto">Sawirka qofka</label>
+        <input id="accountPhoto" name="account_photo" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+        <small>JPG, JPEG, PNG ama WEBP</small>
+        <label for="accountUsername">Username</label>
+        <input id="accountUsername" name="username" required minlength="3" autocomplete="off" placeholder="Tusaale: tis127parent">
+        <label for="accountPassword">Password</label>
+        <div class="spa-password-field"><input id="accountPassword" name="password" type="password" required minlength="4" pattern="[A-Za-z0-9]+" autocomplete="new-password" placeholder="Ugu yaraan 4 xaraf ama tiro"><button class="spa-password-toggle" type="button" data-password-toggle data-target="accountPassword" aria-label="Muuji password-ka"><i class="fa-solid fa-eye" aria-hidden="true"></i></button></div>
+        <label for="accountPasswordConfirm">Xaqiiji password-ka</label>
+        <div class="spa-password-field"><input id="accountPasswordConfirm" name="password_confirm" type="password" required minlength="4" pattern="[A-Za-z0-9]+" autocomplete="new-password" placeholder="Ku celi password-ka"><button class="spa-password-toggle" type="button" data-password-toggle data-target="accountPasswordConfirm" aria-label="Muuji xaqiijinta password-ka"><i class="fa-solid fa-eye" aria-hidden="true"></i></button></div>
+        <small>Password-ku waa xarfo iyo tirooyin oo keliya.</small>
+        <small class="spa-password-status" data-password-status="create" aria-live="polite"></small>
+        <button class="spa-primary" type="submit"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Samee account-ka</button>
+      </form>
+    </section>
+    <section class="spa-panel spa-list-panel">
+      <div class="spa-panel__head"><div class="spa-panel__title"><i class="fa-solid fa-users-gear" aria-hidden="true"></i><h2>Accounts-ka jira</h2></div><span class="spa-panel__count">{{ accounts|length }}</span></div>
+      <form class="spa-list-tools" method="get" action="{{ url_for('admin.student_portal_accounts') }}"><label class="spa-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input name="q" value="{{ search }}" placeholder="Raadi account-ka" aria-label="Raadi account-ka"></label><button class="spa-search-button" type="submit" title="Raadi" aria-label="Raadi"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></form>
+      <div class="spa-list">
+        {% for account in accounts %}
+        <article class="spa-account">
+          <span class="spa-account__icon">{% if account.photo_path %}<img src="{{ asset_url(account.photo_path) }}" alt="{{ account.full_name }}">{% else %}<i class="fa-solid fa-user-lock" aria-hidden="true"></i>{% endif %}</span>
+          <div class="spa-account__copy"><h3>{{ account.full_name }}</h3><p>@{{ account.username }}</p><div class="spa-account__meta"><span class="spa-pill spa-pill--{{ account.status }}">{{ 'Firfircoon' if account.status == 'active' else 'Xiran' if account.status == 'locked' else 'Aan shaqayn' }}</span>{% if account.last_login_at %}<span class="spa-pill">Galid: {{ account.last_login_at|ssn_somalia_datetime }}</span>{% endif %}</div></div>
+          <div class="spa-account__actions"><button class="spa-icon-button spa-edit-button" type="button" data-dialog-open="studentAccountEdit{{ account.id }}" title="Wax ka beddel account-ka" aria-label="Wax ka beddel account-ka"><i class="fa-solid fa-pen" aria-hidden="true"></i></button></div>
+        </article>
+        <dialog class="spa-account-dialog" id="studentAccountEdit{{ account.id }}">
+          <div class="spa-dialog__head"><div class="spa-dialog__identity"><span class="spa-dialog__avatar">{% if account.photo_path %}<img src="{{ asset_url(account.photo_path) }}" alt="{{ account.full_name }}">{% else %}<i class="fa-solid fa-user-lock" aria-hidden="true"></i>{% endif %}</span><div><strong>{{ account.full_name }}</strong><small>@{{ account.username }}</small></div></div><button class="spa-dialog__close" type="button" data-dialog-close aria-label="Xir dialog-ka"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+          <div class="spa-dialog__body">
+            <form class="spa-dialog__profile-form" method="post" action="{{ url_for('admin.edit_student_portal_account', account_id=account.id) }}" enctype="multipart/form-data">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <div class="spa-dialog__section-title"><i class="fa-solid fa-user-pen" aria-hidden="true"></i><span>Xogta account-ka</span></div>
+              <label>Magaca qofka</label><input name="full_name" type="text" value="{{ account.full_name }}" required maxlength="160" autocomplete="name">
+              <label>Username</label><input name="username" type="text" value="{{ account.username }}" required minlength="3" pattern="[A-Za-z0-9_-]+" autocomplete="username">
+              <label>Sawirka qofka</label><input name="account_photo" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"><small>Ka tag haddii aadan rabin inaad beddesho sawirka hadda jira.</small>
+              <button class="spa-primary" type="submit"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Keydi xogta</button>
+            </form>
+            <form class="spa-dialog__password-form" method="post" action="{{ url_for('admin.reset_student_portal_account_password', account_id=account.id) }}" data-password-availability data-availability-url="{{ url_for('admin.student_portal_account_password_availability', account_id=account.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <div class="spa-dialog__section-title"><i class="fa-solid fa-key" aria-hidden="true"></i><span>Beddel password-ka</span></div>
+              <label>Password cusub</label><div class="spa-password-field"><input id="resetPassword{{ account.id }}" name="password" type="password" required minlength="4" pattern="[A-Za-z0-9]+" placeholder="Ugu yaraan 4 xaraf ama tiro" aria-label="Password cusub"><button class="spa-password-toggle" type="button" data-password-toggle data-target="resetPassword{{ account.id }}" aria-label="Muuji password-ka"><i class="fa-solid fa-eye" aria-hidden="true"></i></button></div>
+              <label>Xaqiiji password-ka</label><div class="spa-password-field"><input id="resetPasswordConfirm{{ account.id }}" name="password_confirm" type="password" required minlength="4" pattern="[A-Za-z0-9]+" placeholder="Ku celi password-ka" aria-label="Xaqiiji password-ka"><button class="spa-password-toggle" type="button" data-password-toggle data-target="resetPasswordConfirm{{ account.id }}" aria-label="Muuji xaqiijinta password-ka"><i class="fa-solid fa-eye" aria-hidden="true"></i></button></div>
+              <small class="spa-password-status" data-password-status aria-live="polite"></small>
+              <button class="spa-primary" type="submit"><i class="fa-solid fa-key" aria-hidden="true"></i> Keydi password-ka</button>
+            </form>
+            <form class="spa-dialog__status-form" method="post" action="{{ url_for('admin.toggle_student_portal_account_status', account_id=account.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="spa-dialog__status-button {{ 'is-lock' if account.status == 'active' else 'is-unlock' }}" type="submit"><i class="fa-solid {{ 'fa-lock' if account.status == 'active' else 'fa-unlock' }}" aria-hidden="true"></i> {{ 'Xir account-ka' if account.status == 'active' else 'Fur account-ka' }}</button></form>
+          </div>
+        </dialog>
+        {% else %}<div class="spa-empty"><i class="fa-solid fa-user-lock" aria-hidden="true"></i><strong>Account lama helin</strong></div>{% endfor %}
+      </div>
+    </section>
+  </div>
+</main>
+<script>
+  (() => {
+    const setStatus = (node, state, message) => {
+      if (!node) return;
+      node.className = `spa-password-status${state ? ` is-${state}` : ''}`;
+      node.textContent = message || '';
+    };
+    const isValid = (value) => /^[A-Za-z0-9]{4,}$/.test(value);
+    const createForm = document.querySelector('.spa-create-panel form');
+    if (createForm) {
+      const password = createForm.querySelector('[name="password"]');
+      const confirm = createForm.querySelector('[name="password_confirm"]');
+      const status = createForm.querySelector('[data-password-status="create"]');
+      const inspect = () => {
+        if (!password.value) return setStatus(status, '', '');
+        if (!isValid(password.value)) return setStatus(status, 'unavailable', 'Password-ku waa ugu yaraan 4 xaraf ama tiro.');
+        if (confirm.value && confirm.value !== password.value) return setStatus(status, 'unavailable', 'Labada password waa inay isku mid noqdaan.');
+        setStatus(status, 'ready', 'Password-kan waa diyaar.');
+      };
+      password?.addEventListener('input', inspect);
+      confirm?.addEventListener('input', inspect);
+      createForm.addEventListener('submit', (event) => {
+        if (password.value !== confirm.value) {
+          event.preventDefault();
+          inspect();
+        }
+      });
+    }
+    document.querySelectorAll('[data-password-availability]').forEach((form) => {
+      const password = form.querySelector('[name="password"]');
+      const confirm = form.querySelector('[name="password_confirm"]');
+      const status = form.querySelector('[data-password-status]');
+      let timer;
+      const inspect = async () => {
+        clearTimeout(timer);
+        if (!password.value) return setStatus(status, '', '');
+        if (!isValid(password.value)) return setStatus(status, 'unavailable', 'Password-ku waa ugu yaraan 4 xaraf ama tiro.');
+        if (confirm.value && confirm.value !== password.value) return setStatus(status, 'unavailable', 'Labada password waa inay isku mid noqdaan.');
+        setStatus(status, 'checking', 'Hubinaya availability...');
+        timer = setTimeout(async () => {
+          try {
+            const body = new URLSearchParams({
+              csrf_token: form.querySelector('[name="csrf_token"]').value,
+              password: password.value,
+            });
+            const response = await fetch(form.dataset.availabilityUrl, {
+              method: 'POST',
+              headers: {'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'},
+              body,
+            });
+            const result = await response.json();
+            setStatus(status, result.available ? 'ready' : 'unavailable', result.message);
+            form.dataset.available = result.available ? 'true' : 'false';
+          } catch (error) {
+            setStatus(status, 'checking', 'Availability lama xaqiijin karin; server ayaa mar kale hubinaya.');
+            form.dataset.available = '';
+          }
+        }, 280);
+      };
+      password?.addEventListener('input', inspect);
+      confirm?.addEventListener('input', inspect);
+      form.addEventListener('submit', (event) => {
+        if (password.value !== confirm.value || form.dataset.available === 'false') {
+          event.preventDefault();
+          inspect();
+        }
+      });
+    });
+  })();
+  document.querySelectorAll('[data-password-toggle]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const input = document.getElementById(button.dataset.target);
+      const icon = button.querySelector('i');
+      if (!input) return;
+      input.type = input.type === 'password' ? 'text' : 'password';
+      if (icon) icon.className = input.type === 'password' ? 'fa-solid fa-eye' : 'fa-solid fa-eye-slash';
+    });
+  });
+  document.querySelectorAll('[data-dialog-open]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const dialog = document.getElementById(button.dataset.dialogOpen);
+      if (dialog?.showModal) dialog.showModal();
+    });
+  });
+  document.querySelectorAll('.spa-account-dialog').forEach((dialog) => {
+    dialog.querySelectorAll('[data-dialog-close]').forEach((button) => {
+      button.addEventListener('click', () => dialog.close());
+    });
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+  });
+</script>
+{% endblock %}

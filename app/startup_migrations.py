@@ -35,6 +35,10 @@ def apply_teacher_result_report_migrations(database_url):
     from migrations.phase_79_remove_core_exam_demo_classes import upgrade as remove_core_exam_demo_classes
     from migrations.phase_80_remove_year_exam_demo_classes import upgrade as remove_year_exam_demo_classes
     from migrations.phase_81_school_exam_paper_storage import upgrade as add_school_exam_paper_storage
+    from migrations.phase_84_student_portal_accounts import upgrade as add_student_portal_accounts
+    from migrations.phase_85_student_portal_visitor_scope import upgrade as add_student_portal_visitor_scope
+    from migrations.phase_86_student_portal_account_photo import upgrade as add_student_portal_account_photo
+    from migrations.phase_87_student_portal_password_history import upgrade as add_student_portal_password_history
     create_reports()
     extend_reasons()
     # The Render service starts through ``run:app``. Keep the announcement
@@ -65,5 +69,9 @@ def apply_teacher_result_report_migrations(database_url):
     remove_core_exam_demo_classes()
     remove_year_exam_demo_classes()
     add_school_exam_paper_storage()
+    add_student_portal_accounts()
+    add_student_portal_visitor_scope()
+    add_student_portal_account_photo()
+    add_student_portal_password_history()
     release_deleted_ssn_ids()
     return True

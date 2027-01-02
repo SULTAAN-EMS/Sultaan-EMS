@@ -207,7 +207,7 @@
   @media (max-width: 560px) { .behavior-reading-context { grid-template-columns: repeat(2, minmax(0, 1fr)); } .behavior-reading-ledger__values { grid-template-columns: 1fr; } .behavior-reading-record { grid-template-columns: 1fr auto; } .behavior-reading-record__body { grid-column: 1 / -1; grid-row: 2; } .behavior-result-breakdown { grid-template-columns: 1fr; } }
   @media (max-width: 560px) { .behavior-choice-dialog__content { padding: 20px 16px; } .behavior-choice-dialog__grid { grid-template-columns: 1fr; gap: 10px; } .behavior-choice-card { width: 100%; min-height: 78px; box-sizing: border-box; } }
 </style>
-<main class="public-hero student-homepage premium-homepage {% if result %}has-result{% endif %}" data-student-audit-enabled="{{ '1' if result or result_options or access_code_challenge else '0' }}" {% if result %}data-mg-token="{{ feedback_access_token|e }}" style="
+<main class="public-hero student-homepage premium-homepage {% if result %}has-result{% endif %}" data-student-audit-enabled="{{ '1' if result or result_options or access_code_challenge else '0' }}" {% if result %}data-mg-token="{{ '' if staff_portal_access else feedback_access_token|e }}" style="
   --sis-primary: {{ settings.result_dashboard_primary_color }};
   --sis-secondary: {{ settings.result_dashboard_secondary_color }};
   --sis-accent: {{ settings.result_dashboard_accent_color }};
@@ -280,6 +280,28 @@
   --sis-display-print-button: {{ 'grid' if settings.result_dashboard_show_print_button == 'on' else 'none' }};
   --sis-display-top10-button: {{ 'grid' if settings.result_dashboard_show_top10_button == 'on' else 'none' }};
 "{% endif %}>
+  {% if staff_portal_access %}
+  <style>
+    .staff-view-banner{position:sticky;top:12px;z-index:120;display:flex;align-items:center;justify-content:space-between;gap:14px;width:min(980px,calc(100% - 28px));box-sizing:border-box;margin:12px auto 0;padding:11px 14px;border:1px solid #a7e4d5;border-radius:15px;background:rgba(241,253,249,.96);box-shadow:0 12px 28px rgba(10,92,77,.14);backdrop-filter:blur(12px);color:#105c4f}
+    .staff-view-banner__copy{display:flex;align-items:center;gap:10px;min-width:0}.staff-view-banner__icon{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:11px;background:#0f8f7e;color:#fff}.staff-view-banner__copy strong{display:block;font-size:.8rem;line-height:1.25}.staff-view-banner__copy small{display:block;margin-top:2px;color:#548078;font-size:.7rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.staff-view-banner form{margin:0}.staff-view-banner button{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;padding:9px 12px;border:1px solid #b9ddd5;border-radius:10px;background:#fff;color:#0f766e;font:inherit;font-size:.75rem;font-weight:850;cursor:pointer}.staff-view-banner button:hover{background:#e9faf6}
+    @media(max-width:520px){.staff-view-banner{align-items:flex-start;flex-wrap:wrap}.staff-view-banner form{width:100%}.staff-view-banner button{width:100%;justify-content:center}}
+  </style>
+  <section class="staff-view-banner" aria-label="Aragtida maamulka">
+    <div class="staff-view-banner__copy"><span class="staff-view-banner__icon" aria-hidden="true"><i class="fa-solid fa-user-shield"></i></span><div><strong>Aragtida maamulka · Akhris-keliya</strong><small>{{ staff_portal_access.student_name }} · {{ staff_portal_access.student_code }} waxaa daawanaya {{ staff_portal_access.actor_name }}</small></div></div>
+    <form method="post" action="{{ url_for('public.exit_staff_student_portal') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Ka bax aragtida</button></form>
+  </section>
+  {% endif %}
+  {% if student_portal_account %}
+  <style>
+    .student-account-banner{position:sticky;top:12px;z-index:120;display:flex;align-items:center;justify-content:space-between;gap:14px;width:min(980px,calc(100% - 28px));box-sizing:border-box;margin:12px auto 0;padding:11px 14px;border:1px solid #c5daf5;border-radius:15px;background:rgba(245,250,255,.96);box-shadow:0 12px 28px rgba(30,74,122,.14);backdrop-filter:blur(12px);color:#1a4b7a}
+    .student-account-banner__copy{display:flex;align-items:center;gap:10px;min-width:0}.student-account-banner__icon{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:11px;background:#2575d8;color:#fff}.student-account-banner__copy strong{display:block;font-size:.8rem;line-height:1.25}.student-account-banner__copy small{display:block;margin-top:2px;color:#65819b;font-size:.7rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.student-account-banner form{margin:0}.student-account-banner button{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;padding:9px 12px;border:1px solid #b9d2ee;border-radius:10px;background:#fff;color:#1d62ad;font:inherit;font-size:.75rem;font-weight:850;cursor:pointer}.student-account-banner button:hover{background:#edf6ff}
+    @media(max-width:520px){.student-account-banner{align-items:flex-start;flex-wrap:wrap}.student-account-banner form{width:100%}.student-account-banner button{width:100%;justify-content:center}}
+  </style>
+  <section class="student-account-banner" aria-label="Student portal account">
+    <div class="student-account-banner__copy"><span class="student-account-banner__icon" aria-hidden="true"><i class="fa-solid fa-user-graduate"></i></span><div><strong>Portalka ardayga · {{ student_portal_account.full_name }}</strong>{% if student_portal_account_student %}<small>{{ student_portal_account_student.full_name }} · {{ student_portal_account_student.student_code }}</small>{% else %}<small>Visitor account</small>{% endif %}</div></div>
+    <form method="post" action="{{ url_for('public.student_account_logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Ka bax</button></form>
+  </section>
+  {% endif %}
   {% if not result %}
   <section class="premium-portal-hero">
     <div class="premium-school-logo">

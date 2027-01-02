@@ -1,0 +1,75 @@
+{% extends "admin/base.html" %}
+{% block title %}Fur Portalka Ardayga · SULTAAN EMS{% endblock %}
+{% block admin_content %}
+<style>
+  .staff-portal-page{max-width:1180px;margin:0 auto;padding:28px 24px 56px;color:#12345b}
+  .staff-portal-hero{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding:30px;border-radius:24px;background:linear-gradient(125deg,#082957,#0d766f);color:#fff;box-shadow:0 20px 50px rgba(10,43,86,.16)}
+  .staff-portal-eyebrow{display:flex;align-items:center;gap:8px;color:#a7fff0;font-size:.72rem;font-weight:900;letter-spacing:.12em;text-transform:uppercase}
+  .staff-portal-hero h1{margin:10px 0 8px;font-size:clamp(1.65rem,3vw,2.5rem);line-height:1.05}
+  .staff-portal-hero p{margin:0;color:#d9f4f0;max-width:680px;line-height:1.55}
+  .staff-portal-count{display:grid;place-items:center;min-width:105px;padding:14px 16px;border:1px solid rgba(255,255,255,.25);border-radius:18px;background:rgba(255,255,255,.1);text-align:center}
+  .staff-portal-count strong{font-size:1.8rem;line-height:1}.staff-portal-count span{margin-top:5px;color:#c4ebe7;font-size:.72rem;font-weight:800}
+  .staff-portal-toolbar{display:grid;grid-template-columns:minmax(220px,1.45fr) minmax(170px,.8fr) minmax(170px,.8fr) auto;align-items:center;gap:10px;margin:18px 0;padding:14px;border:1px solid #d7e4f0;border-radius:18px;background:#fff;box-shadow:0 12px 30px rgba(30,68,110,.06)}
+  .staff-portal-search{display:flex;align-items:center;gap:10px;min-width:0;flex:1;padding:0 14px;border:1px solid #c9d9e8;border-radius:13px;background:#f8fbfe}.staff-portal-search i{color:#16877d}.staff-portal-search input{width:100%;min-width:0;padding:12px 0;border:0;outline:0;background:transparent;color:#12345b;font:inherit}
+  .staff-portal-filter{min-width:0;padding:12px 13px;border:1px solid #c9d9e8;border-radius:13px;background:#f8fbfe;color:#12345b;font:inherit;font-size:.86rem;font-weight:750;outline:0}.staff-portal-filter:focus{border-color:#16877d;box-shadow:0 0 0 3px rgba(22,135,125,.12)}
+  .staff-portal-search-button{display:inline-flex;align-items:center;gap:8px;padding:12px 16px;border:0;border-radius:13px;background:#0f766e;color:#fff;font:inherit;font-weight:850;cursor:pointer}.staff-portal-search-button:hover{background:#0a625d}
+  .staff-portal-help{margin:0 0 14px;color:#6b8197;font-size:.82rem}
+  .staff-portal-list{display:grid;gap:12px}.staff-portal-student{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;padding:15px 16px;border:1px solid #d8e5ef;border-radius:18px;background:#fff;box-shadow:0 10px 24px rgba(30,68,110,.05);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}.staff-portal-student:hover{transform:translateY(-1px);border-color:#9ddbd3;box-shadow:0 16px 30px rgba(30,68,110,.1)}
+  .staff-portal-avatar{display:grid;place-items:center;width:54px;height:54px;border-radius:16px;overflow:hidden;background:#e6f6f2;color:#0f766e;font-size:1.25rem;font-weight:900}.staff-portal-avatar img{width:100%;height:100%;object-fit:cover}
+  .staff-portal-student h2{margin:0;color:#112f56;font-size:1rem;line-height:1.25}.staff-portal-student-code{display:block;margin-top:4px;color:#16877d;font-size:.76rem;font-weight:850;letter-spacing:.04em}.staff-portal-meta{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}.staff-portal-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border-radius:999px;background:#f0f6fb;color:#58738f;font-size:.72rem;font-weight:750}.staff-portal-chip i{color:#16877d}
+  .staff-portal-open{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;padding:11px 14px;border:0;border-radius:12px;background:#116f45;color:#fff;font:inherit;font-size:.8rem;font-weight:900;cursor:pointer;box-shadow:0 8px 18px rgba(17,111,69,.18)}.staff-portal-open:hover{background:#0b5938;transform:translateY(-1px)}
+  .staff-portal-empty{padding:34px;border:1px dashed #cbdbe8;border-radius:18px;background:#fbfdff;color:#71869a;text-align:center}.staff-portal-empty i{display:block;margin-bottom:10px;color:#16877d;font-size:1.8rem}
+  @media(max-width:900px){.staff-portal-toolbar{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.staff-portal-search{grid-column:1/-1}.staff-portal-search-button{justify-content:center}}
+  @media(max-width:680px){.staff-portal-page{padding:18px 13px 40px}.staff-portal-hero{align-items:flex-start;padding:22px;flex-direction:column}.staff-portal-count{min-width:0;width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left}.staff-portal-count span{margin-top:0}.staff-portal-toolbar{grid-template-columns:1fr}.staff-portal-search{grid-column:auto}.staff-portal-search-button{justify-content:center}.staff-portal-student{grid-template-columns:auto minmax(0,1fr)}.staff-portal-open{grid-column:1/-1;width:100%}}
+</style>
+<main class="staff-portal-page">
+  <section class="staff-portal-hero" aria-labelledby="staffPortalTitle">
+    <div>
+      <div class="staff-portal-eyebrow"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Maamulka · Student Portal Access</div>
+      <h1 id="staffPortalTitle">Fur Portalka Ardayga</h1>
+    </div>
+    <div class="staff-portal-count"><strong>{{ total }}</strong><span>Arday firfircoon{% if current_year %} · {{ current_year.name }}{% endif %}</span></div>
+  </section>
+
+  <form class="staff-portal-toolbar" method="get" action="{{ url_for('admin.student_portal_access') }}">
+    <label class="staff-portal-search" aria-label="Raadi arday">
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+      <input type="search" name="q" value="{{ search }}" placeholder="Raadi magaca, ID-ga ama magaca hooyada" autocomplete="off">
+    </label>
+    <select class="staff-portal-filter" name="level_id" aria-label="Shaandhee heerka">
+      <option value="">Dhammaan heerarka</option>
+      {% for level in levels %}<option value="{{ level.id }}" {% if selected_level_id == level.id %}selected{% endif %}>{{ level.name }}</option>{% endfor %}
+    </select>
+    <select class="staff-portal-filter" name="class_id" aria-label="Shaandhee fasalka">
+      <option value="">Dhammaan fasallada</option>
+      {% for school_class in classes %}<option value="{{ school_class.id }}" {% if selected_class_id == school_class.id %}selected{% endif %}>{{ school_class.name }}{% if school_class.academic_year_level %} · {{ school_class.academic_year_level.name }}{% endif %}</option>{% endfor %}
+    </select>
+    <button class="staff-portal-search-button" type="submit"><i class="fa-solid fa-filter" aria-hidden="true"></i> Shaandhee</button>
+  </form>
+
+  <section class="staff-portal-list" aria-label="Liiska ardayda">
+    {% for row in rows %}
+    <article class="staff-portal-student">
+      <span class="staff-portal-avatar">
+        {% if row.student.photo_path %}<img src="{{ asset_url(row.student.photo_path) }}" alt="{{ row.student.full_name }} photo" onerror="this.hidden=true;this.nextElementSibling.hidden=false;"><i class="fa-solid fa-user-graduate" aria-hidden="true" hidden></i>{% else %}<i class="fa-solid fa-user-graduate" aria-hidden="true"></i>{% endif %}
+      </span>
+      <div>
+        <h2>{{ row.student.full_name }}</h2>
+        <span class="staff-portal-student-code">{{ row.student.student_code }}</span>
+        <div class="staff-portal-meta">
+          <span class="staff-portal-chip"><i class="fa-solid fa-layer-group" aria-hidden="true"></i>{{ row.level_name }}</span>
+          <span class="staff-portal-chip"><i class="fa-solid fa-chalkboard" aria-hidden="true"></i>{{ row.class_name }}</span>
+          {% if row.student.gender %}<span class="staff-portal-chip"><i class="fa-solid fa-venus-mars" aria-hidden="true"></i>{{ row.student.gender }}</span>{% endif %}
+        </div>
+      </div>
+      <form method="post" action="{{ url_for('admin.open_student_portal_access', student_id=row.student.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="staff-portal-open" type="submit" title="Fur portalka ardaygan"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> Fur portalka</button>
+      </form>
+    </article>
+    {% else %}
+    <div class="staff-portal-empty"><i class="fa-solid fa-user-slash" aria-hidden="true"></i>Arday ku habboon raadinta lama helin.</div>
+    {% endfor %}
+  </section>
+</main>
+{% endblock %}
