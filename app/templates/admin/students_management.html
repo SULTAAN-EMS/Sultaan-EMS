@@ -345,7 +345,7 @@
                   <i class="fa-solid fa-lock"></i>
                 </button>
               {% endif %}
-              <button type="button" class="icon-btn small danger" title="Tirtir" aria-label="Tirtir" onclick="openDeleteStudentModal('{{ student.id }}', '{{ student.full_name|e }}', '{{ student.student_code|e }}')">
+              <button type="button" class="icon-btn small danger" title="Tirtir" aria-label="Tirtir" data-open-delete-student data-student-id="{{ student.id }}" data-student-name="{{ student.full_name|e }}" data-student-code="{{ student.student_code|e }}">
                 <i class="fa-solid fa-trash"></i>
               </button>
             </div>
@@ -679,6 +679,17 @@ function openDeleteStudentModal(studentId, studentName, studentCode) {
 if (_deleteStudentConfirmation) {
   _deleteStudentConfirmation.addEventListener('input', _syncDeleteStudentConfirmation);
 }
+
+document.addEventListener('click', function (event) {
+  var deleteButton = event.target.closest('[data-open-delete-student]');
+  if (!deleteButton) return;
+  event.preventDefault();
+  openDeleteStudentModal(
+    deleteButton.dataset.studentId,
+    deleteButton.dataset.studentName || '',
+    deleteButton.dataset.studentCode || ''
+  );
+});
 
 function closeDeleteStudentModal() {
   var modal = document.getElementById('deleteStudentModal');
